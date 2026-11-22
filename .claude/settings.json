@@ -1,0 +1,21 @@
+{
+  "env": {
+    "CODEX_IMAGE_MODEL": "gpt-6-luna",
+    "CODEX_IMAGE_EFFORT": "high"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "permissions": {
+    "deny": [
+      "Bash(asphalt sync)",
+      "Bash(asphalt sync *)",
+      "PowerShell(asphalt sync)",
+      "PowerShell(asphalt sync *)",
+      "Read(/.env)",
+      "Edit(/.env)"
+    ]
+  }
+}

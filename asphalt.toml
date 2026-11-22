@@ -1,0 +1,21 @@
+#:schema https://raw.githubusercontent.com/jackTabsCode/asphalt/refs/tags/v2.0.2/schema.json
+
+[creator]
+type = "user"
+id = 0
+
+[codegen]
+style = "nested"
+strip_extensions = true
+
+[inputs.Images]
+path = "assets/images/**/*"
+output_path = "src/shared/Assets"
+
+[inputs.Sounds]
+path = "assets/sounds/**/*.ogg"
+output_path = "src/shared/Assets"
+
+[inputs.Models]
+path = "assets/models/**/*.fbx"
+output_path = "src/shared/Assets"

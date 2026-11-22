@@ -1,0 +1,15 @@
+/Packages/
+/ServerPackages/
+/DevPackages/
+/build/
+/sourcemap.json
+/.asphalt-debug/
+/codex-images/
+/.cache/
+.env
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+.DS_Store
+*.blend[0-9]

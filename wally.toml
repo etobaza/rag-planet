@@ -1,0 +1,25 @@
+[package]
+name = "mandem-games/mandem-plate"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+[place]
+shared-packages = "game.ReplicatedStorage.Packages"
+
+[dependencies]
+Component = "sleitnick/component@2.4.10"
+Input = "sleitnick/input@3.0.0"
+Packet = "rajden28/packet@=1.7.3"
+ReplicaClient = "danieluntask/replicaclient@=0.0.2"
+Signal = "sleitnick/signal@2.0.3"
+TableUtil = "sleitnick/table-util@1.2.1"
+Trove = "sleitnick/trove@1.8.0"
+Vide = "centau/vide@0.4.1"
+VideRipple = "littensy/vide-ripple@0.10.2"
+WaitFor = "sleitnick/wait-for@1.0.0"
+
+[server-dependencies]
+ProfileStore = "lm-loleris/profilestore@1.0.3"
+ReplicaServer = "danieluntask/replicaserver@=0.0.1"

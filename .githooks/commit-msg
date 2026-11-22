@@ -1,0 +1,14 @@
+#!/bin/sh
+message="$1"
+filtered="$message.filtered"
+awk '
+    { line = tolower($0) }
+    line ~ /^[ \t]*co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|gpt|copilot|cursor|gemini|devin|aider|windsurf|codeium)/ { next }
+    line ~ /^[ \t]*(claude|codex)-session:/ { next }
+    line ~ /generated (with|by) .*(claude|codex|chatgpt|copilot|cursor|gemini|aider|windsurf)/ { next }
+    { lines[++count] = $0 }
+    END {
+        while (count > 0 && lines[count] ~ /^[ \t]*$/) count--
+        for (i = 1; i <= count; i++) print lines[i]
+    }
+' "$message" > "$filtered" && mv "$filtered" "$message"
