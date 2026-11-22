@@ -7,6 +7,7 @@ local services: { Lifecycle.System } = {
 	require(script.Parent.Services.DataService),
 	require(script.Parent.Services.PurchaseService),
 	require(script.Parent.Services.GameService),
+	require(script.Parent.Services.FlightService),
 	require(script.Parent.Services.ComponentService),
 }
 

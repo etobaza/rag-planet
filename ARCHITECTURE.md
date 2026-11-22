@@ -5,3 +5,5 @@ Map of the systems this game adds on top of the framework in [AGENTS.md](AGENTS.
 Read this index, then only the docs for the areas you are changing. [docs/agents/architecture-docs.md](docs/agents/architecture-docs.md) says what an area doc holds and when to update it.
 
 ## Areas
+
+- [Planet flight](docs/architecture/PlanetFlight.md) covers orbital travel, city streaming, street life and impacts.

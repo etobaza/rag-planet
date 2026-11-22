@@ -1,0 +1,87 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Flight = require(ReplicatedStorage.World.Flight)
+local Geodesy = require(ReplicatedStorage.World.Geodesy)
+local Planet = require(ReplicatedStorage.Config.Planet)
+
+local Motion = {}
+
+function Motion.Create()
+	return {
+		Visual = Flight.Spawn(),
+		Velocity = Vector3.zero,
+		Error = Vector3.zero,
+		Held = 0,
+		Boost = false,
+		Course = 0,
+		Stamp = 0,
+		Received = 0,
+	}
+end
+
+type Track = typeof(Motion.Create())
+
+function Motion.Receive(
+	track: Track,
+	lat: number,
+	lon: number,
+	alt: number,
+	velocity: Vector3,
+	tumble: number,
+	course: number,
+	stamp: number,
+	held: number
+)
+	if stamp <= track.Stamp then
+		return
+	end
+	local age = math.clamp(workspace:GetServerTimeNow() - stamp, 0, 0.35)
+	local target = { Latitude = lat, Longitude = lon, Altitude = alt, Velocity = velocity, Tumble = tumble }
+	Flight.Advance(target, velocity, age)
+	local visual = track.Visual
+	if track.Stamp == 0 then
+		visual.Latitude, visual.Longitude, visual.Altitude =
+			target.Latitude, target.Longitude, target.Altitude
+		visual.Velocity = velocity
+	end
+	local east, north = Geodesy.Relative(
+		visual.Latitude,
+		visual.Longitude,
+		target.Latitude,
+		target.Longitude,
+		Planet.Radius + visual.Altitude
+	)
+	track.Error = Vector3.new(east, target.Altitude - visual.Altitude, -north)
+	if tumble > 0 and visual.Tumble == 0 then
+		visual.Velocity = velocity
+	end
+	visual.Tumble = tumble
+	track.Velocity, track.Course = velocity, course
+	track.Received, track.Stamp = os.clock(), stamp
+	if track.Boost and held > 0 then
+		track.Held = held + age
+	end
+end
+
+function Motion.Step(track: Track, direction: Vector3, boost: boolean, dt: number)
+	local visual = track.Visual
+	if track.Stamp == 0 or os.clock() - track.Received > 0.8 then
+		return
+	end
+	local manual = visual.Tumble <= 0 and (track.Course == 0 or direction.Magnitude > 0.05)
+	track.Boost = manual and boost and direction.Magnitude > 0.05
+	track.Held = if track.Boost then track.Held + dt else 0
+	if manual then
+		visual.Velocity = Flight.Thrust(visual, direction, boost, track.Held, dt)
+	else
+		visual.Velocity = visual.Velocity:Lerp(track.Velocity, 1 - math.exp(-dt * 18))
+	end
+	local correction = track.Error * (1 - math.exp(-dt * 7))
+	track.Error -= correction
+	if dt > 0 then
+		Flight.Advance(visual, visual.Velocity + correction / dt, dt)
+	end
+end
+
+return Motion

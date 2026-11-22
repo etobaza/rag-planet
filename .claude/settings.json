@@ -1,6 +1,6 @@
 {
   "env": {
-    "CODEX_IMAGE_MODEL": "gpt-6-luna",
+    "CODEX_IMAGE_MODEL": "gpt-6.1-terra",
     "CODEX_IMAGE_EFFORT": "high"
   },
   "attribution": {

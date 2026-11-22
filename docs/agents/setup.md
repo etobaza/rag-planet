@@ -37,6 +37,7 @@ rojo serve
 7. runs the tests in `tests/` with Lune (see Tests).
 
 - Selene downloads its Roblox definitions on its first run, so that run needs internet.
+- Luau that runs outside Roblox, such as the Lune scripts in `scripts/`, is excluded from Selene (`exclude` in `selene.toml`) and from the editor's luau-lsp (`luau-lsp.ignoreGlobs` in `.vscode/settings.json`). Add any new folder of such Luau to both.
 - `check.ps1` analyzes with the newest Roblox type definitions that the Luau extension (`JohnnyMorganz.luau-lsp`) stored for VS Code or a fork. Without a copy from the last week, it downloads them into the Git-ignored `.cache/`, and keeps using an older copy if the download fails.
 
 ## Tests

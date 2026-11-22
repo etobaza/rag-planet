@@ -17,7 +17,8 @@ Roblox game project: strict Luau synced into Studio by Rojo, with packages from 
 11. Use Blender only when the user names it. Never publish a model to Roblox or bring it into Studio unless the user explicitly asks.
 12. Do not add packages that duplicate existing ones (no Comm, Net, TypedRemote, ReplicaService, Janitor, Knit, React, Roact or Fusion) without the user's agreement.
 13. Keep every doc you write or change compressed, to save tokens: only what the code and other docs do not already say, links instead of repetition, short bullets and tables over prose, and under 150 lines per file. Split a file by topic rather than drop facts.
-14. Never attribute work to an AI in Git: no `Co-Authored-By` lines, "Generated with" footers or agent names in commits or pull requests. The `.githooks/commit-msg` hook that `install.ps1` enables strips any that slip into a commit.
+14. Write every script and test (PowerShell, Python, Lune) for speed from the start, aiming for under 5 seconds a run: skip unchanged work, avoid needless process spawns and network calls, and run independent steps in parallel. For work that is slow by nature (Blender, ffmpeg, uploads), cut everything around it. When you see a significant speedup in a script or test you touch or run, make it, without dropping anything it checks.
+15. Never attribute work to an AI in Git: no `Co-Authored-By` lines, "Generated with" footers or agent names in commits or pull requests. The `.githooks/commit-msg` hook that `install.ps1` enables strips any that slip into a commit.
 
 ## Guides
 

@@ -28,7 +28,7 @@ try {
         }
     }
     Invoke-Tool 'StyLua formatting failed' { stylua src tests scripts/test.luau }
-    Invoke-Tool 'Selene lint failed' { selene src tests scripts/test.luau }
+    Invoke-Tool 'Selene lint failed' { selene src tests }
     & "$PSScriptRoot/check-ui.ps1" -Definitions $definitions.FullName
     & "$PSScriptRoot/prepare-audio.ps1" -Check
     & "$PSScriptRoot/export-models.ps1" -Check

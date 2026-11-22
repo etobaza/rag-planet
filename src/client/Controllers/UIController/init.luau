@@ -8,7 +8,7 @@ local WaitFor = require(ReplicatedStorage.Packages.WaitFor)
 local Theme = require(script.Theme)
 local Types = require(script.Types)
 
-local screens: { [string]: Types.Screen } = {}
+local screens: { [string]: Types.Screen } = { FlightDeck = require(script.Screens.FlightDeck) }
 
 local UIController = { Name = "UIController" }
 local registry: { [string]: any } = {}

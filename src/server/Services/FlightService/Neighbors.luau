@@ -1,0 +1,99 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Planet = require(ReplicatedStorage.Config.Planet)
+local Flight = require(ReplicatedStorage.World.Flight)
+local Packets = require(ReplicatedStorage.Packets)
+type Entry = {
+	Player: Player,
+	State: Flight.State,
+	X: number,
+	Y: number,
+	Z: number,
+	I: number,
+	J: number,
+	K: number,
+}
+local Types = require(script.Parent.Types)
+local Neighbors = {}
+
+local function position(state: Flight.State): (number, number, number)
+	local r = Planet.Radius + state.Altitude
+	local parallel = r * math.cos(state.Latitude)
+	return parallel * math.sin(state.Longitude),
+		r * math.sin(state.Latitude),
+		parallel * math.cos(state.Longitude)
+end
+
+local function visit(reader: Entry, bucket: { Entry }, count: number): number
+	for _, entry in bucket do
+		if count >= Planet.PeerLimit then
+			break
+		end
+		if
+			entry == reader
+			or (entry.X - reader.X) ^ 2 + (entry.Y - reader.Y) ^ 2 + (entry.Z - reader.Z) ^ 2 > Planet.PeerRange ^ 2
+		then
+			continue
+		end
+		local s = entry.State
+		Packets.NearbyPilot:FireClient(
+			reader.Player,
+			entry.Player.UserId,
+			s.Latitude,
+			s.Longitude,
+			s.Altitude,
+			s.Velocity,
+			s.Tumble
+		)
+		count += 1
+	end
+	return count
+end
+
+function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
+	local grid: { [string]: { Entry } } = {}
+	local entries: { Entry } = {}
+	for player, pilot in pilots do
+		if not pilot.Ready then
+			continue
+		end
+		local x, y, z = position(pilot.State)
+		local i, j, k =
+			math.floor(x / Planet.PeerRange),
+			math.floor(y / Planet.PeerRange),
+			math.floor(z / Planet.PeerRange)
+		local cell = `{i}/{j}/{k}`
+		local entry = { Player = player, State = pilot.State, X = x, Y = y, Z = z, I = i, J = j, K = k }
+		local bucket = grid[cell]
+		if not bucket then
+			bucket = {}
+			grid[cell] = bucket
+		end
+		table.insert(bucket, entry)
+		table.insert(entries, entry)
+	end
+	if #entries < 2 then
+		return
+	end
+	for _, reader in entries do
+		local count = visit(reader, grid[`{reader.I}/{reader.J}/{reader.K}`], 0)
+		for i = 0, 26 do
+			if count >= Planet.PeerLimit then
+				break
+			end
+			if i == 13 then
+				continue
+			end
+			local bucket =
+				grid[`{reader.I + i % 3 - 1}/{reader.J + math.floor(i / 3) % 3 - 1}/{reader.K + math.floor(
+					i / 9
+				) - 1}`]
+			if bucket then
+				count = visit(reader, bucket, count)
+			end
+		end
+	end
+end
+
+return Neighbors

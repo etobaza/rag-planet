@@ -1,5 +1,5 @@
 {
-  "name": "Game",
+  "name": "Perigee",
   "servePort": 34873,
   "tree": {
     "$className": "DataModel",

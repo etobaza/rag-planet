@@ -1,5 +1,5 @@
 --!strict
 
 return table.freeze({
-	Name = "Game",
+	Name = "Perigee",
 })

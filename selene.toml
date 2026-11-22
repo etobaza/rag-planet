@@ -4,6 +4,7 @@ exclude = [
 	"ServerPackages/**",
 	"build/**",
 	"src/shared/Assets/**",
+	"scripts/**",
 ]
 
 [lints]

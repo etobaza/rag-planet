@@ -3,7 +3,7 @@
   "luau-lsp.sourcemap.rojoProjectFile": "default.project.json",
   "luau-lsp.studioPlugin.enabled": true,
   "luau-lsp.diagnostics.workspace": true,
-  "luau-lsp.ignoreGlobs": ["Packages/**", "ServerPackages/**", "build/**"],
+  "luau-lsp.ignoreGlobs": ["Packages/**", "ServerPackages/**", "build/**", "scripts/**"],
   "[luau]": {
     "editor.defaultFormatter": "JohnnyMorganz.stylua",
     "editor.formatOnSave": true
