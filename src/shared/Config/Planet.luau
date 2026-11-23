@@ -45,6 +45,7 @@ return table.freeze({
 	DressSpeed = 75,
 	NearReach = table.freeze({ 4.6, 7, 9.5 }),
 	NearCeiling = 2600,
+	NearDwell = 1,
 	ImpactBudget = 0.0012,
 	RecoveryRate = 3.2,
 	RebuildSeconds = 150,

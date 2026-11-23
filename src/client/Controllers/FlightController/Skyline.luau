@@ -507,12 +507,21 @@ function Skyline.Fresh(district: District, key: string): boolean
 	return chunk.FarStamp == chunk.Damage
 end
 
-function Skyline.Focus(district: District, east: number, south: number, reach: number)
+function Skyline.Focus(
+	district: District,
+	east: number,
+	south: number,
+	reach: number,
+	leadEast: number,
+	leadSouth: number
+)
 	local x, z = east / cell, south / cell
+	local aheadX, aheadZ = x + leadEast / cell, z + leadSouth / cell
 	district.EyeX, district.EyeZ = x, z
 	for _, chunk in district.Chunks do
 		local distance = math.sqrt((chunk.X - x) ^ 2 + (chunk.Z - z) ^ 2)
-		local wanted = reach > 0 and distance < reach + (if chunk.Wanted then 2 else 0)
+		local stays = chunk.Wanted or (chunk.X - aheadX) ^ 2 + (chunk.Z - aheadZ) ^ 2 < reach ^ 2
+		local wanted = reach > 0 and stays and distance < reach + (if chunk.Wanted then 2 else 0)
 		if wanted ~= chunk.Wanted then
 			chunk.Wanted = wanted
 			if not wanted then
