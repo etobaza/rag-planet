@@ -37,7 +37,6 @@ type Chunk = {
 	NearStamp: { [number]: number },
 	Stamp: { [number]: number },
 	Damage: number,
-	Touched: number,
 	Wanted: boolean,
 	Complete: boolean,
 }
@@ -315,30 +314,18 @@ local function drop(chunk: Chunk)
 	end
 end
 
-local function job(district: District, chunk: Chunk, now: number): number
+local function job(district: District, chunk: Chunk): number
 	if chunk.FarStamp < 0 then
 		return 0
 	end
-	local settled = now - chunk.Touched >= Planet.RebuildDelay
-	local later = false
 	if chunk.Wanted and district.Meshes then
 		for tone, stamp in chunk.Stamp do
-			local built = chunk.NearStamp[tone]
-			if built ~= stamp then
-				if built < 0 or settled then
-					return tone
-				end
-				later = true
+			if chunk.NearStamp[tone] ~= stamp then
+				return tone
 			end
 		end
 	end
-	if chunk.FarStamp ~= chunk.Damage then
-		if settled then
-			return 0
-		end
-		later = true
-	end
-	return if later then -2 else -1
+	return if chunk.FarStamp ~= chunk.Damage then 0 else -1
 end
 
 local function work(district: District)
@@ -348,30 +335,24 @@ local function work(district: District)
 			continue
 		end
 		local best: Chunk?, kind, range = nil, -1, math.huge
-		local waiting, now = false, os.clock()
 		for _, chunk in district.Chunks do
 			local distance = (chunk.X - district.EyeX) ^ 2 + (chunk.Z - district.EyeZ) ^ 2
-			local wanted = job(district, chunk, now)
-			if wanted == -2 then
-				waiting = true
-			elseif wanted >= 0 and distance < range then
-				best, kind, range = chunk, wanted, distance
+			if distance < range then
+				local wanted = job(district, chunk)
+				if wanted >= 0 then
+					best, kind, range = chunk, wanted, distance
+				end
 			end
 		end
 		if not best then
-			if not waiting then
-				break
-			end
-			task.wait(0.1)
-			continue
+			break
 		end
-		local repair = if kind == 0 then best.FarStamp >= 0 else best.NearStamp[kind] >= 0
 		if kind == 0 then
 			far(district, best)
 		else
 			near(district, best, kind)
 		end
-		task.wait(if repair then Planet.RebuildPause else 0)
+		task.wait()
 	end
 	district.Running = false
 end
@@ -392,19 +373,16 @@ function Skyline.Damage(district: District, key: string, wreck: Wrecks.Wreck?)
 	plot.Wreck, plot.Alive = wreck, alive
 	local chunk = plot.Chunk
 	chunk.Damage += 1
-	chunk.Touched = os.clock()
 	chunk.Stamp[plot.Plan.Tone] += 1
 	kick(district)
 end
 
-function Skyline.Focus(district: District, east: number, south: number, reach: number, grow: boolean)
+function Skyline.Focus(district: District, east: number, south: number, reach: number)
 	local x, z = east / cell, south / cell
 	district.EyeX, district.EyeZ = x, z
 	for _, chunk in district.Chunks do
 		local distance = math.sqrt((chunk.X - x) ^ 2 + (chunk.Z - z) ^ 2)
-		local wanted = reach > 0
-			and distance < reach + (if chunk.Wanted then 2 else 0)
-			and (chunk.Wanted or grow)
+		local wanted = reach > 0 and distance < reach + (if chunk.Wanted then 2 else 0)
 		if wanted ~= chunk.Wanted then
 			chunk.Wanted = wanted
 			if not wanted then
@@ -519,7 +497,6 @@ function Skyline.Create(
 					NearStamp = {},
 					Stamp = {},
 					Damage = 0,
-					Touched = 0,
 					Wanted = false,
 					Complete = false,
 				})

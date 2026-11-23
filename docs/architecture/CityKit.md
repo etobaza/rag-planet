@@ -32,7 +32,7 @@
 - The verifier fails the check when a module exceeds its triangle or slot budget, leaves its socket envelope, shows the wall through, sits closer than the clearance to the wall, has an edge under the minimum, has two same-facing faces overlapping closer than the flicker distance, or leaves holes in its tile image.
 - The verifier also fuzzes recipes and shells: every name must exist with the right socket, facades must be fully tiled, every exposed cut face must be drawn once, and the smallest view must fit the lowest instance budget.
 - The pool never releases a placed instance. It reuses the stalest one of the same mesh, clones only up to its cap, and moves and clones at most the per-tick budgets in the planet config. Above the dress speed it only fills the minimum radius.
-- Chunk meshes are baked off the frame budget and swapped whole. Nothing is staged with temporary parts. A damaged chunk is rebaked only once its hits have paused for the rebuild delay, with a pause between rebakes, and no nearby chunk is started above the near speed.
+- Chunk meshes are baked off the frame budget and swapped whole. Nothing is staged with temporary parts.
 - Slots map to built-in materials and take their colour from the tower's palette, so the kit needs no uploads.
 
 ## Common changes

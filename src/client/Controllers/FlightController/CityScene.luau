@@ -340,7 +340,7 @@ function CityScene.Update(
 	if sky and scene.FocusTime >= 0.25 then
 		scene.FocusTime = 0
 		local reach = if detail and alt < Planet.NearCeiling then Planet.NearReach[Pace.Tier()] else 0
-		Skyline.Focus(sky, east, south, reach, velocity.Magnitude < Planet.NearSpeed)
+		Skyline.Focus(sky, east, south, reach)
 	end
 	local parent = if detail and alt < 420 then scene.Root else nil
 	if scene.People.Parent ~= parent then
