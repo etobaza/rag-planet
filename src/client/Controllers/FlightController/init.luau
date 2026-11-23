@@ -18,11 +18,15 @@ local Pilot = require(script.Pilot)
 local Pressure = require(script.Pressure)
 local Celestials = require(script.Celestials)
 local Wingmates = require(script.Wingmates)
-local Facades = require(script.Facades)
+local Atlas = require(script.Atlas)
+local Pace = require(script.Pace)
 local EarthDisc = require(script.EarthDisc)
 local Seabed = require(script.Seabed)
 local Waypoints = require(script.Waypoints)
 local DistantCity = require(script.DistantCity)
+local Impact = require(script.Impact)
+local Dressing = require(script.Dressing)
+local Foundry = require(script.Foundry)
 
 local FlightController = { Name = "FlightController" }
 local trove: typeof(Trove.new())? = nil
@@ -188,7 +192,7 @@ function FlightController.Start(_self: any)
 	cleanup:Add(root)
 	motion = Motion.Create()
 	visual = motion.Visual
-	Facades.Create(cleanup)
+	local atlas = Atlas.Create(cleanup)
 	local orbital = Instance.new("Folder")
 	orbital.Name = "OrbitalSpace"
 	cleanup:Add(orbital)
@@ -197,14 +201,20 @@ function FlightController.Start(_self: any)
 	local stars, prepareStars = Celestials.Stars(orbital)
 	local wing: Wingmates.Group = {}
 	local seabed = Seabed.Create(root, cleanup)
-	local scene = CityScene.Create(root)
-	local drawHorizon = DistantCity.Create(root, cleanup)
+	local kit = Foundry.Create(cleanup)
+	local scene = CityScene.Create(root, atlas)
+	local dressing = Dressing.Create(root, kit)
+	cleanup:Add(function()
+		Dressing.Destroy(dressing)
+	end)
+	local drawHorizon = DistantCity.Create(root, cleanup, atlas)
 	cleanup:Add(function()
 		CityScene.Destroy(scene)
 	end)
 	local hero = Pilot.Create(root)
 	local air = Atmosphere.Create(cleanup)
-	local debris = Collapse.New()
+	local debris = Collapse.New(root)
+	cleanup:Add(Impact.Reset)
 	cleanup:Add(function()
 		Collapse.Destroy(debris)
 	end)
@@ -228,17 +238,10 @@ function FlightController.Start(_self: any)
 		)
 	)
 	cleanup:Add(Packets.DistrictSync.OnClientEvent:Connect(function(id: number)
-		if id == 0 then
-			return
+		if id ~= 0 then
+			Impact.Forget(id)
+			CityScene.Forget(scene, id)
 		end
-		local prefix = tostring(id) .. "/"
-		for key in scene.Damage do
-			if string.sub(key, 1, #prefix) == prefix then
-				local x, z = key:match("^%d+/(%-?%d+)/(%-?%d+)$")
-				CityScene.Damage(scene, id, tonumber(x) or 0, tonumber(z) or 0, 0)
-			end
-		end
-		scene.Queue = 1
 	end))
 	cleanup:Add(Packets.ShockFront.OnClientEvent:Connect(function(city: number, pos: Vector3, radius: number)
 		if scene.City ~= city then
@@ -259,20 +262,7 @@ function FlightController.Start(_self: any)
 	cleanup:Add(
 		Packets.CityImpacts.OnClientEvent:Connect(
 			function(city: number, now: number, bytes: buffer, effects: boolean)
-				for at = 0, buffer.len(bytes) - 6, 6 do
-					local x, z = buffer.readi8(bytes, at), buffer.readi8(bytes, at + 1)
-					local remaining = buffer.readf32(bytes, at + 2)
-					CityScene.Damage(scene, city, x, z, if remaining < 0 then 0 else now + remaining)
-					if
-						effects
-						and remaining >= 0
-						and scene.City == city
-						and (scene.X - x) ^ 2 + (scene.Z - z) ^ 2 < 36
-						and visual.Altitude < 1300
-					then
-						Collapse.Emit(debris, root, city, x, z)
-					end
-				end
+				Impact.Receive(city, now, bytes, effects and visual.Altitude < 1300)
 			end
 		)
 	)
@@ -285,6 +275,7 @@ function FlightController.Start(_self: any)
 	local targets = Waypoints.Nearest(visual, city, distance, tracked)
 	cleanup:Add(RunService.Heartbeat:Connect(function(dt)
 		debug.profilebegin("Perigee city streaming")
+		Pace.Step(dt)
 		prepareStars()
 		prepareBodies()
 		Collapse.Prepare(debris)
@@ -298,6 +289,22 @@ function FlightController.Start(_self: any)
 			dt,
 			visual.Tumble > 0 or visual.Velocity.Magnitude > 120,
 			visual.Velocity
+		)
+		debug.profileend()
+		debug.profilebegin("Perigee impacts")
+		Impact.Step(scene, debris, dressing)
+		debug.profileend()
+		debug.profilebegin("Perigee facade dressing")
+		Dressing.Update(
+			dressing,
+			city,
+			east,
+			south,
+			visual.Altitude,
+			visual.Velocity.Magnitude,
+			scene.Wrecks,
+			scene.Revision,
+			dt
 		)
 		debug.profileend()
 	end))
@@ -377,6 +384,7 @@ function FlightController.Start(_self: any)
 		end
 		lastEye = eye
 		Collapse.Update(debris, dt)
+		Dressing.Step(dressing, dt)
 		uiTime += dt
 		markerTime += dt
 		housekeeping += dt
@@ -408,15 +416,7 @@ function FlightController.Start(_self: any)
 		end
 		if housekeeping >= 1 then
 			housekeeping = 0
-			local now = workspace:GetServerTimeNow()
-			for key, expires in scene.Damage do
-				if expires <= now then
-					local a, b, c = key:match("^(%d+)/(%-?%d+)/(%-?%d+)$")
-					if a and b and c then
-						CityScene.Damage(scene, tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0, 0)
-					end
-				end
-			end
+			CityScene.Expire(scene, workspace:GetServerTimeNow())
 			if not nearby and not inSpace then
 				local land = Geography.Land(math.deg(visual.Latitude), math.deg(visual.Longitude))
 				scene.Ground.Color = if land then Color3.fromRGB(76, 105, 84) else Color3.fromRGB(36, 91, 119)

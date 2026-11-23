@@ -2,10 +2,11 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
+local Atlas = require(script.Parent.Atlas)
 local Skyline = require(script.Parent.Skyline)
 local DistantCity = {}
 
-function DistantCity.Create(parent: Folder, cleanup: any)
+function DistantCity.Create(parent: Folder, cleanup: any, atlas: Atlas.Atlas)
 	local models: { Model } = {}
 	local towers: { { BasePart } } = {}
 	local fades: { number } = {}
@@ -23,7 +24,7 @@ function DistantCity.Create(parent: Folder, cleanup: any)
 	end)
 	task.defer(function()
 		for city, model in models do
-			Skyline.Landmarks(model, city, lifetime)
+			Skyline.Landmarks(model, city, lifetime, atlas)
 			if not lifetime.Active then
 				return
 			end

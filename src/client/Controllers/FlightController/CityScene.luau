@@ -7,9 +7,11 @@ local CityBlocks = require(script.Parent.CityBlocks)
 local Geometry = require(script.Parent.Geometry)
 local Skyline = require(script.Parent.Skyline)
 local Streets = require(script.Parent.Streets)
+local Wrecks = require(script.Parent.Wrecks)
+local Atlas = require(script.Parent.Atlas)
+local Pace = require(script.Parent.Pace)
 
-type Tile =
-	{ Model: Model, Key: string, City: number, X: number, Z: number, Detail: boolean, Ruined: boolean }
+type Tile = { Model: Model, Key: string, City: number, X: number, Z: number, Detail: boolean, Alive: number }
 type Scene = {
 	Root: Folder,
 	Blocks: Folder,
@@ -20,7 +22,7 @@ type Scene = {
 	Z: number,
 	Queue: number,
 	Visible: { [string]: Tile },
-	Sky: typeof(Skyline.Create(Instance.new("Folder"), 1, 0, 0, {}))?,
+	Sky: Skyline.District?,
 	LeadX: number,
 	LeadZ: number,
 	Panorama: Folder,
@@ -29,10 +31,13 @@ type Scene = {
 	Garbage: { Instance },
 	Tiles: { Tile },
 	Cursor: number,
-	Damage: { [string]: number },
+	Wrecks: Wrecks.Registry,
 	Dirty: { [string]: Tile },
 	Ground: Part,
 	Land: boolean?,
+	Atlas: Atlas.Atlas,
+	Revision: number,
+	FocusTime: number,
 }
 type ReturnType = typeof(Streets.Create(Instance.new("Folder")))
 local CityScene = {}
@@ -56,7 +61,7 @@ local function folder(parent: Instance, name: string): Folder
 	return value
 end
 
-function CityScene.Create(parent: Instance): Scene
+function CityScene.Create(parent: Instance, atlas: Atlas.Atlas): Scene
 	local root = folder(parent, "Surface")
 	local people = folder(root, "StreetLife")
 	local ground = Geometry.Part(
@@ -89,10 +94,13 @@ function CityScene.Create(parent: Instance): Scene
 		Garbage = {},
 		Tiles = {},
 		Cursor = 1,
-		Damage = {},
+		Wrecks = {},
 		Dirty = {},
 		Ground = ground,
 		Land = nil,
+		Atlas = atlas,
+		Revision = 0,
+		FocusTime = 1,
 	}
 end
 
@@ -103,7 +111,8 @@ local function reset(scene: Scene, city: number, east: number, south: number)
 	if scene.Sky then
 		Skyline.Destroy(scene.Sky)
 	end
-	scene.Sky = Skyline.Create(scene.Panorama, city, east, south, scene.Damage)
+	scene.Sky = Skyline.Create(scene.Panorama, city, east, south, scene.Wrecks, scene.Atlas)
+	scene.FocusTime = 1
 	table.clear(scene.Visible)
 	table.clear(scene.Dirty)
 	scene.FarIndex, scene.City, scene.X, scene.Z = 0, city, math.huge, math.huge
@@ -144,23 +153,23 @@ local function fill(scene: Scene, offset: Vector2)
 	local key = `{x}/{z}`
 	local old = scene.Visible[key]
 	local detailed = offset.Magnitude <= Planet.DetailRadius + (if old and old.Detail then 1 else 0)
-	local damage = scene.Damage[`{scene.City}/{key}`]
-	local ruined = damage ~= nil and damage > workspace:GetServerTimeNow()
-	if old and old.Ruined == ruined then
+	local wreck = Wrecks.Standing(scene.Wrecks, scene.City, x, z)
+	local alive = if wreck then math.min(wreck.Alive, 1) else -1
+	if old and old.Alive == alive then
 		if old.Detail ~= detailed then
-			CityBlocks.SetDetail(old.Model, scene.City, x, z, detailed)
+			CityBlocks.SetDetail(old.Model, x, z, detailed)
 			old.Detail = detailed
 		end
 		return
 	end
-	local model = CityBlocks.Build(scene.City, x, z, detailed, ruined)
+	local model = CityBlocks.Build(scene.City, x, z, detailed, alive)
 	model.Parent = scene.Blocks
 	if old then
 		old.Model:Destroy()
-		old.Model, old.Detail, old.Ruined = model, detailed, ruined
+		old.Model, old.Detail, old.Alive = model, detailed, alive
 	else
 		local tile =
-			{ Model = model, Key = key, City = scene.City, X = x, Z = z, Detail = detailed, Ruined = ruined }
+			{ Model = model, Key = key, City = scene.City, X = x, Z = z, Detail = detailed, Alive = alive }
 		scene.Visible[key] = tile
 		table.insert(scene.Tiles, tile)
 	end
@@ -230,23 +239,37 @@ local function backdrop(scene: Scene)
 	end
 end
 
-function CityScene.Damage(scene: Scene, city: number, x: number, z: number, expires: number)
-	local key = `{x}/{z}`
-	if expires > 0 then
-		scene.Damage[`{city}/{key}`] = expires
-	else
-		scene.Damage[`{city}/{key}`] = nil
+function CityScene.Damage(scene: Scene, city: number, x: number, z: number)
+	scene.Revision += 1
+	if scene.City ~= city then
+		return
 	end
-	if scene.City == city then
-		local tile = scene.Visible[key]
-		if tile and (tile.Ruined ~= (expires > 0) or scene.Dirty[key]) then
-			if expires > 0 and not tile.Ruined then
-				tile.Model.Parent = nil
-			end
-			scene.Dirty[key] = tile
+	local key = `{x}/{z}`
+	local wreck = Wrecks.Standing(scene.Wrecks, city, x, z)
+	local tile = scene.Visible[key]
+	if tile and tile.Alive ~= (if wreck then math.min(wreck.Alive, 1) else -1) then
+		scene.Dirty[key] = tile
+	end
+	if scene.Sky then
+		Skyline.Damage(scene.Sky, key, wreck)
+	end
+end
+
+function CityScene.Forget(scene: Scene, city: number)
+	for id, wreck in scene.Wrecks do
+		if wreck.City == city then
+			scene.Wrecks[id] = nil
+			CityScene.Damage(scene, city, wreck.X, wreck.Z)
 		end
-		if scene.Sky then
-			Skyline.Hide(scene.Sky, key, expires > 0)
+	end
+	scene.Queue = 1
+end
+
+function CityScene.Expire(scene: Scene, now: number)
+	for id, wreck in scene.Wrecks do
+		if wreck.Expires <= now then
+			scene.Wrecks[id] = nil
+			CityScene.Damage(scene, wreck.City, wreck.X, wreck.Z)
 		end
 	end
 end
@@ -278,9 +301,6 @@ function CityScene.Update(
 	for key, tile in scene.Dirty do
 		scene.Dirty[key] = nil
 		fill(scene, Vector2.new(tile.X - scene.X, tile.Z - scene.Z))
-		if tile.Model.Parent == nil then
-			tile.Model.Parent = scene.Blocks
-		end
 		if os.clock() >= deadline then
 			break
 		end
@@ -315,6 +335,13 @@ function CityScene.Update(
 		end
 	end
 	scene.StreetTime += dt
+	scene.FocusTime += dt
+	local sky = scene.Sky
+	if sky and scene.FocusTime >= 0.25 then
+		scene.FocusTime = 0
+		local reach = if detail and alt < Planet.NearCeiling then Planet.NearReach[Pace.Tier()] else 0
+		Skyline.Focus(sky, east, south, reach, velocity.Magnitude < Planet.NearSpeed)
+	end
 	local parent = if detail and alt < 420 then scene.Root else nil
 	if scene.People.Parent ~= parent then
 		scene.People.Parent = parent

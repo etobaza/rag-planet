@@ -1,6 +1,7 @@
 --!strict
 
-local CityLayout = {}
+local CityLayout = { Span = 6, Crown = 0.84 }
+local span = CityLayout.Span
 
 function CityLayout.Hash(x: number, z: number, seed: number): number
 	local bits = bit32.bxor(
@@ -34,7 +35,19 @@ function CityLayout.Tower(x: number, z: number, seed: number): (number, number, 
 	if x % 12 == 0 and z % 11 == 0 then
 		height *= 1.65
 	end
-	return 24 + noise * 25, height, 26 + CityLayout.Hash(z, x, seed + 3) * 24, noise
+	height = math.max(2, math.round(height / span)) * span
+	local width = math.round((24 + noise * 25) / span) * span
+	local depth = math.round((26 + CityLayout.Hash(z, x, seed + 3) * 24) / span) * span
+	return width, height, depth, noise
+end
+
+function CityLayout.Cells(w: number, h: number, d: number): (number, number, number)
+	return math.max(2, math.round(w / span)), math.round(h / span), math.max(2, math.round(d / span))
+end
+
+function CityLayout.Shoulder(h: number, noise: number): number
+	local layers = math.round(h / span)
+	return math.clamp(math.round(layers * (if noise > 0.46 then 0.78 else 0.94)), 1, layers) * span
 end
 
 local function slab(origin: number, delta: number, low: number, high: number): (number, number)

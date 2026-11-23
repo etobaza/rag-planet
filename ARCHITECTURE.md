@@ -7,3 +7,4 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 ## Areas
 
 - [Planet flight](docs/architecture/PlanetFlight.md) covers orbital travel, city streaming, street life and impacts.
+- [City kit](docs/architecture/CityKit.md) covers the text-authored facade modules, their verifier, the textured shells drawn from them at every distance and the instance pool next to the pilot.

@@ -11,12 +11,21 @@ for i = -48, 48 do
 	local w, h, d, noise = layout.Tower(i, 0, 11)
 	assert(w > 0 and d > 0 and h > 0 and noise >= 0 and noise < 1, "Invalid tower dimensions")
 	widths[math.floor(w)] = true
+	local nx, ny, nz = layout.Cells(w, h, d)
+	assert(ny >= 2 and ny * layout.Span == h, "Tower heights must be whole structural layers")
+	assert(nx >= 4 and nx <= 8 and nz >= 4 and nz <= 8, "Unexpected structural footprint")
+	assert(nx * layout.Span == w and nz * layout.Span == d, "Tower footprints must be whole structural cells")
+	local shoulder = layout.Shoulder(h, noise)
+	assert(
+		shoulder >= layout.Span and shoulder <= h and shoulder % layout.Span == 0,
+		"Shoulder off the lattice"
+	)
 end
 local count = 0
 for _ in widths do
 	count += 1
 end
-assert(count > 15, "Expected varied tower widths")
+assert(count >= 4, "Expected varied tower widths")
 
 local function trace(x: number, z: number, dx: number, dz: number, stop: boolean): string
 	local cells = {}
