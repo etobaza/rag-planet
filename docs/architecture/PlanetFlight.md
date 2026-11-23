@@ -18,10 +18,14 @@
 - Nearby suits use bounded, spatially filtered snapshots. Street actors, articulated suit motion and debris are local presentation.
 - Low-altitude geometry lives in a bounded tangent frame. Orbital geometry uses scaled space. Neither depends on loading a planet-sized Workspace.
 - Towers are baked chunk meshes at every distance; the levels of detail are in [City kit](CityKit.md). Street blocks stream only ground, parks and street detail. An impact rebakes the affected chunk meshes from the standing cells and swaps them whole. Received hits and their debris effects queue and are applied a few per frame, in order. Distant landmarks follow the city bearing to the geometric horizon. HUD pins continue to guide manual flight.
+- Destruction effects come from `src/client/Controllers/FlightController/Effects.luau`: a fixed bank of particle emitters that is moved and told to emit, so a hit creates no instances. Counts scale with the device tier and the load scale. `src/client/Controllers/FlightController/Collapse.luau` schedules them and owns the few thrown debris parts.
+- Cells that fall are baked into one mesh by the skyline worker, from the same shell recipe as the tower, and released once the chunk underneath has been rebuilt without them. The mesh free-falls past the level it lands on and is then destroyed. At most five fall at once; further falls show effects only.
+- The collapse pool keeps a jolt and a murk level. Camera shake, the dust haze and the lens dust screen read those two numbers and nothing else.
 - The server times boost under thrust. Tumbling carries momentum through swept tower contacts. Manual tumble lasts until recovery or a new course.
 
 ## Outside the code
 
+- Effect textures live in `assets/images/Effects`. Each is generated on a black background and converted to real transparency by `scripts/prepare-sprites.py` before upload.
 - `Workspace.Rig` can override the white R15 pilot stored in `ServerStorage.FlightRig`. The server supplies the pilot to all clients and generates a standard R15 if both sources are missing.
 
 ## Common changes
@@ -30,6 +34,7 @@
 - Modify the city catalog to change destinations and procedural seeds. Change solid building dimensions only in the shared layout; rendering and collision both read it.
 - Change how much a hit removes with the punch and shock values in the planet config. Change when a weakened tower collapses with its collapse strength.
 - Change the wire layout only in `src/shared/World/ImpactWire.luau`; the server and client both read it from there, and `tests/ImpactWire.luau` covers the round trip.
+- Retune an effect in its recipe in the effects file. To change a sprite, rerun `scripts/prepare-sprites.py` on its source image, then `./scripts/sync-assets.ps1`.
 - Set the cosmic seed in the planet config. `src/shared/World/Universe.luau` keeps Solar System destinations fixed and generates the distant groups.
 - Bind flight actions in `src/shared/FlightInputs.model.json`. Touch buttons and telemetry belong to the FlightDeck screen.
 
@@ -39,5 +44,8 @@
 - Traffic and pedestrians follow procedural routes. They have no persistent identities. Towers regenerate whole after the repair interval or when the shared damage budget is full.
 - Falling storeys are presentation only: they sink through what stands below and do not damage it.
 - A tower whose record expires while a pilot hovers inside it rebuilds around them.
+- Particles have no soft edges, so dust shows a hard line where it meets a wall or the ground.
+- Destruction sounds reuse two built-in clips at different pitches.
+- Effects were tuned in desktop Studio at the highest tier. The lower tiers' counts have not been seen on a phone.
 - Celestial destinations are flybys. Galaxy spacing and interstellar travel speeds are compressed for the demo.
 - Sky and globe support a fallback for places with editable image access disabled. Towers fall back to plain boxes.

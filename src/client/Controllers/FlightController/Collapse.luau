@@ -1,351 +1,592 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Images = require(ReplicatedStorage.Assets.Images)
 local Planet = require(ReplicatedStorage.Config.Planet)
-local Layout = require(ReplicatedStorage.World.CityLayout)
-local Structure = require(ReplicatedStorage.World.Structure)
+local Effects = require(script.Parent.Effects)
 local Geometry = require(script.Parent.Geometry)
-local Shell = require(script.Parent.Shell)
-local Recipes = require(script.Parent.Kit.Recipes)
+local Pace = require(script.Parent.Pace)
 
-type Fragment = {
+type Shard = {
 	Part: Part,
+	Trail: Trail,
 	Origin: CFrame,
-	Pivot: Vector3,
+	Velocity: Vector3,
 	Axis: Vector3,
 	Rate: number,
-	Velocity: Vector3,
 	Age: number,
 	Life: number,
-	Fade: number,
 	Busy: boolean,
-	Settled: boolean,
 }
-type Puff = { Part: Part, Origin: Vector3, Width: number, Angle: number, Age: number, Busy: boolean }
-type Ring<T> = { Items: { T }, Next: number, Limit: number }
+type Cue = { At: number, Kind: string, Frame: CFrame, Count: number, Tint: Color3? }
+type Site = { At: Vector3, Born: number, Until: number }
+type Piece = {
+	Part: MeshPart?,
+	Failed: boolean,
+	Home: CFrame,
+	Foot: Vector3,
+	Tall: number,
+	Width: number,
+	Depth: number,
+	Rest: number,
+	Ground: boolean,
+	Mass: number,
+	Wall: Color3,
+	Fresh: () -> boolean,
+	Held: number,
+	Age: number,
+	Beat: number,
+	Landed: boolean,
+	Axis: Vector3,
+	Lean: number,
+}
+export type Fall = {
+	Origin: Vector3,
+	Width: number,
+	Depth: number,
+	Low: number,
+	High: number,
+	Rest: number,
+	Whole: boolean,
+	Wall: Color3,
+	Carve: (done: (part: MeshPart?) -> ()) -> (),
+	Fresh: () -> boolean,
+}
 export type Pool = {
 	Root: Folder,
-	Shards: Ring<Fragment>,
-	Chunks: Ring<Fragment>,
-	Puffs: Ring<Puff>,
+	Bank: Effects.Bank,
+	Random: Random,
+	Shards: { Shard },
+	Next: number,
+	Cues: { Cue },
+	Pieces: { Piece },
+	Sites: { Site },
+	Queue: { () -> () },
+	Head: number,
+	Crashes: { Sound },
+	Thuds: { Sound },
+	Voice: number,
 	Parts: { BasePart },
 	Frames: { CFrame },
-	Queue: { { Cost: number, Run: () -> () } },
-	Head: number,
+	Clock: number,
+	Tick: number,
+	Eye: Vector3,
+	Jolt: number,
+	Murk: number,
+	Wake: number,
 }
 local Collapse = {}
-local stone = Color3.fromRGB(76, 80, 91)
-local glass = Color3.fromRGB(113, 157, 170)
-local dustColor = Color3.fromRGB(147, 128, 111)
-local gravity = 185
-local s = Planet.SurfaceScale
+local stone = Color3.fromRGB(150, 146, 140)
+local smoke = Color3.fromRGB(196, 188, 176)
+local floor = Planet.RenderHeight
+local parked = CFrame.new(0, -4000, 0)
+local gravity = 70
+local pull = 120
+local fade = 0.7
+local ring = {
+	Vector2.new(1, 0),
+	Vector2.new(1, 1),
+	Vector2.new(0, 1),
+	Vector2.new(-1, 1),
+	Vector2.new(-1, 0),
+	Vector2.new(-1, -1),
+	Vector2.new(0, -1),
+	Vector2.new(1, -1),
+}
+
+local function sound(parent: Instance, name: string, file: string): Sound
+	local audio = Instance.new("Sound")
+	audio.Name = name
+	audio.SoundId = file
+	audio.Parent = parent
+	return audio
+end
 
 function Collapse.New(parent: Instance): Pool
 	local root = Instance.new("Folder")
 	root.Name = "StructuralFailure"
 	root.Parent = parent
+	local crashes, thuds = {}, {}
+	for index = 1, 3 do
+		crashes[index] = sound(root, "Crash", "rbxasset://sounds/impact_explosion_03.mp3")
+		thuds[index] = sound(root, "Thud", "rbxasset://sounds/action_jump_land.mp3")
+	end
 	return {
 		Root = root,
-		Shards = { Items = {}, Next = 1, Limit = 120 },
-		Chunks = { Items = {}, Next = 1, Limit = 48 },
-		Puffs = { Items = {}, Next = 1, Limit = 24 },
-		Parts = {},
-		Frames = {},
+		Bank = Effects.Create(root),
+		Random = Random.new(),
+		Shards = {},
+		Next = 1,
+		Cues = {},
+		Pieces = {},
+		Sites = {},
 		Queue = {},
 		Head = 0,
-	}
-end
-
-local function later(pool: Pool, cost: number, run: () -> ())
-	if #pool.Queue - pool.Head < 40 then
-		table.insert(pool.Queue, { Cost = cost, Run = run })
-	end
-end
-
-local function fragment(pool: Pool, name: string): Fragment
-	local part = Geometry.Part(pool.Root, name, Vector3.one, stone, CFrame.identity)
-	part.Transparency = 1
-	return {
-		Part = part,
-		Origin = CFrame.identity,
-		Pivot = Vector3.zero,
-		Axis = Vector3.yAxis,
-		Rate = 0,
-		Velocity = Vector3.zero,
-		Age = 0,
-		Life = 0,
-		Fade = 0,
-		Busy = false,
-		Settled = false,
+		Crashes = crashes,
+		Thuds = thuds,
+		Voice = 0,
+		Parts = {},
+		Frames = {},
+		Clock = 0,
+		Tick = 0,
+		Eye = Vector3.zero,
+		Jolt = 0,
+		Murk = 0,
+		Wake = 0,
 	}
 end
 
 function Collapse.Prepare(pool: Pool)
-	for _ = 1, 4 do
-		if #pool.Shards.Items < pool.Shards.Limit then
-			table.insert(pool.Shards.Items, fragment(pool, "FacadeShard"))
-		elseif #pool.Chunks.Items < pool.Chunks.Limit then
-			table.insert(pool.Chunks.Items, fragment(pool, "FallingStorey"))
-		elseif #pool.Puffs.Items < pool.Puffs.Limit then
-			local part = Geometry.Sphere(pool.Root, "DustPlume", Vector3.one, dustColor, CFrame.identity)
-			part.Transparency = 1
-			table.insert(pool.Puffs.Items, {
-				Part = part,
-				Origin = Vector3.zero,
-				Width = 0,
-				Angle = 0,
-				Age = 0,
-				Busy = false,
-			})
-		end
-	end
-end
-
-local function take<T>(ring: Ring<T>): T?
-	local item = ring.Items[ring.Next]
-	if item then
-		ring.Next = ring.Next % #ring.Items + 1
-	end
-	return item
-end
-
-local function launch(
-	item: Fragment,
-	origin: CFrame,
-	size: Vector3,
-	velocity: Vector3,
-	axis: Vector3,
-	rate: number,
-	delay: number
-)
-	local floor = Planet.RenderHeight + size.Y * 0.28
-	local fall = math.max(0, origin.Position.Y - floor)
-	item.Origin, item.Pivot = origin, origin.Position
-	item.Velocity, item.Axis, item.Rate = velocity, axis, rate
-	item.Age = -delay
-	item.Life = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 4 * gravity * fall)) / (2 * gravity)
-	item.Fade = 0.9
-	item.Busy, item.Settled = true, false
-	item.Part.Size = size
-	item.Part.Transparency = 0
-	item.Part.CFrame = origin
-end
-
-local function plume(pool: Pool, origin: Vector3, width: number, count: number)
-	for index = 1, count do
-		local puff = take(pool.Puffs)
-		if not puff then
-			return
-		end
-		puff.Origin, puff.Width, puff.Angle = origin, width, index * 2.4
-		puff.Age, puff.Busy = -0.1 * index, true
-	end
-end
-
-local function emit(pool: Pool, city: number, x: number, z: number)
-	local w, h, d = Layout.Tower(x, z, Planet.Cities[city].Seed)
-	local origin = Vector3.new(x * Planet.Cell * s, Planet.RenderHeight, z * Planet.Cell * s)
-	local random = Random.new((x + 61) * 191 + (z + 61) * 389)
-	local tone = Recipes.Plan(x, z, Planet.Cities[city].Seed).Palette.Wall
-	local body = Color3.fromRGB(tone[1], tone[2], tone[3])
-	for index = 1, 25 do
-		local item = take(pool.Shards)
-		if not item then
-			break
-		end
-		local slab = index <= 10
-		local level = if slab then (index - 0.5) / 10 else random:NextNumber(0.14, 0.96)
-		local side = random:NextUnitVector()
-		local offset = if slab then Vector3.zero else Vector3.new(side.X * w * 0.47, 0, side.Z * d * 0.47)
-		local size = if slab
-			then Vector3.new(w * (1 - level * 0.15), h * 0.095, d)
-			else Vector3.new(1.5, random:NextNumber(2, 9), random:NextNumber(2, 6))
-		item.Part.Color = if slab then body:Lerp(stone, 0.2 + 0.12 * (index % 2)) else glass
-		launch(
-			item,
-			CFrame.new(origin + (offset + Vector3.yAxis * h * level) * s),
-			size * s,
-			(side * (if slab then 14 else 70) + Vector3.yAxis * (if slab then 3 else 23)) * s,
-			side,
-			if slab then 0.48 else 3.8,
-			if slab then level * 0.38 else 0
-		)
-	end
-	plume(pool, origin, w * s, 6)
-end
-
-local function burst(pool: Pool, center: Vector3, spread: number, count: number)
-	local random = Random.new(math.round(center.X + center.Y * 7 + center.Z * 13))
-	for _ = 1, count do
-		local item = take(pool.Shards)
-		if not item then
-			break
-		end
-		local side = random:NextUnitVector()
-		item.Part.Color = if random:NextNumber() > 0.5 then stone else glass
-		launch(
-			item,
-			CFrame.new(center + side * spread * random:NextNumber(0.1, 0.6)),
-			Vector3.new(random:NextNumber(1, 2.4), random:NextNumber(1.5, 6), random:NextNumber(1.5, 5)) * s,
-			(side * random:NextNumber(18, 55) + Vector3.yAxis * random:NextNumber(4, 22)) * s,
-			random:NextUnitVector(),
-			random:NextNumber(1.5, 4),
-			0
-		)
-	end
-	plume(pool, Vector3.new(center.X, math.max(Planet.RenderHeight, center.Y - spread), center.Z), spread, 2)
-end
-
-local function fall(
-	pool: Pool,
-	city: number,
-	x: number,
-	z: number,
-	grid: Structure.Grid,
-	fallen: buffer,
-	noise: number
-)
-	local boxes: { number } = {}
-	local count = math.min(32, Shell.Boxes(grid, fallen, Layout.Shoulder(grid.H, noise), boxes))
-	if count == 0 then
+	if #pool.Shards >= 24 then
 		return
 	end
-	local origin = Vector3.new(x * Planet.Cell * s, Planet.RenderHeight, z * Planet.Cell * s)
-	local low, high = math.huge, 0
-	for index = 0, count - 1 do
-		low, high = math.min(low, boxes[index * 6 + 3]), math.max(high, boxes[index * 6 + 4])
+	local part = Geometry.Part(pool.Root, "Debris", Vector3.one, stone, parked, Enum.Material.Concrete)
+	part.Transparency = 1
+	local high, low = Instance.new("Attachment"), Instance.new("Attachment")
+	high.Position, low.Position = Vector3.new(0, 1.6, 0), Vector3.new(0, -1.6, 0)
+	high.Parent, low.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = high, low
+	trail.Texture = Images.Effects.SmokeTrail
+	trail.TextureMode = Enum.TextureMode.Stretch
+	trail.Lifetime = 0.8
+	trail.FaceCamera = true
+	trail.LightInfluence = 0.7
+	trail.Color = ColorSequence.new(smoke)
+	trail.Transparency = NumberSequence.new(0.35, 1)
+	trail.WidthScale = NumberSequence.new(1, 3.2)
+	trail.Enabled = false
+	trail.Parent = part
+	table.insert(pool.Shards, {
+		Part = part,
+		Trail = trail,
+		Origin = parked,
+		Velocity = Vector3.zero,
+		Axis = Vector3.yAxis,
+		Rate = 0,
+		Age = 0,
+		Life = 0,
+		Busy = false,
+	})
+end
+
+local function aim(at: Vector3, toward: Vector3): CFrame
+	local steep = math.abs(toward.Y) > 0.98 * toward.Magnitude
+	return CFrame.lookAlong(at, toward, if steep then Vector3.xAxis else Vector3.yAxis)
+end
+
+local function cue(pool: Pool, delay: number, kind: string, frame: CFrame, count: number, tint: Color3?)
+	if #pool.Cues < 160 then
+		table.insert(
+			pool.Cues,
+			{ At = pool.Clock + delay, Kind = kind, Frame = frame, Count = count, Tint = tint }
+		)
 	end
-	local random = Random.new((x + 61) * 191 + (z + 61) * 389 + math.round(low))
-	local lean = random:NextNumber(0, math.pi * 2)
-	local axis = Vector3.new(math.cos(lean), 0, math.sin(lean))
-	local rate = random:NextNumber(0.05, 0.12)
-	local pivot = origin + Vector3.yAxis * low * s
-	local life = math.sqrt(high * s / gravity)
-	local tone = Recipes.Plan(x, z, Planet.Cities[city].Seed).Palette.Wall
-	local body = Color3.fromRGB(tone[1], tone[2], tone[3])
-	for index = 0, count - 1 do
-		local item = take(pool.Chunks)
-		if not item then
+end
+
+local function voice(pool: Pool, crash: boolean, volume: number, pitch: number)
+	if volume < 0.03 then
+		return
+	end
+	pool.Voice = pool.Voice % 3 + 1
+	local audio = (if crash then pool.Crashes else pool.Thuds)[pool.Voice]
+	audio.Volume, audio.PlaybackSpeed = math.min(volume, 1), pitch
+	audio:Play()
+end
+
+local function strike(pool: Pool, at: Vector3, power: number): number
+	local near = math.clamp(1 - (at - pool.Eye).Magnitude / 1500, 0, 1)
+	pool.Jolt = math.max(pool.Jolt, power * near * near)
+	pool.Murk = math.max(pool.Murk, math.min(1, power * near ^ 3))
+	return near
+end
+
+local function mark(pool: Pool, at: Vector3, seconds: number)
+	local sites = pool.Sites
+	if #sites >= 8 then
+		local oldest = 1
+		for index, site in sites do
+			if site.Until < sites[oldest].Until then
+				oldest = index
+			end
+		end
+		table.remove(sites, oldest)
+	end
+	table.insert(sites, { At = at, Born = pool.Clock, Until = pool.Clock + seconds })
+end
+
+local function throw(
+	pool: Pool,
+	at: Vector3,
+	toward: Vector3,
+	count: number,
+	wall: Color3,
+	slow: number,
+	fast: number
+)
+	local random = pool.Random
+	for _ = 1, math.round(count * pool.Bank.Scale) do
+		local shard = pool.Shards[pool.Next]
+		if not shard then
+			return
+		end
+		pool.Next = pool.Next % #pool.Shards + 1
+		local velocity = (toward + random:NextUnitVector() * 0.6).Unit * random:NextNumber(slow, fast)
+			+ Vector3.yAxis * random:NextNumber(10, 60)
+		local origin = CFrame.new(at + random:NextUnitVector() * 6)
+			* CFrame.Angles(random:NextNumber(0, 6), random:NextNumber(0, 6), 0)
+		local drop = math.max(0, origin.Position.Y - floor)
+		shard.Origin, shard.Velocity = origin, velocity
+		shard.Axis, shard.Rate = random:NextUnitVector(), random:NextNumber(1.5, 5)
+		shard.Age, shard.Busy = 0, true
+		shard.Life = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * pull * drop)) / pull
+		shard.Part.Size =
+			Vector3.new(random:NextNumber(2, 7), random:NextNumber(1.5, 5), random:NextNumber(2, 6))
+		shard.Part.Color = wall
+		shard.Part.Transparency = 0
+		shard.Part.CFrame = origin
+		shard.Trail:Clear()
+		shard.Trail.Enabled = true
+	end
+end
+
+local function burst(
+	pool: Pool,
+	from: Vector3,
+	to: Vector3,
+	radius: number,
+	amount: number,
+	wall: Color3,
+	shock: boolean
+)
+	local path = to - from
+	local toward = if path.Magnitude > 0.5 then path.Unit else Vector3.yAxis
+	local heavy = math.clamp(amount / 14, 0.35, 1.6)
+	cue(pool, 0, "Flash", CFrame.new(to), 1)
+	cue(pool, 0, "Dust", aim(to, toward), 5 * heavy)
+	cue(pool, 0, "Chunks", aim(to, toward), 12 * heavy, wall)
+	cue(pool, 0, "Glass", aim(to, toward), 8 * heavy)
+	cue(pool, 0, "Sparks", aim(to, toward), 9 * heavy)
+	cue(pool, 0.05, "Dust", aim(from, -toward), 3 * heavy)
+	cue(pool, 0.05, "Glass", aim(from, -toward), 5 * heavy)
+	cue(pool, 0.12, "Dust", aim(to + toward * radius * 0.6, toward), 3 * heavy)
+	if shock then
+		cue(pool, 0, "Blast", CFrame.new(to), 1)
+	end
+	throw(pool, to, toward, 3 * heavy, wall, 60, 150)
+	if amount >= 6 then
+		mark(pool, to, 25)
+	end
+	local near = strike(pool, to, 0.5 * heavy)
+	voice(pool, false, 0.6 * near, pool.Random:NextNumber(0.62, 0.86))
+	voice(pool, true, 0.3 * near * heavy, pool.Random:NextNumber(1.3, 1.8))
+	if near > 0.8 then
+		pool.Wake = 0.9
+	end
+end
+
+local function edge(pool: Pool, piece: Piece): (Vector3, Vector3)
+	local random = pool.Random
+	local side, along = random:NextInteger(0, 3), random:NextNumber(-0.5, 0.5)
+	if side % 2 == 0 then
+		return Vector3.new(along * piece.Width, 0, (side - 1) * piece.Depth / 2), Vector3.new(0, 0, side - 1)
+	end
+	return Vector3.new((side - 2) * piece.Width / 2, 0, along * piece.Depth), Vector3.new(side - 2, 0, 0)
+end
+
+local function land(pool: Pool, piece: Piece)
+	local center = Vector3.new(piece.Foot.X, piece.Rest, piece.Foot.Z)
+	local mass = piece.Mass
+	for index, corner in ring do
+		local out = Vector3.new(corner.X, 0, corner.Y).Unit
+		local at = center + Vector3.new(corner.X * piece.Width / 2, 5, corner.Y * piece.Depth / 2)
+		if piece.Ground then
+			cue(
+				pool,
+				index * 0.03,
+				"Surge",
+				aim(at + Vector3.yAxis * 24, out + Vector3.yAxis * 0.35),
+				2 * mass
+			)
+		else
+			cue(pool, index * 0.03, "Dust", aim(at, out + Vector3.yAxis * 0.2), 3 * mass)
+		end
+		cue(pool, index * 0.03, "Chunks", aim(at, out + Vector3.yAxis * 0.5), 6 * mass, piece.Wall)
+	end
+	if piece.Ground then
+		cue(pool, 0, "Ring", aim(center + Vector3.yAxis * 2, Vector3.yAxis), 1)
+		cue(pool, 0.15, "Paper", aim(center + Vector3.yAxis * 25, Vector3.yAxis), 14 * mass)
+	end
+	throw(pool, center + Vector3.yAxis * 8, Vector3.yAxis, 6 * mass, piece.Wall, 70, 170)
+	local near = strike(pool, center, 0.7 + 0.5 * mass)
+	voice(pool, true, (0.5 + 0.4 * mass) * near, pool.Random:NextNumber(0.36, 0.48))
+end
+
+local function shed(pool: Pool, piece: Piece, bottom: number)
+	local at, out = edge(pool, piece)
+	if piece.Landed then
+		local level = Vector3.new(piece.Foot.X, piece.Rest + 4, piece.Foot.Z) + at
+		if piece.Ground then
+			cue(pool, 0, "Surge", aim(level + Vector3.yAxis * 24, out + Vector3.yAxis * 0.35), 1)
+		else
+			cue(pool, 0, "Dust", aim(level, out + Vector3.yAxis * 0.3), 2)
+		end
+		cue(pool, 0, "Chunks", aim(level, out + Vector3.yAxis * 0.7), 4, piece.Wall)
+		return
+	end
+	local level = Vector3.new(piece.Foot.X, bottom, piece.Foot.Z) + at
+	cue(pool, 0, "Chunks", aim(level, out - Vector3.yAxis * 0.4), 3, piece.Wall)
+	cue(pool, 0, "Dust", aim(level, out), 1)
+end
+
+local function finish(pool: Pool, piece: Piece)
+	local center = Vector3.new(piece.Foot.X, piece.Rest, piece.Foot.Z)
+	cue(pool, 0, "Haze", aim(center + Vector3.yAxis * 18, Vector3.yAxis), 3 * piece.Mass)
+	if piece.Ground then
+		cue(pool, 0, "Surge", aim(center + Vector3.yAxis * 40, Vector3.yAxis), 2 * piece.Mass)
+	end
+	mark(pool, center + Vector3.yAxis * 8, 50)
+	if piece.Part then
+		piece.Part:Destroy()
+	end
+end
+
+local function fall(pool: Pool, request: Fall)
+	local random = pool.Random
+	local base = request.Origin
+	local ground = request.Rest < 3
+	local turn = random:NextNumber(0, math.pi * 2)
+	local piece: Piece = {
+		Part = nil,
+		Failed = false,
+		Home = CFrame.identity,
+		Foot = base + Vector3.yAxis * request.Low,
+		Tall = request.High - request.Low,
+		Width = request.Width,
+		Depth = request.Depth,
+		Rest = base.Y + request.Rest,
+		Ground = ground,
+		Mass = math.clamp((request.High - request.Low) * request.Width * request.Depth / 2.5e6, 0.4, 1.6),
+		Wall = request.Wall,
+		Fresh = request.Fresh,
+		Held = 0,
+		Age = -1,
+		Beat = 0,
+		Landed = false,
+		Axis = Vector3.new(math.cos(turn), 0, math.sin(turn)),
+		Lean = if ground then random:NextNumber(0.008, 0.03) else 0,
+	}
+	if request.Whole then
+		local heart = base + Vector3.yAxis * request.High * 0.35
+		cue(pool, 0, "Blast", CFrame.new(heart), 2)
+		cue(pool, 0, "Flash", CFrame.new(heart), 1)
+	end
+	if #pool.Pieces >= 5 then
+		land(pool, piece)
+		finish(pool, piece)
+		return
+	end
+	table.insert(pool.Pieces, piece)
+	request.Carve(function(part)
+		if not part then
+			piece.Failed = true
+			return
+		end
+		piece.Part, piece.Home, piece.Tall = part, part.CFrame, part.Size.Y
+		piece.Foot = part.Position - Vector3.yAxis * (part.Size.Y / 2)
+		if not piece.Ground then
+			part.Size *= Vector3.new(0.985, 1, 0.985)
+		end
+	end)
+	for index = 1, 4 do
+		local at, out = edge(pool, piece)
+		cue(pool, index * 0.04, "Dust", aim(piece.Foot + at, out), 2)
+	end
+	voice(pool, true, 0.45 * strike(pool, piece.Foot, 0.3), 0.8)
+end
+
+local function sink(pool: Pool, piece: Piece, part: MeshPart, dt: number): boolean
+	piece.Age += dt
+	local age = piece.Age
+	local drop = 0.5 * gravity * age * age
+	local foot = piece.Foot
+	local bottom = foot.Y - drop
+	if bottom + piece.Tall <= piece.Rest - 2 or not part.Parent then
+		return false
+	end
+	part.CFrame = CFrame.new(foot.X, foot.Y - drop, foot.Z)
+		* CFrame.fromAxisAngle(piece.Axis, piece.Lean * math.min(age, 2.5) ^ 2)
+		* CFrame.new(-foot)
+		* piece.Home
+	if not piece.Landed and bottom <= piece.Rest then
+		piece.Landed = true
+		land(pool, piece)
+	end
+	if age >= piece.Beat then
+		piece.Beat = age + (if piece.Landed then 0.11 else 0.16)
+		shed(pool, piece, bottom)
+	end
+	return true
+end
+
+local function topple(pool: Pool, dt: number)
+	local pieces = pool.Pieces
+	for index = #pieces, 1, -1 do
+		local piece = pieces[index]
+		local part = piece.Part
+		local alive = not piece.Failed
+		if piece.Age >= 0 and part then
+			alive = sink(pool, piece, part, dt)
+		elseif alive then
+			piece.Held += dt
+			alive = part ~= nil or piece.Held < 2
+			if part and (piece.Held > 0.9 or piece.Fresh()) then
+				piece.Age = 0
+			end
+		end
+		if not alive then
+			if not piece.Landed then
+				land(pool, piece)
+			end
+			finish(pool, piece)
+			pieces[index] = pieces[#pieces]
+			pieces[#pieces] = nil
+		end
+	end
+end
+
+local function hurl(pool: Pool, dt: number)
+	local parts, frames = pool.Parts, pool.Frames
+	table.clear(parts)
+	table.clear(frames)
+	for _, shard in pool.Shards do
+		if not shard.Busy then
+			continue
+		end
+		shard.Age += dt
+		local age = shard.Age
+		if age >= shard.Life + fade then
+			shard.Busy = false
+			shard.Part.Transparency = 1
+		elseif age > shard.Life then
+			if shard.Trail.Enabled then
+				shard.Trail.Enabled = false
+			end
+			shard.Part.Transparency = (age - shard.Life) / fade
+		else
+			table.insert(parts, shard.Part)
+			table.insert(
+				frames,
+				CFrame.new(
+					shard.Origin.Position + shard.Velocity * age - Vector3.yAxis * (0.5 * pull * age * age)
+				)
+					* CFrame.fromAxisAngle(shard.Axis, shard.Rate * age)
+					* shard.Origin.Rotation
+			)
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+local function smoulder(pool: Pool)
+	local sites, eye, clock = pool.Sites, pool.Eye, pool.Clock
+	for index = #sites, 1, -1 do
+		if sites[index].Until < clock then
+			table.remove(sites, index)
+		end
+	end
+	table.sort(sites, function(a, b)
+		return (a.At - eye).Magnitude < (b.At - eye).Magnitude
+	end)
+	local shown = Pace.Tier()
+	for slot = 1, 3 do
+		local site = sites[slot]
+		local plume: CFrame?, flame: CFrame? = nil, nil
+		if site and slot <= shown and (site.At - eye).Magnitude < 1100 then
+			plume = aim(site.At, Vector3.yAxis)
+			if clock - site.Born < 22 then
+				flame = aim(site.At - Vector3.yAxis * 3, Vector3.yAxis)
+			end
+		end
+		Effects.Stream(pool.Bank, "Plume", slot, plume)
+		Effects.Stream(pool.Bank, "Fire", slot, flame)
+		Effects.Stream(pool.Bank, "Embers", slot, flame)
+	end
+end
+
+local function later(pool: Pool, run: () -> ())
+	if #pool.Queue - pool.Head < 40 then
+		table.insert(pool.Queue, run)
+	end
+end
+
+function Collapse.Burst(
+	pool: Pool,
+	from: Vector3,
+	to: Vector3,
+	radius: number,
+	amount: number,
+	wall: Color3,
+	shock: boolean
+)
+	later(pool, function()
+		burst(pool, from, to, radius, amount, wall, shock)
+	end)
+end
+
+function Collapse.Fall(pool: Pool, request: Fall)
+	later(pool, function()
+		fall(pool, request)
+	end)
+end
+
+function Collapse.Shock(pool: Pool, at: Vector3, radius: number)
+	cue(pool, 0, "Flash", CFrame.new(at), 1)
+	if at.Y - floor < radius then
+		cue(pool, 0, "Ring", aim(Vector3.new(at.X, floor + 2, at.Z), Vector3.yAxis), 1)
+	end
+end
+
+function Collapse.Update(pool: Pool, dt: number, eye: Vector3, hero: Vector3)
+	pool.Clock += dt
+	pool.Eye = eye
+	Effects.Step(pool.Bank)
+	local queue = pool.Queue
+	for _ = 1, 3 do
+		if pool.Head >= #queue then
 			break
 		end
-		local at = index * 6
-		local size = Vector3.new(
-			boxes[at + 2] - boxes[at + 1],
-			boxes[at + 4] - boxes[at + 3],
-			boxes[at + 6] - boxes[at + 5]
-		)
-		local middle = Vector3.new(
-			boxes[at + 1] + boxes[at + 2],
-			boxes[at + 3] + boxes[at + 4],
-			boxes[at + 5] + boxes[at + 6]
-		)
-		item.Part.Color = body
-		launch(item, CFrame.new(origin + middle / 2 * s), size * s, Vector3.zero, axis, rate, 0)
-		item.Pivot, item.Life, item.Fade = pivot, life, 0
-	end
-	plume(pool, pivot, grid.W * s * 0.8, 4)
-	plume(pool, origin, grid.W * s, 2)
-end
-
-local function advance(pool: Pool, ring: Ring<Fragment>, dt: number)
-	for _, item in ring.Items do
-		if not item.Busy then
-			continue
-		end
-		item.Age += dt
-		local age = item.Age
-		if age <= 0 then
-			continue
-		end
-		if age >= item.Life + item.Fade then
-			item.Busy = false
-			item.Part.Transparency = 1
-			continue
-		end
-		if age > item.Life then
-			item.Part.Transparency = (age - item.Life) / item.Fade
-			if item.Settled then
-				continue
-			end
-			item.Settled = true
-		end
-		local t = math.min(age, item.Life)
-		table.insert(pool.Parts, item.Part)
-		table.insert(
-			pool.Frames,
-			CFrame.new(item.Velocity * t - Vector3.yAxis * gravity * t * t + item.Pivot)
-				* CFrame.fromAxisAngle(item.Axis, item.Rate * t)
-				* CFrame.new(-item.Pivot)
-				* item.Origin
-		)
-	end
-end
-
-function Collapse.Emit(pool: Pool, city: number, x: number, z: number)
-	later(pool, 25, function()
-		emit(pool, city, x, z)
-	end)
-end
-
-function Collapse.Burst(pool: Pool, center: Vector3, spread: number, count: number)
-	later(pool, count, function()
-		burst(pool, center, spread, count)
-	end)
-end
-
-function Collapse.Fall(
-	pool: Pool,
-	city: number,
-	x: number,
-	z: number,
-	grid: Structure.Grid,
-	fallen: buffer,
-	noise: number
-)
-	later(pool, 16, function()
-		fall(pool, city, x, z, grid, fallen, noise)
-	end)
-end
-
-function Collapse.Update(pool: Pool, dt: number)
-	local credit = 36
-	while credit > 0 and pool.Head < #pool.Queue do
 		pool.Head += 1
-		local item = pool.Queue[pool.Head]
-		credit -= item.Cost
-		item.Run()
+		queue[pool.Head]()
 	end
-	if pool.Head > 0 and pool.Head >= #pool.Queue then
-		table.clear(pool.Queue)
+	if pool.Head > 0 and pool.Head >= #queue then
+		table.clear(queue)
 		pool.Head = 0
 	end
-	table.clear(pool.Parts)
-	table.clear(pool.Frames)
-	advance(pool, pool.Shards, dt)
-	advance(pool, pool.Chunks, dt)
-	for _, puff in pool.Puffs.Items do
-		if not puff.Busy then
-			continue
+	local cues = pool.Cues
+	for index = #cues, 1, -1 do
+		local item = cues[index]
+		if
+			item.At <= pool.Clock
+			and Effects.Burst(pool.Bank, item.Kind, item.Frame, item.Count, item.Tint)
+		then
+			cues[index] = cues[#cues]
+			cues[#cues] = nil
 		end
-		puff.Age += dt
-		local age = math.max(0, puff.Age)
-		if age > 3.3 then
-			puff.Busy = false
-			puff.Part.Transparency = 1
-			continue
-		end
-		local radius = (0.3 + math.sqrt(age) * 0.7) * puff.Width
-		local direction = Vector3.new(math.cos(puff.Angle), 0, math.sin(puff.Angle))
-		puff.Part.Size = Vector3.new(radius, 0.40 * radius, radius)
-		puff.Part.Transparency = 1 - math.min(age * 2, 0.54) * math.clamp(1 - (age - 1) / 2.3, 0, 1)
-		table.insert(pool.Parts, puff.Part)
-		table.insert(
-			pool.Frames,
-			CFrame.new(puff.Origin + direction * radius * 0.63 + Vector3.yAxis * radius * 0.12)
-		)
 	end
-	if #pool.Parts > 0 then
-		workspace:BulkMoveTo(pool.Parts, pool.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+	topple(pool, dt)
+	hurl(pool, dt)
+	pool.Murk *= math.exp(-dt / 5)
+	if pool.Wake > 0 then
+		pool.Wake -= dt
+		Effects.Stream(pool.Bank, "Wake", 1, if pool.Wake > 0 then CFrame.new(hero) else nil, 45 * pool.Wake)
+	end
+	pool.Tick += dt
+	if pool.Tick >= 0.5 then
+		pool.Tick = 0
+		smoulder(pool)
 	end
 end
 

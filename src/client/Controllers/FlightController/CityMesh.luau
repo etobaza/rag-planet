@@ -22,6 +22,11 @@ local quota = 9000
 local white = Color3.new(1, 1, 1)
 local gravel = Color3.fromRGB(104, 106, 104)
 local shadow = Color3.fromRGB(52, 50, 50)
+local soot = Color3.fromRGB(20, 20, 22)
+local wounds: { [number]: boolean } = {}
+for name, column in Swatch.RuinColumns do
+	wounds[column] = string.sub(name, 1, 5) == "Wound"
+end
 local plain = Vector2.new((Swatch.Blank * Swatch.Width + 12) / Swatch.Sheet, 0.5)
 
 local function quad(
@@ -56,7 +61,8 @@ local function box(
 	high: number,
 	tint: Color3,
 	roof: Color3,
-	spot: Vector2
+	spot: Vector2,
+	bare: boolean
 )
 	local span = Layout.Span
 	local xs, zs = { x0, x1, x1, x0, x0 }, { z1, z1, z0, z0, z1 }
@@ -64,6 +70,22 @@ local function box(
 	for side = 1, 4 do
 		local ax, az, bx, bz = xs[side], zs[side], xs[side + 1], zs[side + 1]
 		local across = (math.abs(bx - ax) + math.abs(bz - az)) / span
+		if bare then
+			quad(
+				batch,
+				tint,
+				outward[side],
+				pos + Vector3.new(ax, low, az),
+				pos + Vector3.new(bx, low, bz),
+				pos + Vector3.new(bx, high, bz),
+				pos + Vector3.new(ax, high, az),
+				spot,
+				spot,
+				spot,
+				spot
+			)
+			continue
+		end
 		quad(
 			batch,
 			tint,
@@ -135,10 +157,10 @@ function CityMesh.Far(
 )
 	local shoulder = Layout.Shoulder(h, noise)
 	local tint, roof = distant(plan, atlas), CityMesh.Roof(plan)
-	box(batch, pos, -w / 2, w / 2, -d / 2, d / 2, 0, shoulder, tint, roof, atlas.FarPlain)
+	box(batch, pos, -w / 2, w / 2, -d / 2, d / 2, 0, shoulder, tint, roof, atlas.FarPlain, false)
 	if shoulder < h then
 		local x, z = w * Layout.Crown / 2, d * Layout.Crown / 2
-		box(batch, pos, -x, x, -z, z, shoulder, h, tint, roof, atlas.FarPlain)
+		box(batch, pos, -x, x, -z, z, shoulder, h, tint, roof, atlas.FarPlain, false)
 	end
 end
 
@@ -166,38 +188,64 @@ function CityMesh.Ruin(
 			boxes[at + 4],
 			tint,
 			roof,
-			atlas.FarPlain
+			atlas.FarPlain,
+			false
 		)
+	end
+	local rise = Sheath.Peak(grid.Count - wreck.Alive) * 0.7
+	if rise > 0 then
+		local dust = gravel:Lerp(CityMesh.Wall(plan), 0.3)
+		local x, z = grid.W / 2 + 4, grid.D / 2 + 4
+		box(batch, pos, -x, x, -z, z, 0, rise, dust:Lerp(shadow, 0.3), dust, atlas.FarPlain, true)
 	end
 end
 
-function CityMesh.Sheath(tower: Sheath.Tower): Sheet
+function CityMesh.Sheath(tower: Sheath.Tower, loose: boolean): (Sheet, Sheet)
 	local sheet: Sheet = { Points = {}, Coords = {}, Sides = {}, Tints = {} }
+	local ruin: Sheet = { Points = {}, Coords = {}, Sides = {}, Tints = {} }
 	local roof = CityMesh.Roof(tower.Plan)
+	local dust = white:Lerp(CityMesh.Wall(tower.Plan), 0.4)
+	local tones = { dust, dust:Lerp(soot, 0.15), dust:Lerp(soot, 0.3), dust:Lerp(soot, 0.5) }
 	local width, full = Swatch.Width, Swatch.Sheet
-	Sheath.Build(tower, function(column, tone, normal, rows, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+	local emit: Sheath.Emit = function(
+		column,
+		tone,
+		normal,
+		rows,
+		ax,
+		ay,
+		az,
+		bx,
+		by,
+		bz,
+		cx,
+		cy,
+		cz,
+		dx,
+		dy,
+		dz
+	)
 		local a, b = Vector3.new(ax, ay, az), Vector3.new(bx, by, bz)
 		local c, d = Vector3.new(cx, cy, cz), Vector3.new(dx, dy, dz)
+		local target, tint = sheet, white
+		if column >= Swatch.Ruin then
+			if not loose then
+				target, tint, column = ruin, tones[tone + 1], column - Swatch.Ruin
+			elseif wounds[column] then
+				column = Swatch.Columns.Wound
+			else
+				column, tone = Swatch.Blank, if normal == 5 then Sheath.Roof else Sheath.Under
+			end
+		end
 		if column == Swatch.Blank then
-			quad(
-				sheet,
-				if tone == Sheath.Roof then roof else shadow,
-				normal,
-				a,
-				b,
-				c,
-				d,
-				plain,
-				plain,
-				plain,
-				plain
-			)
+			local flat = if tone == Sheath.Roof then roof else shadow
+			quad(target, flat, normal, a, b, c, d, plain, plain, plain, plain)
 			return
 		end
 		local u0, u1 = (column * width + 0.5) / full, ((column + 1) * width - 0.5) / full
 		quad(
-			sheet,
-			white,
+			target,
+			tint,
 			normal,
 			a,
 			b,
@@ -208,8 +256,12 @@ function CityMesh.Sheath(tower: Sheath.Tower): Sheet
 			Vector2.new(u1, 0),
 			Vector2.new(u0, 0)
 		)
-	end)
-	return sheet
+	end
+	Sheath.Build(tower, emit)
+	if not loose then
+		Sheath.Rubble(tower, emit)
+	end
+	return sheet, ruin
 end
 
 function CityMesh.Append(batch: Batch, pos: Vector3, sheet: Sheet): boolean

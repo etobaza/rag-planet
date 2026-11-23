@@ -255,6 +255,28 @@ function CityScene.Damage(scene: Scene, city: number, x: number, z: number)
 	end
 end
 
+function CityScene.Fresh(scene: Scene, city: number, x: number, z: number): boolean
+	local sky = scene.Sky
+	return not sky or scene.City ~= city or Skyline.Fresh(sky, `{x}/{z}`)
+end
+
+function CityScene.Section(
+	scene: Scene,
+	city: number,
+	x: number,
+	z: number,
+	fallen: buffer?,
+	parent: Instance,
+	done: (part: MeshPart?) -> ()
+)
+	local sky = scene.Sky
+	if not sky or scene.City ~= city then
+		done(nil)
+		return
+	end
+	Skyline.Section(sky, `{x}/{z}`, fallen, parent, done)
+end
+
 function CityScene.Forget(scene: Scene, city: number)
 	for id, wreck in scene.Wrecks do
 		if wreck.City == city then

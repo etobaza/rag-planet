@@ -37,14 +37,16 @@ export type Emit = (
 	dy: number,
 	dz: number
 ) -> ()
+type Alive = (i: number, j: number, k: number) -> boolean
 
 local tile = Dress.Tile
 local columns = Swatch.Columns
+local ruins = Swatch.RuinColumns
 local blank = Swatch.Blank
-local wound = columns.Wound
 local outward = { 2, 3, 4, 1 }
 local stepI = { 0, 1, 0, -1 }
 local stepK = { 1, 0, -1, 0 }
+local noise = Recipes.Noise
 
 local function facade(tower: Tower, index: number, volume: Dress.Volume, side: number, emit: Emit)
 	local alive = tower.Alive
@@ -96,11 +98,12 @@ local function facade(tower: Tower, index: number, volume: Dress.Volume, side: n
 	end
 end
 
-local function cuts(tower: Tower, alive: (i: number, j: number, k: number) -> boolean, emit: Emit)
+local function cuts(tower: Tower, alive: Alive, emit: Emit)
 	local sx, sz = tower.W / tower.NX, tower.D / tower.NZ
 	local split = tower.Shoulder // tile
 	for k = 0, tower.NZ - 1 do
 		for i = 0, tower.NX - 1 do
+			local wound = ruins[Recipes.Wound(tower.Plan, i, k)]
 			for side = 0, 3 do
 				local ni, nk = i + stepI[side + 1], k + stepK[side + 1]
 				if ni < 0 or nk < 0 or ni >= tower.NX or nk >= tower.NZ then
@@ -150,6 +153,8 @@ end
 local function slab(
 	tower: Tower,
 	emit: Emit,
+	column: number,
+	tone: number,
 	level: number,
 	scale: number,
 	up: boolean,
@@ -162,9 +167,53 @@ local function slab(
 	local x0, x1 = (i0 * sx - tower.W / 2) * scale, (i1 * sx - tower.W / 2) * scale
 	local z0, z1 = (k * sz - tower.D / 2) * scale, ((k + deep) * sz - tower.D / 2) * scale
 	if up then
-		emit(blank, Sheath.Roof, 5, 0, x0, level, z0, x0, level, z1, x1, level, z1, x1, level, z0)
+		emit(column, tone, 5, i1 - i0, x0, level, z0, x0, level, z1, x1, level, z1, x1, level, z0)
 	else
-		emit(blank, Sheath.Under, 6, 0, x1, level, z0, x1, level, z1, x0, level, z1, x0, level, z0)
+		emit(column, tone, 6, i1 - i0, x1, level, z0, x1, level, z1, x0, level, z1, x0, level, z0)
+	end
+end
+
+local function lid(
+	tower: Tower,
+	emit: Emit,
+	kind: number,
+	level: number,
+	scale: number,
+	i0: number,
+	i1: number,
+	k: number
+)
+	if kind == 1 then
+		slab(tower, emit, blank, Sheath.Roof, level, scale, true, i0, i1, k, 1)
+	elseif kind == 2 then
+		slab(tower, emit, ruins.Floor, 0, level, scale, true, i0, i1, k, 1)
+	end
+end
+
+local function storey(
+	tower: Tower,
+	alive: Alive,
+	emit: Emit,
+	j: number,
+	k: number,
+	crest: boolean,
+	scale: number
+)
+	local top, from, bottom = 0, 0, -1
+	for i = 0, tower.NX do
+		local here = i < tower.NX and alive(i, j, k)
+		local kind = if not here then 0 elseif crest then 1 elseif alive(i, j + 1, k) then 0 else 2
+		if kind ~= top then
+			lid(tower, emit, top, (j + 1) * tile, scale, from, i, k)
+			top, from = kind, i
+		end
+		local under = here and j > 0 and not alive(i, j - 1, k)
+		if not under and bottom >= 0 then
+			slab(tower, emit, ruins.Scree, 3, j * tile, scale, false, bottom, i, k, 1)
+			bottom = -1
+		elseif under and bottom < 0 then
+			bottom = i
+		end
 	end
 end
 
@@ -173,44 +222,189 @@ local function caps(tower: Tower, emit: Emit)
 	local split = tower.Shoulder // tile
 	if not alive then
 		if split < tower.NY then
-			slab(tower, emit, tower.Shoulder, 1, true, 0, tower.NX, 0, tower.NZ)
+			slab(tower, emit, blank, Sheath.Roof, tower.Shoulder, 1, true, 0, tower.NX, 0, tower.NZ)
 		end
-		slab(
-			tower,
-			emit,
-			tower.H,
-			if split < tower.NY then tower.Crown else 1,
-			true,
-			0,
-			tower.NX,
-			0,
-			tower.NZ
-		)
+		local scale = if split < tower.NY then tower.Crown else 1
+		slab(tower, emit, blank, Sheath.Roof, tower.H, scale, true, 0, tower.NX, 0, tower.NZ)
 		return
 	end
 	for j = 0, tower.NY - 1 do
 		local scale = if j >= split then tower.Crown else 1
+		local crest = j == tower.NY - 1 or j + 1 == split
 		for k = 0, tower.NZ - 1 do
-			local top, bottom = -1, -1
-			for i = 0, tower.NX do
-				local here = i < tower.NX and alive(i, j, k)
-				local roof = here and (j == tower.NY - 1 or j + 1 == split or not alive(i, j + 1, k))
-				local floor = here and j > 0 and not alive(i, j - 1, k)
-				if not roof and top >= 0 then
-					slab(tower, emit, (j + 1) * tile, scale, true, top, i, k, 1)
-					top = -1
-				elseif roof and top < 0 then
-					top = i
-				end
-				if not floor and bottom >= 0 then
-					slab(tower, emit, j * tile, scale, false, bottom, i, k, 1)
-					bottom = -1
-				elseif floor and bottom < 0 then
-					bottom = i
+			storey(tower, alive, emit, j, k, crest, scale)
+		end
+	end
+end
+
+function Sheath.Peak(dead: number): number
+	return if dead > 0 then math.clamp(math.sqrt(dead) * 0.45, 1.2, 10) else 0
+end
+
+function Sheath.Mound(tower: Tower): ((a: number, b: number) -> number)?
+	local alive = tower.Alive
+	if not alive then
+		return nil
+	end
+	local dead = 0
+	for j = 0, tower.NY - 1 do
+		for k = 0, tower.NZ - 1 do
+			for i = 0, tower.NX - 1 do
+				if not alive(i, j, k) then
+					dead += 1
 				end
 			end
 		end
 	end
+	if dead == 0 then
+		return nil
+	end
+	local peak = Sheath.Peak(dead)
+	local nx, nz, seed = tower.NX, tower.NZ, tower.Plan.Seed
+	return function(a, b)
+		if a < 0 or b < 0 or a > nx or b > nz then
+			return 0
+		end
+		local rough = noise(a, b, seed + 29)
+		if a == 0 or b == 0 or a == nx or b == nz then
+			return peak * (0.3 + 0.3 * rough)
+		end
+		local middle = 1 - math.max(math.abs(a / nx - 0.5), math.abs(b / nz - 0.5)) * 2
+		return peak * (0.55 + 0.35 * middle + 0.3 * rough)
+	end
+end
+
+local function heap(tower: Tower, alive: Alive, mound: (a: number, b: number) -> number, emit: Emit)
+	local nx, nz, seed = tower.NX, tower.NZ, tower.Plan.Seed
+	local sx, sz = tower.W / nx, tower.D / nz
+	for k = -1, nz do
+		for i = -1, nx do
+			local inner = i >= 0 and k >= 0 and i < nx and k < nz
+			if inner and alive(i, 0, k) then
+				continue
+			end
+			local x0, x1 = i * sx - tower.W / 2, (i + 1) * sx - tower.W / 2
+			local z0, z1 = k * sz - tower.D / 2, (k + 1) * sz - tower.D / 2
+			local a, b, c, d = mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)
+			local east, south = (c + d - a - b) / (2 * sx), (b + c - a - d) / (2 * sz)
+			local lit = (0.42 * east + 0.74 - 0.52 * south) / math.sqrt(1 + east * east + south * south)
+			local tone = math.clamp(math.floor((1 - lit) * 6), 0, 3)
+			local column = if inner then ruins.Rubble else ruins.Scree
+			if noise(i, k, seed + 3) < 0.5 then
+				emit(column, tone, 5, 1, x0, a, z0, x0, b, z1, x1, c, z1, x1, d, z0)
+			else
+				emit(column, tone, 5, 1, x1, c, z1, x1, d, z0, x0, a, z0, x0, b, z1)
+			end
+			if inner and noise(i, k, seed + 5) < 0.3 then
+				local base = math.min(a, b, c, d) + 0.4
+				local rise = 1.2 + 2 * noise(k, i, seed + 9)
+				emit(
+					ruins.Floor,
+					0,
+					5,
+					1,
+					x0 + 0.7,
+					base,
+					z0 + 0.5,
+					x0 + 0.7,
+					base + 0.3,
+					z1 - 0.6,
+					x1 - 0.5,
+					base + rise,
+					z1 - 0.9,
+					x1 - 0.8,
+					base + rise * 0.8,
+					z0 + 0.4
+				)
+			end
+		end
+	end
+end
+
+local function levelled(tower: Tower, alive: Alive, i: number, k: number): boolean
+	for j = 0, tower.NY - 1 do
+		if alive(i, j, k) then
+			return false
+		end
+	end
+	return true
+end
+
+local function stubs(tower: Tower, alive: Alive, emit: Emit)
+	local plan, seed = tower.Plan, tower.Plan.Seed
+	local sx, sz = tower.W / tower.NX, tower.D / tower.NZ
+	local layers = math.round(tower.Shoulder / tile)
+	for side = 0, 3 do
+		local width = if side % 2 == 0 then tower.W else tower.D
+		local half = (if side % 2 == 0 then tower.D else tower.W) / 2
+		local across = math.max(1, math.round(width / tile))
+		local span = width / across
+		local ox, oz = Dress.Turn(side, 0, 1)
+		for u = 0, across - 1 do
+			local roll = noise(u * 4 + side, 91, seed)
+			local ix, iz = Dress.Turn(side, (u + 0.5) * span - width / 2, half - 1)
+			local i = math.clamp(math.floor((ix + tower.W / 2) / sx), 0, tower.NX - 1)
+			local k = math.clamp(math.floor((iz + tower.D / 2) / sz), 0, tower.NZ - 1)
+			if roll >= 0.5 or not levelled(tower, alive, i, k) then
+				continue
+			end
+			local height = math.min(layers, 1 + math.floor(roll * 6))
+			local lean = (noise(u, side + 7, seed) - 0.5) * 0.36
+			local ax, az = Dress.Turn(side, u * span - width / 2, half)
+			local bx, bz = Dress.Turn(side, (u + 1) * span - width / 2, half)
+			for v = 0, height - 1 do
+				local low, high = v * tile, (v + 1) * tile
+				local lx, lz, hx, hz = ox * lean * low, oz * lean * low, ox * lean * high, oz * lean * high
+				emit(
+					columns[Recipes.Tile(plan, 1, side, u, v, across, layers)],
+					0,
+					outward[side + 1],
+					1,
+					ax + lx,
+					low,
+					az + lz,
+					bx + lx,
+					low,
+					bz + lz,
+					bx + hx,
+					high,
+					bz + hz,
+					ax + hx,
+					high,
+					az + hz
+				)
+			end
+			local top = height * tile
+			local tx, tz = ox * lean * top, oz * lean * top
+			emit(
+				ruins[Recipes.Wound(plan, i, k)],
+				1,
+				(outward[side + 1] + 1) % 4 + 1,
+				height,
+				bx,
+				0,
+				bz,
+				ax,
+				0,
+				az,
+				ax + tx,
+				top,
+				az + tz,
+				bx + tx,
+				top,
+				bz + tz
+			)
+		end
+	end
+end
+
+function Sheath.Rubble(tower: Tower, emit: Emit)
+	local alive, mound = tower.Alive, Sheath.Mound(tower)
+	if not alive or not mound then
+		return
+	end
+	heap(tower, alive, mound, emit)
+	stubs(tower, alive, emit)
 end
 
 function Sheath.Build(tower: Tower, emit: Emit)

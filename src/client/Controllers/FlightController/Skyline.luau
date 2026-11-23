@@ -23,9 +23,12 @@ type Plot = {
 	Alive: number,
 	Chunk: Chunk,
 	Sheet: CityMesh.Sheet?,
+	Ruin: CityMesh.Sheet?,
 	Drawn: number,
+	Revision: number,
 	Parts: { Part }?,
 }
+type Section = { Key: string, Fallen: buffer?, Parent: Instance, Done: (part: MeshPart?) -> () }
 type Chunk = {
 	X: number,
 	Z: number,
@@ -36,6 +39,8 @@ type Chunk = {
 	Near: { [number]: MeshPart },
 	NearStamp: { [number]: number },
 	Stamp: { [number]: number },
+	Ruin: MeshPart?,
+	RuinStamp: number,
 	Damage: number,
 	Wanted: boolean,
 	Complete: boolean,
@@ -48,6 +53,7 @@ export type District = {
 	Parent: Folder,
 	Atlas: Atlas.Atlas,
 	Wrecks: Wrecks.Registry,
+	Sections: { Section },
 	Running: boolean,
 	Meshes: boolean,
 	EyeX: number,
@@ -57,6 +63,7 @@ local Skyline = {}
 local width = Planet.SkylineChunk
 local cell = Planet.Cell
 local scale = Planet.SurfaceScale
+local ruinLayer = #Recipes.Palettes + 1
 
 local function pause(deadline: number): number
 	if os.clock() < deadline then
@@ -89,7 +96,9 @@ local function survey(district: District, chunk: Chunk): { Plot }
 				Alive = if wreck then wreck.Alive else -1,
 				Chunk = chunk,
 				Sheet = nil,
+				Ruin = nil,
 				Drawn = -2,
+				Revision = 0,
 				Parts = nil,
 			}
 			table.insert(plots, plot)
@@ -158,10 +167,10 @@ local function far(district: District, chunk: Chunk)
 	for _, plot in plots do
 		local pos = Vector3.new(plot.X * cell, 0, plot.Z * cell) - chunk.Origin
 		local wreck = plot.Wreck
-		if not wreck then
-			CityMesh.Far(batch, pos, plot.W, plot.H, plot.D, plot.N, plot.Plan, district.Atlas)
-		elseif wreck.Alive > 0 then
+		if wreck then
 			CityMesh.Ruin(batch, pos, plot.N, plot.Plan, district.Atlas, wreck)
+		else
+			CityMesh.Far(batch, pos, plot.W, plot.H, plot.D, plot.N, plot.Plan, district.Atlas)
 		end
 		deadline = pause(deadline)
 		if not district.Active then
@@ -223,77 +232,161 @@ local function tower(plot: Plot): Sheath.Tower
 	}
 end
 
-local function near(district: District, chunk: Chunk, tone: number)
-	local stamp = chunk.Stamp[tone]
-	local batch = CityMesh.New()
-	if not batch then
-		district.Meshes = false
-		return
+local function sheets(plot: Plot): (CityMesh.Sheet, CityMesh.Sheet, boolean)
+	local sheet, ruin = plot.Sheet, plot.Ruin
+	if sheet and ruin and plot.Drawn == plot.Revision then
+		return sheet, ruin, false
 	end
+	local built, wreckage = CityMesh.Sheath(tower(plot), false)
+	plot.Sheet, plot.Ruin, plot.Drawn = built, wreckage, plot.Revision
+	return built, wreckage, true
+end
+
+local function gather(district: District, chunk: Chunk, layer: number, batch: CityMesh.Batch): boolean
 	local deadline = os.clock() + Planet.SkylineBudget
 	local plots: { Plot } = chunk.Plots or {}
 	for _, plot in plots do
-		if plot.Plan.Tone ~= tone or plot.Alive == 0 then
+		if if layer == ruinLayer then plot.Alive < 0 else plot.Plan.Tone ~= layer then
 			continue
 		end
-		local sheet: CityMesh.Sheet
-		if plot.Sheet and plot.Drawn == plot.Alive then
-			sheet = plot.Sheet
-		else
-			sheet = CityMesh.Sheath(tower(plot))
-			plot.Sheet, plot.Drawn = sheet, plot.Alive
+		local sheet, ruin, fresh = sheets(plot)
+		if fresh then
 			deadline = pause(deadline)
 		end
-		CityMesh.Append(batch, Vector3.new(plot.X * cell, 0, plot.Z * cell) - chunk.Origin, sheet)
+		CityMesh.Append(
+			batch,
+			Vector3.new(plot.X * cell, 0, plot.Z * cell) - chunk.Origin,
+			if layer == ruinLayer then ruin else sheet
+		)
 		if not district.Active or not chunk.Wanted then
-			batch.Mesh:Destroy()
-			return
+			return false
 		end
 	end
-	local any = #batch.Sides > 0
-	local part = if any
-		then CityMesh.Bake(
+	return true
+end
+
+local function wrecked(chunk: Chunk): boolean
+	local plots: { Plot } = chunk.Plots or {}
+	for _, plot in plots do
+		if plot.Alive >= 0 then
+			return true
+		end
+	end
+	return false
+end
+
+local function cast(district: District, chunk: Chunk, layer: number): (boolean, MeshPart?)
+	local batch = CityMesh.New()
+	if not batch then
+		district.Meshes = false
+		return false, nil
+	end
+	local part: MeshPart? = nil
+	local whole = gather(district, chunk, layer, batch)
+	if whole and #batch.Sides > 0 then
+		part = CityMesh.Bake(
 			batch,
 			district.Parent,
 			chunk.Origin,
 			district,
 			scale,
 			Planet.RenderHeight,
-			district.Atlas.Sheets[tone],
-			true
+			if layer == ruinLayer then district.Atlas.Ruin else district.Atlas.Sheets[layer],
+			layer ~= ruinLayer
 		)
-		else nil
+		if not part and district.Active then
+			district.Meshes = false
+			whole = false
+		end
+	end
 	batch.Mesh:Destroy()
-	if not district.Active or not chunk.Wanted then
+	if not whole or not district.Active or not chunk.Wanted then
 		if part then
 			part:Destroy()
 		end
-		return
+		return false, nil
 	end
-	if any and not part then
-		district.Meshes = false
-		return
+	return true, part
+end
+
+local function near(district: District, chunk: Chunk, layer: number): boolean
+	if layer == ruinLayer then
+		local stamp = chunk.Damage
+		local heavy = wrecked(chunk)
+		local done, part = true, nil :: MeshPart?
+		if heavy then
+			done, part = cast(district, chunk, layer)
+		end
+		if done then
+			if chunk.Ruin then
+				chunk.Ruin:Destroy()
+			end
+			if part then
+				part.Name = "RuinMesh"
+			end
+			chunk.Ruin, chunk.RuinStamp = part, stamp
+		end
+		return heavy
 	end
-	local old = chunk.Near[tone]
+	local stamp = chunk.Stamp[layer]
+	local done, part = cast(district, chunk, layer)
+	if not done then
+		return true
+	end
+	local old = chunk.Near[layer]
 	if old then
 		old:Destroy()
 	end
 	if part then
 		part.Name = "NearMesh"
-		chunk.Near[tone] = part
+		chunk.Near[layer] = part
 	else
-		chunk.Near[tone] = nil
+		chunk.Near[layer] = nil
 	end
-	chunk.NearStamp[tone] = stamp
+	chunk.NearStamp[layer] = stamp
 	for _, built in chunk.NearStamp do
 		if built < 0 then
-			return
+			return true
 		end
 	end
 	chunk.Complete = true
 	if chunk.Far then
 		chunk.Far.Transparency = 1
 	end
+	return true
+end
+
+local function carve(district: District, section: Section)
+	local plot = district.Shells[section.Key]
+	local batch = if plot and district.Meshes then CityMesh.New() else nil
+	if not plot or not batch then
+		section.Done(nil)
+		return
+	end
+	local shape = tower(plot)
+	local fallen = section.Fallen
+	shape.Alive = nil
+	if fallen then
+		local grid = Wrecks.Grid(district.City, plot.X, plot.Z)
+		shape.Alive = function(i, j, k)
+			return Structure.Live(grid, fallen, i, j, k)
+		end
+	end
+	CityMesh.Append(batch, Vector3.zero, (CityMesh.Sheath(shape, true)))
+	local part = if #batch.Sides > 0
+		then CityMesh.Bake(
+			batch,
+			section.Parent,
+			Vector3.new(plot.X * cell, 0, plot.Z * cell),
+			district,
+			scale,
+			Planet.RenderHeight,
+			district.Atlas.Sheets[plot.Plan.Tone],
+			false
+		)
+		else nil
+	batch.Mesh:Destroy()
+	section.Done(part)
 end
 
 local function drop(chunk: Chunk)
@@ -304,9 +397,13 @@ local function drop(chunk: Chunk)
 	for tone in chunk.NearStamp do
 		chunk.NearStamp[tone] = -1
 	end
+	if chunk.Ruin then
+		chunk.Ruin:Destroy()
+	end
+	chunk.Ruin, chunk.RuinStamp = nil, -1
 	local plots: { Plot } = chunk.Plots or {}
 	for _, plot in plots do
-		plot.Sheet = nil
+		plot.Sheet, plot.Ruin = nil, nil
 	end
 	chunk.Complete = false
 	if chunk.Far then
@@ -319,6 +416,9 @@ local function job(district: District, chunk: Chunk): number
 		return 0
 	end
 	if chunk.Wanted and district.Meshes then
+		if chunk.RuinStamp ~= chunk.Damage then
+			return ruinLayer
+		end
 		for tone, stamp in chunk.Stamp do
 			if chunk.NearStamp[tone] ~= stamp then
 				return tone
@@ -331,6 +431,12 @@ end
 local function work(district: District)
 	while district.Active do
 		if not district.Atlas.Ready then
+			task.wait()
+			continue
+		end
+		local section = table.remove(district.Sections, 1)
+		if section then
+			carve(district, section)
 			task.wait()
 			continue
 		end
@@ -349,10 +455,10 @@ local function work(district: District)
 		end
 		if kind == 0 then
 			far(district, best)
-		else
-			near(district, best, kind)
+			task.wait()
+		elseif near(district, best, kind) then
+			task.wait()
 		end
-		task.wait()
 	end
 	district.Running = false
 end
@@ -371,10 +477,34 @@ function Skyline.Damage(district: District, key: string, wreck: Wrecks.Wreck?)
 		return
 	end
 	plot.Wreck, plot.Alive = wreck, alive
+	plot.Revision += 1
 	local chunk = plot.Chunk
 	chunk.Damage += 1
 	chunk.Stamp[plot.Plan.Tone] += 1
 	kick(district)
+end
+
+function Skyline.Section(
+	district: District,
+	key: string,
+	fallen: buffer?,
+	parent: Instance,
+	done: (part: MeshPart?) -> ()
+)
+	table.insert(district.Sections, { Key = key, Fallen = fallen, Parent = parent, Done = done })
+	kick(district)
+end
+
+function Skyline.Fresh(district: District, key: string): boolean
+	local plot = district.Shells[key]
+	if not plot then
+		return true
+	end
+	local chunk, tone = plot.Chunk, plot.Plan.Tone
+	if chunk.Complete then
+		return chunk.RuinStamp == chunk.Damage and chunk.NearStamp[tone] == chunk.Stamp[tone]
+	end
+	return chunk.FarStamp == chunk.Damage
 end
 
 function Skyline.Focus(district: District, east: number, south: number, reach: number)
@@ -476,6 +606,7 @@ function Skyline.Create(
 		Parent = parent,
 		Atlas = atlas,
 		Wrecks = damage,
+		Sections = {},
 		Running = false,
 		Meshes = true,
 		EyeX = east / cell,
@@ -496,6 +627,8 @@ function Skyline.Create(
 					Near = {},
 					NearStamp = {},
 					Stamp = {},
+					Ruin = nil,
+					RuinStamp = -1,
 					Damage = 0,
 					Wanted = false,
 					Complete = false,
@@ -509,6 +642,10 @@ end
 
 function Skyline.Destroy(district: District)
 	district.Active = false
+	for _, section in district.Sections do
+		section.Done(nil)
+	end
+	table.clear(district.Sections)
 	table.clear(district.Shells)
 	table.clear(district.Chunks)
 end

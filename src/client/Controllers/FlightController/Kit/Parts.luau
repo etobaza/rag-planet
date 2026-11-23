@@ -85,4 +85,11 @@ function Parts.Courses(face: Mesh.Face, count: number, relief: number)
 	end
 end
 
+function Parts.Ledge(base: Mesh.Face, low: number, high: number, teeth: { number })
+	local block = Mesh.Block(base, { 0, low, 0.06 }, { 6, high, 0.2 }, "Trim")
+	for index, tooth in block.Front:Split("U", teeth) do
+		tooth:Extrude(0.04 + ((index * 5) % 4) * 0.07)
+	end
+end
+
 return Parts

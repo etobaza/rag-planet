@@ -12,6 +12,7 @@ local Swatch = require(script.Parent.Kit.Swatch)
 export type Atlas = {
 	Ready: boolean,
 	Sheets: { Content },
+	Ruin: Content?,
 	Far: Content?,
 	Tones: { { Color3 } },
 	FarPlain: Vector2,
@@ -59,8 +60,15 @@ local function tint(palette: Recipes.Palette): Swatch.Tint
 end
 
 function Atlas.Create(cleanup: typeof(Trove.new())): Atlas
-	local atlas: Atlas =
-		{ Ready = false, Sheets = {}, Far = nil, Tones = {}, FarPlain = Vector2.zero, FarLevel = 1 }
+	local atlas: Atlas = {
+		Ready = false,
+		Sheets = {},
+		Ruin = nil,
+		Far = nil,
+		Tones = {},
+		FarPlain = Vector2.zero,
+		FarLevel = 1,
+	}
 	for index, palette in Recipes.Palettes do
 		local wall = Color3.fromRGB(palette.Wall[1], palette.Wall[2], palette.Wall[3])
 		atlas.Tones[index] = table.create(#Swatch.Tiles, wall)
@@ -108,6 +116,14 @@ function Atlas.Create(cleanup: typeof(Trove.new())): Atlas
 				atlas.Sheets[index] = sheet
 			end
 		end
+		local dusty = buffer.create(Swatch.Sheet * Swatch.Height * 4)
+		buffer.fill(dusty, 0, 255)
+		for column, name in Swatch.RuinTiles do
+			local raster = Swatch.Raster(modules[name], Swatch.Width, Swatch.Height)
+			Swatch.Paint(raster, tint(Recipes.Dust), 0, dusty, Swatch.Sheet, (column - 1) * Swatch.Width)
+			deadline = pause(deadline)
+		end
+		atlas.Ruin = publish(cleanup, Swatch.Sheet, Swatch.Height, dusty)
 		atlas.Ready = true
 	end))
 	return atlas

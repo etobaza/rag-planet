@@ -37,6 +37,7 @@ local telemetry = Vide.source(`{Planet.SpawnAltitude} m   /   0 m/s`)
 local phase = Vide.source("HUDSON REACH")
 local cruise = Vide.source(false)
 local fast = Vide.source(false)
+local grit = Vide.source(0)
 local pins = Vide.source({} :: { Waypoints.Pin })
 local tracked = 0
 local Motion = require(script.Motion)
@@ -46,6 +47,10 @@ local lastRequest = -1
 
 function FlightController.GetReadout(_self: any): (string, string, string, boolean, boolean, boolean)
 	return phase(), telemetry(), Flight.Name(destination()), navigation() ~= 0, cruise(), fast()
+end
+
+function FlightController.GetGrit(_self: any): number
+	return grit()
 end
 
 function FlightController.GetMarker(_self: any, index: number): Waypoints.Pin?
@@ -252,11 +257,13 @@ function FlightController.Start(_self: any)
 		if distance > radius * 5 then
 			return
 		end
+		local center = Vector3.yAxis * Planet.RenderHeight + pos * Planet.SurfaceScale
 		pressure.Trigger(
-			Vector3.yAxis * Planet.RenderHeight + pos * Planet.SurfaceScale,
+			center,
 			radius * 1.4 * Planet.SurfaceScale,
 			math.clamp(1 - distance / (radius * 5), 0, 1)
 		)
+		Collapse.Shock(debris, center, radius * Planet.SurfaceScale)
 	end))
 	cleanup:Add(Packets.FlightState.OnClientEvent:Connect(snapshot))
 	cleanup:Add(
@@ -360,7 +367,7 @@ function FlightController.Start(_self: any)
 			* pressure.Update(dt, speed, math.clamp(1 - alt / 85000, 0, 1))
 		cam.Focus = CFrame.new(anchor + view.LookVector * 16)
 		cam.FieldOfView += (68 + speedFactor * 13 - cam.FieldOfView) * (1 - math.exp(-dt * 3))
-		air(alt)
+		air(alt, debris.Murk)
 		local flightPose = view.Rotation * CFrame.Angles(-math.min(1, speed / 45) * 1.24, 0, bank)
 		if visual.Tumble > 0 and speed > 1 then
 			local heading = visual.Velocity.Unit
@@ -383,7 +390,11 @@ function FlightController.Start(_self: any)
 			end
 		end
 		lastEye = eye
-		Collapse.Update(debris, dt)
+		Collapse.Update(debris, dt, eye, heroPos)
+		if debris.Jolt > 0 then
+			pressure.Jolt(debris.Jolt)
+			debris.Jolt = 0
+		end
 		Dressing.Step(dressing, dt)
 		uiTime += dt
 		markerTime += dt
@@ -413,6 +424,10 @@ function FlightController.Start(_self: any)
 				Celestials.Update(sky, orbital, visual, eye)
 			end
 			instruments(alt, speed, city, distance)
+			local level = math.round(math.min(1, debris.Murk * 1.4) * 10) / 10
+			if level ~= grit() then
+				grit(level)
+			end
 		end
 		if housekeeping >= 1 then
 			housekeeping = 0

@@ -121,18 +121,7 @@ function CityBlocks.Build(city: number, x: number, z: number, detail: boolean, s
 	local w, h, d, noise = Layout.Tower(x, z, seed)
 	local tone = Recipes.Plan(x, z, seed).Palette.Wall
 	local wall = Color3.fromRGB(tone[1], tone[2], tone[3])
-	if state == 0 then
-		for i = 1, 4 do
-			local shard = block(
-				model,
-				"Rubble",
-				pos + Vector3.new((i % 2 - 0.5) * w * 0.6, 2, (math.floor((i - 1) / 2) - 0.5) * d * 0.63),
-				Vector3.new(w * 0.38, 4 + i, d * 0.26),
-				wall
-			)
-			shard.CFrame *= CFrame.Angles(i * 0.15, i, 0.3)
-		end
-	elseif state < 0 and noise > 0.81 and h > 105 then
+	if state < 0 and noise > 0.81 and h > 105 then
 		crown(model, pos, w, h, d, wall)
 	end
 	return model

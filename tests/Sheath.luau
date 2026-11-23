@@ -10,7 +10,9 @@ local modules: { [string]: Mesh.Module } = {}
 for _, module in Catalog do
 	modules[module.Name] = module
 end
-for _, name in Swatch.Tiles do
+local tiles = table.clone(Swatch.Tiles)
+table.move(Swatch.RuinTiles, 1, #Swatch.RuinTiles, #tiles + 1, tiles)
+for _, name in tiles do
 	local module = modules[name]
 	assert(module, `Swatch tile {name} is not in the catalog`)
 	local raster = Swatch.Raster(module, Swatch.Width, Swatch.Height)
@@ -57,36 +59,48 @@ for trial = 1, 120 do
 		NZ = nz,
 		Alive = if damaged then alive else nil,
 	}
-	local quads, facade, cut, roofs = 0, 0, 0, 0
-	Sheath.Build(tower, function(column, tone, normal, rows, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+	local quads, facade, cut, roofs, floors, mounds = 0, 0, 0, 0, 0, 0
+	local wounds = { Wound = true, WoundOffice = true, WoundFlat = true, WoundCore = true }
+	local function emit(column, tone, normal, rows, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
 		quads += 1
-		assert(column >= 0 and column <= Swatch.Blank and normal >= 1 and normal <= 6, "Bad sheath quad")
+		local ruin = Swatch.RuinTiles[column - Swatch.Ruin + 1]
+		assert(normal >= 1 and normal <= 6 and tone >= 0 and tone <= 3, "Bad sheath quad")
+		assert(ruin or (column >= 0 and column <= Swatch.Blank), "Unknown sheath column")
 		local ex, ey, ez = bx - ax, by - ay, bz - az
 		local fx, fy, fz = dx - ax, dy - ay, dz - az
 		local nx2, ny2, nz2 = ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx
 		local area = math.sqrt(nx2 * nx2 + ny2 * ny2 + nz2 * nz2)
 		assert(area > 1, "A sheath quad has no area")
 		local facing = ({ -nx2, nz2, nx2, -nz2, ny2, -ny2 })[normal]
-		assert(facing > area * 0.99, "A sheath quad faces away from its normal")
+		assert(facing > area * (if normal == 5 and ruin then 0.3 else 0.97), "A sheath quad faces away")
 		assert(
-			math.abs(cx - bx) + math.abs(cz - bz) + math.abs(dy - cy) < 1e-6 or column == Swatch.Blank,
-			"Skewed wall"
+			normal > 4 or math.abs(cx - bx) + math.abs(cz - bz) <= 0.19 * (cy - by) + 1e-6,
+			"A wall leans too far"
 		)
-		if column == Swatch.Columns.Wound then
+		assert(normal > 4 or math.abs(dy - cy) < 1e-6, "Skewed wall")
+		if ruin and wounds[ruin] then
 			cut += rows
+		elseif ruin == "Floor" and normal == 5 and math.abs(by - ay) < 1e-6 and math.abs(cy - ay) < 1e-6 then
+			floors += rows
+		elseif ruin == "Rubble" or (ruin == "Scree" and normal == 5) then
+			mounds += 1
 		elseif column == Swatch.Blank then
 			roofs += if tone == Sheath.Roof then area else 0
-		else
+		elseif not ruin then
 			facade += rows
 		end
-	end)
+	end
+	Sheath.Build(tower, emit)
 	if damaged then
-		local faces = 0
+		local faces, open = 0, 0
 		for j = 0, ny - 1 do
 			for k = 0, nz - 1 do
 				for i = 0, nx - 1 do
 					if not alive(i, j, k) then
 						continue
+					end
+					if j < ny - 1 and j + 1 ~= shoulder // 6 and not alive(i, j + 1, k) then
+						open += 1
 					end
 					for _, step in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
 						local ni, nk = i + step[1], k + step[2]
@@ -98,6 +112,10 @@ for trial = 1, 120 do
 			end
 		end
 		assert(cut == faces, `Sheath drew {cut} cut faces for {faces} exposed ones`)
+		assert(floors == open, `Sheath drew {floors} exposed floors for {open}`)
+		Sheath.Rubble(tower, emit)
+		assert(mounds >= 2 * (nx + nz) + 4, `A damaged tower left {mounds} rubble quads`)
+		assert(Sheath.Mound(tower), "A damaged tower needs a mound")
 	else
 		local expected = 2 * (nx + nz) * (shoulder // 6)
 		if shoulder < h then
@@ -105,6 +123,7 @@ for trial = 1, 120 do
 		end
 		assert(facade == expected, `Sheath drew {facade} facade tiles for {expected}`)
 		assert(roofs >= w * d * 0.7, "An intact tower needs a roof")
+		assert(not Sheath.Mound(tower), "An intact tower has no rubble")
 		budget = math.max(budget, quads)
 	end
 end

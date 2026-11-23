@@ -74,6 +74,14 @@ local palettes: { Palette } = {
 }
 
 Recipes.Palettes = palettes
+Recipes.Dust = {
+	Wall = { 214, 206, 196 },
+	Trim = { 236, 232, 224 },
+	Glass = { 84, 104, 120 },
+	Metal = { 78, 80, 86 },
+	Dark = dark,
+	Masonry = "Dust",
+} :: Palette
 
 local function hash(a: number, b: number, c: number): number
 	local bits =
@@ -106,6 +114,19 @@ local function ground(plan: Plan, side: number, u: number, across: number): stri
 		return if u == 0 then "ServiceBay" else "BlankBay"
 	end
 	return if u == across - 1 then "ServiceBay" else "Storefront"
+end
+
+Recipes.Noise = hash
+
+function Recipes.Wound(plan: Plan, i: number, k: number): string
+	local roll = hash(i, k, plan.Seed + 17)
+	if roll < 0.22 then
+		return "WoundCore"
+	end
+	if roll < 0.4 then
+		return "Wound"
+	end
+	return if plan.Style == pier or plan.Style == wide then "WoundOffice" else "WoundFlat"
 end
 
 function Recipes.Body(plan: Plan): string

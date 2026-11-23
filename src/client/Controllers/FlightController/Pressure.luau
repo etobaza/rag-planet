@@ -38,7 +38,7 @@ function Pressure.Create(root: Folder)
 	wind.Looped = true
 	wind:Play()
 	local boom = sound(root, "PressureReport", "rbxasset://sounds/action_jump_land.mp3", 0.65, 0.46)
-	local time, reach, kick = 2, 0, 0
+	local time, reach, kick, rumble = 2, 0, 0, 0
 	local function trigger(origin: Vector3, radius: number, strength: number)
 		hub.CFrame = CFrame.new(origin)
 		time, reach, kick = 0, radius, math.max(kick, strength)
@@ -48,6 +48,7 @@ function Pressure.Create(root: Folder)
 	local function update(dt: number, speed: number, air: number): CFrame
 		time += dt
 		kick *= math.exp(-dt * 5.8)
+		rumble *= math.exp(-dt * 1.7)
 		local loud = math.clamp(speed / 350, 0, 1) * air
 		wind.Volume += (loud * 0.35 - wind.Volume) * (1 - math.exp(-dt * 5))
 		wind.PlaybackSpeed = 0.65 + loud * 0.5
@@ -67,9 +68,16 @@ function Pressure.Create(root: Folder)
 			end
 		end
 		local t = os.clock()
-		return CFrame.Angles(math.sin(t * 67) * kick * 0.016, 0, math.sin(t * 48) * kick * 0.011)
+		return CFrame.Angles(
+			math.sin(t * 67) * kick * 0.016 + math.sin(t * 23) * rumble * 0.007,
+			math.sin(t * 19) * rumble * 0.004,
+			math.sin(t * 48) * kick * 0.011 + math.sin(t * 29) * rumble * 0.006
+		)
 	end
-	return { Trigger = trigger, Update = update }
+	local function jolt(strength: number)
+		kick, rumble = math.max(kick, strength), math.max(rumble, strength)
+	end
+	return { Trigger = trigger, Update = update, Jolt = jolt }
 end
 
 return Pressure

@@ -271,18 +271,23 @@ local function building(seed: number)
 end
 
 local function atlas()
-	local tones = Recipes.Palettes
+	local tones = table.clone(Recipes.Palettes)
+	table.insert(tones, Recipes.Dust)
 	local sheet = image(Swatch.Sheet, Swatch.Height * #tones)
 	local row = buffer.create(Swatch.Sheet * Swatch.Height * 4)
 	local started = os.clock()
-	local rasters: { Swatch.Raster } = {}
-	for _, name in Swatch.Tiles do
-		for _, module in Catalog do
-			if module.Name == name then
-				table.insert(rasters, Swatch.Raster(module, Swatch.Width, Swatch.Height))
+	local function rasters(names: { string }): { Swatch.Raster }
+		local list: { Swatch.Raster } = {}
+		for _, name in names do
+			for _, module in Catalog do
+				if module.Name == name then
+					table.insert(list, Swatch.Raster(module, Swatch.Width, Swatch.Height))
+				end
 			end
 		end
+		return list
 	end
+	local facades, ruins = rasters(Swatch.Tiles), rasters(Swatch.RuinTiles)
 	for index, palette in tones do
 		buffer.fill(row, 0, 255)
 		local tint: Swatch.Tint = {
@@ -292,11 +297,11 @@ local function atlas()
 			Metal = palette.Metal,
 			Dark = palette.Dark,
 		}
-		for column, raster in rasters do
+		for column, raster in if palette == Recipes.Dust then ruins else facades do
 			Swatch.Paint(
 				raster,
 				tint,
-				if palette.Masonry == "Brick" then 3 else 11,
+				if palette.Masonry == "Brick" then 3 else 0,
 				row,
 				Swatch.Sheet,
 				(column - 1) * Swatch.Width

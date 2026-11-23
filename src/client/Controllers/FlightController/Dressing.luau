@@ -6,6 +6,7 @@ local Layout = require(ReplicatedStorage.World.CityLayout)
 local Structure = require(ReplicatedStorage.World.Structure)
 local Dress = require(script.Parent.Kit.Dress)
 local Recipes = require(script.Parent.Kit.Recipes)
+local Sheath = require(script.Parent.Kit.Sheath)
 local Foundry = require(script.Parent.Foundry)
 local Pace = require(script.Parent.Pace)
 local Wrecks = require(script.Parent.Wrecks)
@@ -22,6 +23,8 @@ type Site = {
 	Colors: { [string]: Color3 },
 	Masonry: Enum.Material,
 	Scars: { number },
+	Floors: { number },
+	Mound: ((a: number, b: number) -> number)?,
 	ScarMask: buffer?,
 	ScarAlive: number,
 }
@@ -67,6 +70,8 @@ local cell = Planet.Cell
 local limit = Planet.CityRadius
 local placements = 262144
 local scarKeys = 150000
+local floorKeys = 175000
+local heapKeys = 185000
 local gravity = 185
 local parked = CFrame.new(0, -4000, 0)
 local turns = {
@@ -153,6 +158,8 @@ local function survey(state: State, city: number, x: number, z: number): Site
 		},
 		Masonry = masonry[plan.Palette.Masonry],
 		Scars = {},
+		Floors = {},
+		Mound = nil,
 		ScarMask = nil,
 		ScarAlive = -1,
 	}
@@ -290,6 +297,8 @@ local function scars(site: Site, wreck: Wrecks.Wreck): { number }
 	end
 	local grid, mask = wreck.Grid, wreck.Mask
 	local list: { number } = {}
+	local floors: { number } = {}
+	local split = site.Shoulder // grid.SY
 	local function open(i: number, j: number, k: number, side: number, ni: number, nk: number)
 		if
 			ni >= 0
@@ -309,12 +318,74 @@ local function scars(site: Site, wreck: Wrecks.Wreck): { number }
 					open(i, j, k, 1, i + 1, k)
 					open(i, j, k, 2, i, k - 1)
 					open(i, j, k, 3, i - 1, k)
+					if j + 1 < split and not Structure.Live(grid, mask, i, j + 1, k) then
+						table.move({ i, j, k }, 1, 3, #floors + 1, floors)
+					end
 				end
 			end
 		end
 	end
-	site.Scars, site.ScarMask, site.ScarAlive = list, mask, wreck.Alive
+	site.Scars, site.Floors, site.ScarMask, site.ScarAlive = list, floors, mask, wreck.Alive
+	site.Mound = Sheath.Mound({
+		Plan = site.Plan,
+		W = site.W,
+		H = site.H,
+		D = site.D,
+		Shoulder = site.Shoulder,
+		Crown = Layout.Crown,
+		NX = grid.NX,
+		NY = grid.NY,
+		NZ = grid.NZ,
+		Alive = function(i, j, k)
+			return Structure.Live(grid, mask, i, j, k)
+		end,
+	})
 	return list
+end
+
+local function litter(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector3)
+	local grid, mask = wreck.Grid, wreck.Mask
+	local reach = state.Reach ^ 2
+	local floors = site.Floors
+	for at = 1, #floors, 3 do
+		local i, j, k = floors[at], floors[at + 1], floors[at + 2]
+		local x, y, z = i * grid.SX - grid.W / 2, (j + 1) * grid.SY, k * grid.SZ - grid.D / 2
+		if eye.Y > y - 1 and (x + 3 - eye.X) ^ 2 + (y - eye.Y) ^ 2 + (z + 3 - eye.Z) ^ 2 <= reach then
+			local key = site.Key * placements + floorKeys + (i * grid.NZ + k) * grid.NY + j
+			place(state, site, key, "Floor", x, y, z, 0, 1)
+		end
+	end
+	local mound = site.Mound
+	if not mound then
+		return
+	end
+	for k = -1, grid.NZ do
+		for i = -1, grid.NX do
+			local inner = i >= 0 and k >= 0 and i < grid.NX and k < grid.NZ
+			if inner and Structure.Live(grid, mask, i, 0, k) then
+				continue
+			end
+			local x, z = i * grid.SX - grid.W / 2, k * grid.SZ - grid.D / 2
+			local y =
+				math.max(0.36, math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)))
+			if (x + 3 - eye.X) ^ 2 + (y - eye.Y) ^ 2 + (z + 3 - eye.Z) ^ 2 <= reach then
+				local key = site.Key * placements + heapKeys + (i + 1) * 12 + k + 1
+				local turn = (i * 3 + k * 5 + site.Plan.Seed) % 4
+				local cx, cz = Dress.Turn(turn, 3, 3)
+				place(
+					state,
+					site,
+					key,
+					if inner then "Rubble" else "Scree",
+					x + 3 - cx,
+					y,
+					z + 3 - cz,
+					turn,
+					1
+				)
+			end
+		end
+	end
 end
 
 local function wounds(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector3)
@@ -338,7 +409,8 @@ local function wounds(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector
 		if out > 0 and far <= reach then
 			local width = (if side % 2 == 0 then grid.SX else grid.SZ) * scale
 			local key = site.Key * placements + scarKeys + ((i * grid.NZ + k) * grid.NY + j) * 4 + side
-			place(state, site, key, "Wound", ox, y, oz, side, width / Dress.Tile)
+			local name = Recipes.Wound(site.Plan, i, k)
+			place(state, site, key, name, ox, y, oz, side, width / Dress.Tile)
 		end
 	end
 end
@@ -369,6 +441,8 @@ local function dress(
 	end
 	local wreck = Wrecks.Standing(registry, city, x, z)
 	if wreck and wreck.Alive == 0 then
+		scars(site, wreck)
+		litter(state, site, wreck, near)
 		return
 	end
 	local function alive(lx: number, ly: number, lz: number): boolean
@@ -399,6 +473,7 @@ local function dress(
 	})
 	if wreck then
 		wounds(state, site, wreck, near)
+		litter(state, site, wreck, near)
 	end
 end
 
