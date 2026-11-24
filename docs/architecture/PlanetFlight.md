@@ -21,6 +21,7 @@
 - Destruction effects come from `src/client/Controllers/FlightController/Effects.luau`: a fixed bank of particle emitters that is moved and told to emit, so a hit creates no instances. Counts scale with the device tier and the load scale. `src/client/Controllers/FlightController/Collapse.luau` schedules them and owns the few thrown debris parts.
 - Cells that fall are baked into one mesh by the skyline worker, from the same shell recipe as the tower, and released once the chunk underneath has been rebuilt without them. The mesh free-falls past the level it lands on and is then destroyed. At most five fall at once; further falls show effects only.
 - The collapse pool keeps a jolt and a murk level. Camera shake, the dust haze and the lens dust screen read those two numbers and nothing else.
+- Flight actions are disabled while the window is unfocused and enabled again on focus. Disabling resets their state, so a key held across a window switch cannot stay stuck. The load scale skips unfocused frames, so a throttled background window is not read as a slow device.
 - The server times boost under thrust. Tumbling carries momentum through swept tower contacts. Manual tumble lasts until recovery or a new course.
 
 ## Outside the code

@@ -36,7 +36,7 @@
 - The verifier also fuzzes recipes and shells: every name must exist with the right socket, facades must be fully tiled, every exposed cut face and floor must be drawn once, a damaged tower must leave rubble, and the smallest view must fit the lowest instance budget.
 - The pool never releases a placed instance. It reuses the stalest one of the same mesh, clones only up to its cap, and moves and clones at most the per-tick budgets in the planet config. Above the dress speed it only fills the minimum radius.
 - Chunk meshes are baked off the frame budget and swapped whole. Nothing is staged with temporary parts.
-- A chunk gains the tile-exact shell only if it is inside the near reach now and will still be after the near dwell time in the planet config at the pilot's current velocity, so no chunk is baked that the pilot is about to leave. A chunk that already has it keeps it until it leaves the reach, so speed never removes detail.
+- A chunk gains the tile-exact shell only if it is inside the near reach now and will still be after the near dwell time in the planet config at the pilot's current velocity, so no chunk is baked that the pilot is about to leave. A chunk that already has it keeps it until it leaves the reach, so speed never removes detail. A chunk's tile-exact meshes stay hidden until all of them are baked, then replace the flat shell in one frame.
 - Slots map to built-in materials and take their colour from the tower's palette, so the kit needs no uploads.
 
 ## Common changes

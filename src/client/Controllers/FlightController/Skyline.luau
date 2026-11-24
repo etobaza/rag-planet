@@ -309,6 +309,27 @@ local function cast(district: District, chunk: Chunk, layer: number): (boolean, 
 	return true, part
 end
 
+local function stage(chunk: Chunk, part: MeshPart?, name: string): MeshPart?
+	if part then
+		part.Name = name
+		part.Transparency = if chunk.Complete then 0 else 1
+	end
+	return part
+end
+
+local function reveal(chunk: Chunk)
+	chunk.Complete = true
+	for _, part in chunk.Near do
+		part.Transparency = 0
+	end
+	if chunk.Ruin then
+		chunk.Ruin.Transparency = 0
+	end
+	if chunk.Far then
+		chunk.Far.Transparency = 1
+	end
+end
+
 local function near(district: District, chunk: Chunk, layer: number): boolean
 	if layer == ruinLayer then
 		local stamp = chunk.Damage
@@ -321,10 +342,7 @@ local function near(district: District, chunk: Chunk, layer: number): boolean
 			if chunk.Ruin then
 				chunk.Ruin:Destroy()
 			end
-			if part then
-				part.Name = "RuinMesh"
-			end
-			chunk.Ruin, chunk.RuinStamp = part, stamp
+			chunk.Ruin, chunk.RuinStamp = stage(chunk, part, "RuinMesh"), stamp
 		end
 		return heavy
 	end
@@ -337,22 +355,14 @@ local function near(district: District, chunk: Chunk, layer: number): boolean
 	if old then
 		old:Destroy()
 	end
-	if part then
-		part.Name = "NearMesh"
-		chunk.Near[layer] = part
-	else
-		chunk.Near[layer] = nil
-	end
+	chunk.Near[layer] = stage(chunk, part, "NearMesh") :: MeshPart
 	chunk.NearStamp[layer] = stamp
 	for _, built in chunk.NearStamp do
 		if built < 0 then
 			return true
 		end
 	end
-	chunk.Complete = true
-	if chunk.Far then
-		chunk.Far.Transparency = 1
-	end
+	reveal(chunk)
 	return true
 end
 

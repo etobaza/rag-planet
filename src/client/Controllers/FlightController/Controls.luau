@@ -5,8 +5,23 @@ local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local actions = ReplicatedStorage.FlightInputs
-export type Input = { Yaw: number, Pitch: number, Cruise: boolean, Fast: boolean, ManualLook: boolean }
+export type Input = {
+	Yaw: number,
+	Pitch: number,
+	Cruise: boolean,
+	Fast: boolean,
+	ManualLook: boolean,
+	Focused: boolean,
+}
 local Controls = {}
+
+local function listen(enabled: boolean)
+	for _, action in actions:GetChildren() do
+		if action:IsA("InputAction") then
+			action.Enabled = enabled
+		end
+	end
+end
 
 function Controls.Create(
 	trove: typeof(Trove.new()),
@@ -15,17 +30,17 @@ function Controls.Create(
 	tumble: () -> ()
 ): Input
 	local input: Input =
-		{ Yaw = 1.02, Pitch = math.rad(-9), Cruise = false, Fast = false, ManualLook = false }
+		{ Yaw = 1.02, Pitch = math.rad(-9), Cruise = false, Fast = false, ManualLook = false, Focused = true }
 	trove:Add(actions.Plot.Pressed:Connect(route))
 	trove:Add(actions.SelectCity.Pressed:Connect(cycle))
 	trove:Add(actions.Tumble.Pressed:Connect(tumble))
 	local originalBehavior = UserInputService.MouseBehavior
 	local originalIcon = UserInputService.MouseIconEnabled
-	local free, focused, captured = false, true, false
+	local free, captured = false, false
 	local function refresh()
 		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		captured = keyboard
-			and focused
+			and input.Focused
 			and not free
 			and not GuiService.MenuIsOpen
 			and UserInputService:GetFocusedTextBox() == nil
@@ -41,11 +56,13 @@ function Controls.Create(
 		end
 	end))
 	trove:Add(UserInputService.WindowFocusReleased:Connect(function()
-		focused = false
+		input.Focused = false
+		listen(false)
 		refresh()
 	end))
 	trove:Add(UserInputService.WindowFocused:Connect(function()
-		focused = true
+		input.Focused = true
+		listen(true)
 		refresh()
 	end))
 	trove:Add(UserInputService.TextBoxFocused:Connect(refresh))
@@ -55,6 +72,7 @@ function Controls.Create(
 	trove:Add(function()
 		UserInputService.MouseBehavior = originalBehavior
 		UserInputService.MouseIconEnabled = originalIcon
+		listen(true)
 	end)
 	refresh()
 	local function turn(delta: Vector2)

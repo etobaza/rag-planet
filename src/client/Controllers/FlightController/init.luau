@@ -282,7 +282,9 @@ function FlightController.Start(_self: any)
 	local targets = Waypoints.Nearest(visual, city, distance, tracked)
 	cleanup:Add(RunService.Heartbeat:Connect(function(dt)
 		debug.profilebegin("Perigee city streaming")
-		Pace.Step(dt)
+		if input.Focused then
+			Pace.Step(dt)
+		end
 		prepareStars()
 		prepareBodies()
 		Collapse.Prepare(debris)
