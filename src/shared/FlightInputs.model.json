@@ -90,14 +90,14 @@
           "Name": "Keyboard",
           "ClassName": "InputBinding",
           "Properties": {
-            "KeyCode": "F"
+            "KeyCode": "C"
           }
         },
         {
           "Name": "Gamepad",
           "ClassName": "InputBinding",
           "Properties": {
-            "KeyCode": "ButtonB"
+            "KeyCode": "DPadDown"
           }
         }
       ]
@@ -185,7 +185,7 @@
           "Name": "Keyboard",
           "ClassName": "InputBinding",
           "Properties": {
-            "KeyCode": "Q"
+            "KeyCode": "LeftAlt"
           }
         }
       ]
@@ -198,14 +198,14 @@
           "ClassName": "InputBinding",
           "Name": "Keyboard",
           "Properties": {
-            "KeyCode": "G"
+            "KeyCode": "Q"
           }
         },
         {
           "ClassName": "InputBinding",
           "Name": "Gamepad",
           "Properties": {
-            "KeyCode": "ButtonL2"
+            "KeyCode": "ButtonB"
           }
         }
       ],

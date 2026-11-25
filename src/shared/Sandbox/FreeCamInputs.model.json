@@ -1,0 +1,252 @@
+{
+  "ClassName": "InputContext",
+  "Properties": {
+    "Priority": 3002,
+    "Sink": true,
+    "Enabled": false
+  },
+  "Children": [
+    {
+      "Name": "Move",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction2D"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "W",
+            "Down": "S",
+            "Left": "A",
+            "Right": "D"
+          }
+        },
+        {
+          "Name": "Arrows",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "Up",
+            "Down": "Down",
+            "Left": "Left",
+            "Right": "Right"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Thumbstick1"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Look",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction2D"
+      },
+      "Children": [
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Thumbstick2"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Rise",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction1D"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "E",
+            "Down": "Q"
+          }
+        },
+        {
+          "Name": "Space",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "Space"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "ButtonR2",
+            "Down": "ButtonL2"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Fast",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "LeftShift"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slow",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "LeftControl"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Faster",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonR1"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slower",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonL1"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Zoom",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction1D"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "Z",
+            "Down": "X"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "DPadUp",
+            "Down": "DPadDown"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Reset",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "R"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonR3"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Clean",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "H"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonY"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Exit",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "L"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonB"
+          }
+        }
+      ]
+    }
+  ]
+}

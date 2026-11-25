@@ -1,0 +1,569 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Drive = require(ReplicatedStorage.Sandbox.Drive)
+local Types = require(script.Parent.Types)
+
+type Vehicle = Types.Vehicle
+type Kit = Types.Kit
+
+local Build = {}
+
+Build.BodyGroup = "VehicleBody"
+Build.WheelGroup = "VehicleWheel"
+
+local glassColor = Color3.fromRGB(196, 222, 238)
+local glowColor = Color3.fromRGB(255, 238, 196)
+local tyreColor = Color3.fromRGB(38, 40, 44)
+local joints = { Turret = true, Barrel = true, Fork = true }
+local unpainted = { Wheel = true, Caster = true, Glass = true, Glow = true }
+local shadowless = { Wheel = true, Caster = true, Glass = true, Glow = true, Fork = true, Barrel = true }
+
+local function vector(values: { number }): Vector3
+	return Vector3.new(values[1], values[2], values[3])
+end
+
+local function part(name: string, shape: Enum.PartType, size: Vector3, cframe: CFrame, parent: Instance): Part
+	local made = Instance.new("Part")
+	made.Name = name
+	made.Shape = shape
+	made.Size = size
+	made.CFrame = cframe
+	made.Material = Enum.Material.SmoothPlastic
+	made.TopSurface = Enum.SurfaceType.Smooth
+	made.BottomSurface = Enum.SurfaceType.Smooth
+	made.CanTouch = false
+	made.Parent = parent
+	return made
+end
+
+local function attach(holder: BasePart, name: string, world: CFrame): Attachment
+	local made = Instance.new("Attachment")
+	made.Name = name
+	made.CFrame = holder.CFrame:ToObjectSpace(world)
+	made.Parent = holder
+	return made
+end
+
+local function weld(part0: BasePart, part1: BasePart, name: string?): WeldConstraint
+	local made = Instance.new("WeldConstraint")
+	made.Name = name or "Weld"
+	made.Part0 = part0
+	made.Part1 = part1
+	made.Parent = part1
+	return made
+end
+
+local function visual(item: BasePart, painted: boolean, paint: Color3, name: string)
+	item.Anchored = false
+	item.CanCollide = false
+	item.CanTouch = false
+	item.Massless = true
+	item.CanQuery = not unpainted[name]
+	item.CastShadow = not shadowless[name]
+	if name == "Glass" then
+		item.Material = Enum.Material.Glass
+		item.Transparency = 0.45
+		item.Color = glassColor
+	elseif name == "Glow" then
+		item.Material = Enum.Material.Neon
+		item.Color = glowColor
+	else
+		item.Material = Enum.Material.SmoothPlastic
+		item.Color = if painted then paint else Color3.new(1, 1, 1)
+	end
+end
+
+function Build.Kits(library: Instance): { [string]: Kit }
+	local found: { [string]: { [string]: BasePart } } = {}
+	for _, item in library:GetDescendants() do
+		if item:IsA("BasePart") then
+			local kind, name = string.match(item.Name, "^(%a+)_(%a+)$")
+			if kind and name and Vehicles.Rows[kind] then
+				found[kind] = found[kind] or {}
+				found[kind][name] = item
+			end
+		end
+	end
+	local kits: { [string]: Kit } = {}
+	for kind, parts in found do
+		local row = Vehicles.Rows[kind]
+		local anchor = parts.Wheel
+		local first = row.Wheels[1]
+		if not anchor or not first then
+			warn(`[VehicleService] {kind} meshes have no {kind}_Wheel anchor`)
+			continue
+		end
+		local center = CFrame.new(first[1], row.Radius, first[2])
+		local kit: Kit = {}
+		for name, item in parts do
+			kit[name] = { Template = item, Offset = center * anchor.CFrame:ToObjectSpace(item.CFrame) }
+		end
+		kits[kind] = kit
+	end
+	return kits
+end
+
+local function placeholder(vehicle: Vehicle, origin: CFrame)
+	local row = vehicle.Row
+	local turret, barrel = row.Turret, row.Barrel
+	if not turret or not barrel then
+		return
+	end
+	local model = vehicle.Model
+	local top = part(
+		"Turret",
+		Enum.PartType.Block,
+		Vector3.new(6.4, 2.2, 7.2),
+		origin * CFrame.new(vector(turret) + Vector3.new(0, 1.1, 0)),
+		model
+	)
+	local gun = part(
+		"Barrel",
+		Enum.PartType.Cylinder,
+		Vector3.new(barrel[4], 0.7, 0.7),
+		origin
+			* CFrame.new(barrel[1], barrel[2], barrel[3] - barrel[4] / 2)
+			* CFrame.Angles(0, math.pi / 2, 0),
+		model
+	)
+	for _, item in { top, gun } do
+		visual(item, true, vehicle.Paint, item.Name)
+		table.insert(vehicle.Painted, item)
+	end
+	vehicle.Turret = Build.Joint(vehicle.Chassis, top, origin * CFrame.new(vector(turret)), "TurretJoint")
+	vehicle.Barrel =
+		Build.Joint(top, gun, origin * CFrame.new(barrel[1], barrel[2], barrel[3]), "BarrelJoint")
+end
+
+function Build.Joint(part0: BasePart, part1: BasePart, pivot: CFrame, name: string): Motor6D
+	local joint = Instance.new("Motor6D")
+	joint.Name = name
+	joint.Part0 = part0
+	joint.Part1 = part1
+	joint.C0 = part0.CFrame:ToObjectSpace(pivot)
+	joint.C1 = part1.CFrame:ToObjectSpace(pivot)
+	joint.Parent = part1
+	return joint
+end
+
+local function wheelVisual(
+	template: BasePart,
+	offset: CFrame,
+	wheel: BasePart,
+	rest: CFrame,
+	flip: boolean
+): BasePart
+	local copy = template:Clone()
+	local relative = rest.Rotation:Inverse() * offset.Rotation
+	copy.CFrame = wheel.CFrame * (if flip then CFrame.Angles(0, math.pi, 0) else CFrame.identity) * relative
+	visual(copy, false, Color3.new(1, 1, 1), "Wheel")
+	copy.Name = "WheelMesh"
+	weld(wheel, copy)
+	copy.Parent = wheel.Parent
+	return copy
+end
+
+function Build.Dress(vehicle: Vehicle, kit: Kit)
+	if vehicle.Dressed then
+		return
+	end
+	vehicle.Dressed = true
+	local row = vehicle.Row
+	local model = vehicle.Model
+	local chassis = vehicle.Chassis
+	local origin = chassis.CFrame * CFrame.new(0, -row.Chassis[4], 0)
+	for _, name in { "Turret", "Barrel" } do
+		local existing = model:FindFirstChild(name)
+		if existing and existing:IsA("Part") then
+			local index = table.find(vehicle.Painted, existing)
+			if index then
+				table.remove(vehicle.Painted, index)
+			end
+			existing:Destroy()
+		end
+	end
+	vehicle.Turret, vehicle.Barrel = nil, nil
+	for _, item in vehicle.Physical do
+		item.Transparency = 1
+	end
+	local placed: { [string]: BasePart } = {}
+	for name, entry in kit do
+		if name == "Wheel" or name == "Caster" then
+			continue
+		end
+		local copy = entry.Template:Clone()
+		copy.Name = name
+		copy.CFrame = origin * entry.Offset
+		local painted = not unpainted[name]
+		visual(copy, painted, vehicle.Paint, name)
+		copy.Parent = model
+		placed[name] = copy
+		if painted then
+			table.insert(vehicle.Painted, copy)
+		end
+		if joints[name] then
+			continue
+		end
+		local isPanel = table.find(row.Panels, name) ~= nil
+		local joint = weld(chassis, copy, if isPanel then "PanelWeld" else nil)
+		if isPanel then
+			table.insert(vehicle.Panels, {
+				Part = copy,
+				Weld = joint,
+				Offset = chassis.CFrame:ToObjectSpace(copy.CFrame),
+				Detached = false,
+			})
+		end
+	end
+	local turret, barrel, fork = row.Turret, row.Barrel, row.Fork
+	if placed.Turret and turret then
+		vehicle.Turret =
+			Build.Joint(chassis, placed.Turret, origin * CFrame.new(vector(turret)), "TurretJoint")
+		if placed.Barrel and barrel then
+			vehicle.Barrel = Build.Joint(
+				placed.Turret,
+				placed.Barrel,
+				origin * CFrame.new(barrel[1], barrel[2], barrel[3]),
+				"BarrelJoint"
+			)
+		end
+	end
+	if placed.Fork and fork then
+		Build.Joint(chassis, placed.Fork, origin * CFrame.new(vector(fork)), "ForkJoint")
+	end
+	local wheelEntry = kit.Wheel
+	if wheelEntry then
+		local first = row.Wheels[1]
+		local firstRest =
+			CFrame.fromMatrix(Vector3.new(first[1], row.Radius, first[2]), Vector3.xAxis, Vector3.yAxis)
+		for index, spec in row.Wheels do
+			local wheel = model:FindFirstChild("Wheel" .. index)
+			if wheel and wheel:IsA("BasePart") then
+				wheelVisual(wheelEntry.Template, wheelEntry.Offset, wheel, firstRest, spec[1] > 0)
+			end
+		end
+	end
+	vehicle.Model:SetAttribute("Dressed", true)
+	local casterEntry = kit.Caster
+	if casterEntry then
+		local first = row.Casters[1]
+		for index, spec in row.Casters do
+			local ball = model:FindFirstChild("Caster" .. index)
+			if ball and ball:IsA("BasePart") and first then
+				local copy = casterEntry.Template:Clone()
+				copy.Name = "CasterMesh"
+				copy.CFrame = origin
+					* CFrame.new(spec[1] - first[1], 0, spec[2] - first[2])
+					* casterEntry.Offset
+				visual(copy, false, Color3.new(1, 1, 1), "Caster")
+				weld(chassis, copy)
+				copy.Parent = model
+			end
+		end
+	end
+end
+
+local function prompt(
+	holder: Attachment,
+	name: string,
+	action: string,
+	row: Vehicles.Row,
+	reach: number
+): ProximityPrompt
+	local made = Instance.new("ProximityPrompt")
+	made.Name = name
+	made.ActionText = action
+	made.ObjectText = row.Label
+	made.HoldDuration = 0
+	made.MaxActivationDistance = reach
+	made.RequiresLineOfSight = false
+	if name == "Ride" then
+		made.KeyboardKeyCode = Enum.KeyCode.Q
+		made.GamepadKeyCode = Enum.KeyCode.DPadUp
+		made.UIOffset = Vector2.new(0, 72)
+	end
+	made.Parent = holder
+	return made
+end
+
+local function seat(vehicle: Vehicle, index: number, spec: { number }, origin: CFrame)
+	local cframe = origin * CFrame.new(spec[1], spec[2] - 0.1, spec[3])
+	local item: BasePart
+	if index == 1 then
+		local driver = Instance.new("VehicleSeat")
+		driver.HeadsUpDisplay = false
+		driver.MaxSpeed = 0
+		driver.Torque = 0
+		driver.TurnSpeed = 0
+		vehicle.DriverSeat = driver
+		item = driver
+	else
+		local passenger = Instance.new("Seat")
+		table.insert(vehicle.Seats, passenger)
+		item = passenger
+	end
+	item.Name = "Seat" .. index
+	item.Size = Vector3.new(2, 0.2, 2)
+	item.CFrame = cframe
+	item.Transparency = 1
+	item.CanCollide = false
+	item.CanTouch = false
+	item.CanQuery = false
+	item.Massless = true
+	item.Parent = vehicle.Model
+	weld(vehicle.Chassis, item)
+end
+
+local function wheels(vehicle: Vehicle, origin: CFrame, gravity: number)
+	local row = vehicle.Row
+	local chassis = vehicle.Chassis
+	local count = #row.Wheels
+	local stiffness = if row.Sag > 0 then row.Mass * gravity / (count * row.Sag) else 0
+	local damping = if stiffness > 0 then 0.55 * 2 * math.sqrt(stiffness * row.Mass / count) else 0
+	local radius = row.Radius
+	for index, spec in row.Wheels do
+		local center = Vector3.new(spec[1], radius, spec[2])
+		local wheel = part(
+			"Wheel" .. index,
+			Enum.PartType.Cylinder,
+			Vector3.new(row.Width, radius * 2, radius * 2),
+			origin * CFrame.fromMatrix(center, Vector3.xAxis, Vector3.yAxis),
+			vehicle.Model
+		)
+		wheel.Color = tyreColor
+		wheel.CanQuery = false
+		wheel.CollisionGroup = Build.WheelGroup
+		wheel.CustomPhysicalProperties = PhysicalProperties.new(row.WheelDensity, row.Grip, 0, 50, 50)
+		table.insert(vehicle.Physical, wheel)
+		local frame = origin * CFrame.fromMatrix(center, Vector3.yAxis, Vector3.xAxis)
+		local mount = attach(chassis, "Mount" .. index, frame)
+		mount:SetAttribute("Base", mount.CFrame)
+		local hub = attach(wheel, "Hub", frame)
+		local axle = Instance.new("CylindricalConstraint")
+		axle.Name = "Axle"
+		axle.Attachment0 = mount
+		axle.Attachment1 = hub
+		axle.InclinationAngle = 90
+		axle.LimitsEnabled = true
+		axle.LowerLimit = -row.Travel
+		axle.UpperLimit = row.Travel
+		axle.Restitution = 0
+		axle.AngularActuatorType = Enum.ActuatorType.Motor
+		axle.AngularVelocity = 0
+		axle.MotorMaxTorque = row.Mass * row.Brake * radius
+		axle:SetAttribute("Steer", spec[3])
+		axle:SetAttribute("Drive", spec[4] == 1)
+		axle:SetAttribute("Side", if spec[1] < 0 then -1 elseif spec[1] > 0 then 1 else 0)
+		axle:SetAttribute("Radius", radius)
+		axle.Parent = wheel
+		if stiffness > 0 then
+			local top = attach(chassis, "Top" .. index, origin * CFrame.new(center + Vector3.new(0, 2.5, 0)))
+			local spring = Instance.new("SpringConstraint")
+			spring.Name = "Spring"
+			spring.Attachment0 = top
+			spring.Attachment1 = hub
+			spring.FreeLength = 2.5 + row.Sag
+			spring.Stiffness = stiffness
+			spring.Damping = damping
+			spring.Visible = false
+			spring.Parent = wheel
+		end
+	end
+	for index, spec in row.Casters do
+		local ball = part(
+			"Caster" .. index,
+			Enum.PartType.Ball,
+			Vector3.one * spec[3] * 2,
+			origin * CFrame.new(spec[1], spec[3], spec[2]),
+			vehicle.Model
+		)
+		ball.Color = tyreColor
+		ball.CanQuery = false
+		ball.CollisionGroup = Build.BodyGroup
+		ball.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
+		weld(chassis, ball)
+		table.insert(vehicle.Physical, ball)
+	end
+end
+
+local function chassisPart(row: Vehicles.Row, origin: CFrame, paint: Color3, model: Model): Part
+	local size = Vector3.new(row.Chassis[1], row.Chassis[2], row.Chassis[3])
+	local wheelMass = 0
+	for _ in row.Wheels do
+		wheelMass += math.pi * row.Radius * row.Radius * row.Width * row.WheelDensity
+	end
+	local volume = size.X * size.Y * size.Z
+	local density = math.clamp((row.Mass - wheelMass) / volume, 0.05, 100)
+	local chassis =
+		part("Chassis", Enum.PartType.Block, size, origin * CFrame.new(0, row.Chassis[4], 0), model)
+	chassis.Color = paint
+	chassis.CollisionGroup = Build.BodyGroup
+	chassis.CustomPhysicalProperties = PhysicalProperties.new(density, 0.35, 0, 1, 1)
+	return chassis
+end
+
+local function extras(vehicle: Vehicle, origin: CFrame)
+	local row = vehicle.Row
+	local chassis = vehicle.Chassis
+	attach(chassis, "Engine", origin * CFrame.new(vector(row.Engine)))
+	if row.Upright then
+		local holder = attach(
+			chassis,
+			"UprightAxis",
+			chassis.CFrame * CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, Vector3.xAxis)
+		)
+		local align = Instance.new("AlignOrientation")
+		align.Name = "Upright"
+		align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		align.AlignType = Enum.AlignType.PrimaryAxisParallel
+		align.Attachment0 = holder
+		align.PrimaryAxis = Vector3.yAxis
+		align.MaxTorque = row.Mass * 900
+		align.Responsiveness = 30
+		align.Parent = chassis
+	end
+	if row.Tracked then
+		local center = attach(chassis, "Center", chassis.CFrame)
+		local turn = Instance.new("Torque")
+		turn.Name = "Turn"
+		turn.Attachment0 = center
+		turn.RelativeTo = Enum.ActuatorRelativeTo.World
+		turn.Torque = Vector3.zero
+		turn.Parent = chassis
+	end
+	local size = chassis.Size
+	local reach = math.max(size.X, size.Z) / 2 + 6
+	local holder = attach(chassis, "Prompt", chassis.CFrame * CFrame.new(0, size.Y / 2 + 1, 0))
+	local action = if row.Name == "Wheelchair" then "Sit" elseif row.Upright then "Ride" else "Drive"
+	table.insert(vehicle.Prompts, prompt(holder, "Drive", action, row, reach))
+	if #row.Seats > 1 then
+		table.insert(vehicle.Prompts, prompt(holder, "Ride", "Get in", row, reach))
+	end
+end
+
+function Build.Create(
+	row: Vehicles.Row,
+	origin: CFrame,
+	paint: Color3,
+	id: number,
+	kit: Kit?,
+	parent: Instance,
+	gravity: number
+): Vehicle
+	local model = Instance.new("Model")
+	model.Name = row.Name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	local chassis = chassisPart(row, origin, paint, model)
+	model.PrimaryPart = chassis
+	local vehicle: Vehicle = {
+		Id = id,
+		Row = row,
+		Model = model,
+		Chassis = chassis,
+		Physical = { chassis },
+		Rest = {},
+		DriverSeat = nil :: any,
+		Seats = {},
+		Panels = {},
+		Painted = { chassis },
+		Turret = nil,
+		Barrel = nil,
+		Prompts = {},
+		Rig = nil :: any,
+		Paint = paint,
+		Health = row.Health,
+		Stage = 0,
+		Wrecked = false,
+		WreckedAt = 0,
+		Driver = nil,
+		LastDriver = nil,
+		Claimed = nil,
+		ClaimedAt = 0,
+		Home = origin,
+		Pad = nil,
+		Rider = nil,
+		Chair = nil,
+		Npcs = {},
+		Velocity = Vector3.zero,
+		Position = origin.Position,
+		Checked = origin.Position,
+		Moving = false,
+		Strikes = 0,
+		EmptySince = os.clock(),
+		Frozen = false,
+		Contacts = {},
+		Fired = 0,
+		Yaw = 0,
+		Pitch = 0,
+		Aimed = 0,
+		Dressed = false,
+	}
+	wheels(vehicle, origin, gravity)
+	for index, spec in row.Seats do
+		seat(vehicle, index, spec, origin)
+	end
+	extras(vehicle, origin)
+	if kit then
+		Build.Dress(vehicle, kit)
+	else
+		placeholder(vehicle, origin)
+	end
+	for _, item in vehicle.Physical do
+		vehicle.Rest[item] = origin:ToObjectSpace(item.CFrame)
+	end
+	model:SetAttribute("Kind", row.Name)
+	model:SetAttribute("Health", row.Health)
+	model:SetAttribute("Stage", 0)
+	model:SetAttribute("Wrecked", false)
+	model.Parent = parent
+	local right = chassis.CFrame.RightVector
+	for _, item in model:GetDescendants() do
+		if item:IsA("CylindricalConstraint") then
+			local axis = item.WorldRotationAxis
+			item:SetAttribute("Spin", if axis.Magnitude > 0.5 and axis:Dot(right) < 0 then 1 else -1)
+		end
+	end
+	local rig = Drive.Bind(model)
+	assert(rig, `[VehicleService] {row.Name} has no wheels`)
+	vehicle.Rig = rig
+	return vehicle
+end
+
+function Build.Place(vehicle: Vehicle, origin: CFrame)
+	for item, offset in vehicle.Rest do
+		item.Anchored = true
+		item.AssemblyLinearVelocity = Vector3.zero
+		item.AssemblyAngularVelocity = Vector3.zero
+		item.CFrame = origin * offset
+	end
+	for _, panel in vehicle.Panels do
+		if panel.Detached then
+			panel.Part.Parent = vehicle.Model
+			panel.Part.Anchored = true
+			panel.Part.CanCollide = false
+			panel.Part.Massless = true
+			panel.Detached = false
+		end
+		panel.Part.CFrame = vehicle.Chassis.CFrame * panel.Offset
+		panel.Weld.Enabled = true
+		panel.Part.Anchored = false
+	end
+	vehicle.Position = origin.Position
+	vehicle.Velocity = Vector3.zero
+	if not vehicle.Frozen then
+		for item in vehicle.Rest do
+			item.Anchored = false
+		end
+	end
+end
+
+function Build.Freeze(vehicle: Vehicle, on: boolean)
+	vehicle.Frozen = on
+	for item in vehicle.Rest do
+		item.Anchored = on
+	end
+end
+
+return Build

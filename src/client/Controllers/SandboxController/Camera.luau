@@ -1,0 +1,433 @@
+--!strict
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Feel = require(script.Parent.Feel)
+
+export type State = {
+	Pitch: Feel.Spring,
+	Yaw: Feel.Spring,
+	Roll: Feel.Spring,
+	Fov: Feel.Spring,
+	Trauma: number,
+	Clock: number,
+	StopUntil: number,
+	BaseFov: number,
+	Sprint: number,
+	Shoulder: number,
+	Peek: number,
+	PeekGoal: number,
+	PeekAt: number,
+	Base: CFrame?,
+	Applied: CFrame?,
+	AppliedFov: number?,
+	Character: Model?,
+	Humanoid: Humanoid?,
+	Root: BasePart?,
+	Sprinting: boolean,
+	Centered: boolean,
+	Locked: boolean,
+	Facing: boolean,
+	FirstPerson: boolean,
+	ForceThird: boolean,
+	ViewApplied: boolean,
+	Glide: number,
+	GlideFrom: number,
+	Remember: number,
+	PushOut: number,
+	Faded: { BasePart },
+	FadeLevel: { [BasePart]: number },
+	OccludeAt: number,
+	OccludeFrom: Vector3,
+	Params: RaycastParams,
+	Exclude: { Instance },
+	Strength: number,
+	SprintZoom: boolean,
+	ShoulderOn: boolean,
+}
+
+local Camera = {
+	NearPart = 25,
+	FadeTo = 0.7,
+	FadeRate = 10,
+	ShoulderSide = 2.2,
+	ShoulderUp = 0.4,
+	ShoulderRate = 8,
+	FaceRate = 16,
+	FaceLimit = math.rad(900),
+	SprintFov = 6,
+	SprintRate = 5,
+	GlideSeconds = 0.16,
+	PeekLimit = 65,
+	DefaultZoom = 12.5,
+	MaxZoom = 400,
+	MinZoom = 0.5,
+}
+
+local down = Vector3.new(0, -60, 0)
+
+function Camera.New(): State
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	return {
+		Pitch = Feel.Spring(),
+		Yaw = Feel.Spring(),
+		Roll = Feel.Spring(),
+		Fov = Feel.Spring(),
+		Trauma = 0,
+		Clock = 0,
+		StopUntil = 0,
+		BaseFov = 70,
+		Sprint = 0,
+		Shoulder = 0,
+		Peek = 0,
+		PeekGoal = 0,
+		PeekAt = 0,
+		Base = nil,
+		Applied = nil,
+		AppliedFov = nil,
+		Character = nil,
+		Humanoid = nil,
+		Root = nil,
+		Sprinting = false,
+		Centered = false,
+		Locked = false,
+		Facing = false,
+		FirstPerson = false,
+		ForceThird = false,
+		ViewApplied = false,
+		Glide = 1,
+		GlideFrom = Camera.DefaultZoom,
+		Remember = Camera.DefaultZoom,
+		PushOut = 0,
+		Faded = {},
+		FadeLevel = {},
+		OccludeAt = 0,
+		OccludeFrom = Vector3.zero,
+		Params = params,
+		Exclude = {},
+		Strength = 1,
+		SprintZoom = true,
+		ShoulderOn = true,
+	}
+end
+
+local function reduced(): boolean
+	return GuiService.ReducedMotionEnabled
+end
+
+function Camera.Kick(state: State, amount: number)
+	if reduced() then
+		return
+	end
+	local degrees = amount * state.Strength
+	local roll = (math.random() * 2 - 1) * 0.8 * degrees
+	Feel.Kick(state.Pitch, degrees * 0.6, Feel.KickLimit)
+	Feel.Kick(state.Yaw, (math.random() * 2 - 1) * 0.5 * degrees, Feel.KickLimit)
+	Feel.Kick(state.Roll, roll, Feel.RollLimit)
+end
+
+function Camera.Pitch(state: State, degrees: number)
+	if reduced() then
+		return
+	end
+	Feel.Kick(state.Pitch, degrees * state.Strength, Feel.KickLimit)
+end
+
+function Camera.Shake(state: State, trauma: number)
+	if reduced() then
+		return
+	end
+	state.Trauma = math.clamp(state.Trauma + trauma * state.Strength, 0, 1)
+end
+
+function Camera.Punch(state: State, degrees: number)
+	if reduced() then
+		return
+	end
+	Feel.Punch(state.Fov, degrees * state.Strength)
+end
+
+function Camera.Zoom(): number
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return Camera.DefaultZoom
+	end
+	return (camera.CFrame.Position - camera.Focus.Position).Magnitude
+end
+
+function Camera.IsFirstPerson(): boolean
+	return Camera.Zoom() < 1.2
+end
+
+local function view(state: State)
+	local want = state.FirstPerson and not state.ForceThird
+	if want == state.ViewApplied then
+		return
+	end
+	state.ViewApplied = want
+	local player = Players.LocalPlayer
+	if want then
+		state.Remember = math.max(Camera.Zoom(), 2)
+		state.GlideFrom = math.min(state.Remember, player.CameraMaxZoomDistance)
+		state.Glide = 0
+	else
+		state.Glide = 1
+		player.CameraMaxZoomDistance = Camera.MaxZoom
+		player.CameraMinZoomDistance = math.clamp(state.Remember, Camera.MinZoom, Camera.MaxZoom)
+		state.PushOut = 2
+	end
+end
+
+local function glide(state: State, dt: number)
+	local player = Players.LocalPlayer
+	if state.Glide < 1 then
+		state.Glide = math.min(1, state.Glide + dt / Camera.GlideSeconds)
+		local blend = Feel.Smoothstep(state.Glide)
+		player.CameraMaxZoomDistance =
+			math.max(Camera.MinZoom, state.GlideFrom + (Camera.MinZoom - state.GlideFrom) * blend)
+	end
+	if state.PushOut > 0 then
+		state.PushOut -= 1
+		if state.PushOut == 0 then
+			player.CameraMinZoomDistance = Camera.MinZoom
+		end
+	end
+end
+
+local function face(state: State, camera: Camera, dt: number)
+	local humanoid, root = state.Humanoid, state.Root
+	if not humanoid or not root then
+		return
+	end
+	local facing = state.Facing and not humanoid.PlatformStand and humanoid.Health > 0
+	if humanoid.AutoRotate == facing then
+		humanoid.AutoRotate = not facing
+	end
+	if not facing then
+		return
+	end
+	local look = camera.CFrame.LookVector
+	local goal = math.atan2(-look.X, -look.Z)
+	local _, yaw = root.CFrame:ToOrientation()
+	local delta = (goal - yaw + math.pi) % (2 * math.pi) - math.pi
+	local turn = math.clamp(
+		delta * (1 - math.exp(-Camera.FaceRate * dt)),
+		-Camera.FaceLimit * dt,
+		Camera.FaceLimit * dt
+	)
+	if math.abs(turn) > 1e-4 then
+		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw + turn, 0)
+	end
+end
+
+local function peek(state: State, camera: Camera, dt: number, now: number)
+	local humanoid, root = state.Humanoid, state.Root
+	if not humanoid or not root or state.ViewApplied or humanoid.PlatformStand then
+		state.PeekGoal = 0
+	elseif now - state.PeekAt >= 0.15 then
+		state.PeekAt = now
+		local move = humanoid.MoveDirection
+		state.PeekGoal = 0
+		if move.Magnitude > 0.1 then
+			local probe = root.Position + move.Unit * 3 + Vector3.yAxis * 2
+			local hit = workspace:Raycast(probe, down, state.Params)
+			local drop = if hit
+				then probe.Y - hit.Position.Y - 2 - humanoid.HipHeight - root.Size.Y / 2
+				else 60
+			if drop > 10 then
+				local pitch = camera.CFrame:ToOrientation()
+				local room = math.max(0, Camera.PeekLimit + math.deg(pitch))
+				state.PeekGoal = -room * math.clamp((drop - 10) / 50, 0, 1) * 0.5
+			end
+		end
+	end
+	state.Peek = Feel.Ease(state.Peek, state.PeekGoal, 3, dt)
+end
+
+local function unfade(state: State, part: BasePart)
+	state.FadeLevel[part] = nil
+	part.LocalTransparencyModifier = 0
+end
+
+local function occlude(state: State, camera: Camera, now: number, dt: number)
+	local root = state.Root
+	local eye = camera.CFrame.Position
+	if root and ((eye - state.OccludeFrom).Magnitude > 0.5 or now - state.OccludeAt > 0.25) then
+		state.OccludeAt, state.OccludeFrom = now, eye
+		table.clear(state.Faded)
+		local target = root.Position + Vector3.yAxis * 1.5
+		local exclude = state.Exclude
+		table.clear(exclude)
+		if state.Character then
+			table.insert(exclude, state.Character)
+		end
+		for _ = 1, 3 do
+			state.Params.FilterDescendantsInstances = exclude
+			local hit = workspace:Raycast(eye, target - eye, state.Params)
+			if not hit or (hit.Position - target).Magnitude > Camera.NearPart then
+				break
+			end
+			local part = hit.Instance
+			if part:IsA("BasePart") and part.Transparency < 0.5 then
+				table.insert(state.Faded, part)
+			end
+			table.insert(exclude, part)
+		end
+	end
+	for part, level in state.FadeLevel do
+		if not table.find(state.Faded, part) then
+			local next = Feel.Ease(level, 0, Camera.FadeRate, dt)
+			if next < 0.01 or not part.Parent then
+				unfade(state, part)
+			else
+				state.FadeLevel[part] = next
+				part.LocalTransparencyModifier = next
+			end
+		end
+	end
+	for _, part in state.Faded do
+		local next = Feel.Ease(state.FadeLevel[part] or 0, Camera.FadeTo, Camera.FadeRate, dt)
+		state.FadeLevel[part] = next
+		part.LocalTransparencyModifier = next
+	end
+end
+
+function Camera.Undo(state: State)
+	local camera = workspace.CurrentCamera
+	local base, applied = state.Base, state.Applied
+	if camera and base and applied and camera.CFrame == applied then
+		camera.CFrame = base
+	end
+	state.Base, state.Applied = nil, nil
+end
+
+local function shoulder(state: State, base: CFrame, dt: number): Vector3
+	local goal = if state.Centered
+			and state.ShoulderOn
+			and not state.ViewApplied
+			and Camera.Zoom() > 1.2
+		then 1
+		else 0
+	state.Shoulder = Feel.Ease(state.Shoulder, goal, Camera.ShoulderRate, dt)
+	if state.Shoulder < 0.001 then
+		state.Shoulder = 0
+		return Vector3.zero
+	end
+	local side = math.clamp(Camera.ShoulderSide * Camera.Zoom() / Camera.DefaultZoom, 1, 3) * state.Shoulder
+	local exclude = state.Exclude
+	table.clear(exclude)
+	if state.Character then
+		table.insert(exclude, state.Character)
+	end
+	state.Params.FilterDescendantsInstances = exclude
+	local hit = workspace:Spherecast(base.Position, 0.4, base.RightVector * side, state.Params)
+	if hit then
+		side = math.max(0, hit.Distance - 0.1)
+	end
+	return Vector3.new(side, Camera.ShoulderUp * state.Shoulder, 0)
+end
+
+function Camera.Step(state: State, dt: number, now: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	view(state)
+	glide(state, dt)
+	face(state, camera, dt)
+	local stopped = now < state.StopUntil
+	if not stopped then
+		state.Clock += dt
+		Feel.Step(state.Pitch, Feel.KickStiffness, Feel.KickDamping, dt)
+		Feel.Step(state.Yaw, Feel.KickStiffness, Feel.KickDamping, dt)
+		Feel.Step(state.Roll, Feel.KickStiffness, Feel.KickDamping, dt)
+		Feel.Step(state.Fov, Feel.PunchStiffness, Feel.PunchDamping, dt)
+		state.Trauma = Feel.Decay(state.Trauma, dt)
+	end
+	local humanoid = state.Humanoid
+	local running = state.Sprinting and humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0.1
+	state.Sprint = Feel.Ease(
+		state.Sprint,
+		if running and state.SprintZoom and not reduced() then Camera.SprintFov else 0,
+		Camera.SprintRate,
+		dt
+	)
+	peek(state, camera, dt, now)
+	occlude(state, camera, now, dt)
+	local base = camera.CFrame
+	local offset = shoulder(state, base, dt)
+	local amplitude = Feel.Amplitude(state.Trauma)
+	local t = state.Clock * Feel.ShakeHz
+	local pitch = state.Pitch.Position + math.noise(t, 0.31) * amplitude + state.Peek
+	local yaw = state.Yaw.Position + math.noise(t, 7.7) * amplitude
+	local roll =
+		math.clamp(state.Roll.Position + math.noise(t, 19.3) * amplitude * 0.4, -Feel.RollCap, Feel.RollCap)
+	local moved = offset ~= Vector3.zero or math.abs(pitch) + math.abs(yaw) + math.abs(roll) > 1e-3
+	if moved then
+		local applied = base
+			* CFrame.new(offset)
+			* CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
+		camera.CFrame = applied
+		state.Base, state.Applied = base, applied
+	end
+	local fov = state.BaseFov + state.Sprint + math.clamp(state.Fov.Position, -Feel.PunchCap, Feel.PunchCap)
+	if math.abs(camera.FieldOfView - fov) > 1e-3 then
+		camera.FieldOfView = fov
+	end
+	state.AppliedFov = fov
+	if state.Locked and not state.ViewApplied then
+		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		end
+		if UserInputService.MouseIconEnabled then
+			UserInputService.MouseIconEnabled = false
+		end
+	end
+end
+
+function Camera.Active(state: State): boolean
+	return state.Trauma > 0
+		or not Feel.Settled(state.Pitch)
+		or not Feel.Settled(state.Yaw)
+		or not Feel.Settled(state.Roll)
+		or not Feel.Settled(state.Fov)
+		or state.Sprint > 0.01
+		or state.Sprinting
+		or state.Shoulder > 0
+		or (state.Centered and state.ShoulderOn)
+		or math.abs(state.Peek) > 0.01
+		or state.Glide < 1
+		or state.PushOut > 0
+		or state.Locked
+		or state.Facing
+		or next(state.FadeLevel) ~= nil
+		or (state.Humanoid ~= nil and state.Humanoid.MoveDirection.Magnitude > 0.1)
+end
+
+function Camera.Rest(state: State)
+	local camera = workspace.CurrentCamera
+	Camera.Undo(state)
+	for part in state.FadeLevel do
+		unfade(state, part)
+	end
+	if camera and state.AppliedFov then
+		camera.FieldOfView = state.BaseFov
+	end
+	state.AppliedFov = nil
+	local humanoid = state.Humanoid
+	if humanoid and not humanoid.AutoRotate then
+		humanoid.AutoRotate = true
+	end
+end
+
+function Camera.Unlock()
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
+	UserInputService.MouseIconEnabled = true
+end
+
+return Camera

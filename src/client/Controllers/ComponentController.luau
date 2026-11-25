@@ -3,6 +3,11 @@
 local ComponentController = { Name = "ComponentController" }
 local factories: { (controllers: { [string]: any }) -> any } = {
 	require(script.Parent.Parent.Components.Spinner),
+	require(script.Parent.Parent.Components.SandboxBoard),
+	require(script.Parent.Parent.Components.SandboxHeadstone),
+	require(script.Parent.Parent.Components.SandboxNews),
+	require(script.Parent.Parent.Components.SandboxPinWall),
+	require(script.Parent.Parent.Components.SandboxShowcase),
 }
 local registry: { [string]: any } = {}
 local components: { any } = {}

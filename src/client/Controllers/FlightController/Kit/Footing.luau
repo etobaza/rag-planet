@@ -3,29 +3,7 @@
 local Ground = require("./Ground")
 
 local Footing = {}
-local turn = Ground.Turn
-
-local function carve(rects: { number }, hx0: number, hz0: number, hx1: number, hz1: number): { number }
-	local out: { number } = {}
-	local function keep(x0: number, z0: number, x1: number, z1: number)
-		if x1 - x0 > 0.01 and z1 - z0 > 0.01 then
-			table.move({ x0, z0, x1, z1 }, 1, 4, #out + 1, out)
-		end
-	end
-	for at = 1, #rects, 4 do
-		local x0, z0, x1, z1 = rects[at], rects[at + 1], rects[at + 2], rects[at + 3]
-		if hx0 >= x1 or hx1 <= x0 or hz0 >= z1 or hz1 <= z0 then
-			keep(x0, z0, x1, z1)
-			continue
-		end
-		local a, b = math.max(z0, hz0), math.min(z1, hz1)
-		keep(x0, z0, x1, a)
-		keep(x0, b, x1, z1)
-		keep(x0, a, math.max(x0, hx0), b)
-		keep(math.min(x1, hx1), a, x1, b)
-	end
-	return out
-end
+local turn, carve = Ground.Turn, Ground.Carve
 
 local function corners(
 	side: number,
@@ -120,7 +98,14 @@ function Footing.Blocks(cell: Ground.Cell): { number }
 	return Ground.Blocks(cell)
 end
 
-function Footing.Slabs(cell: Ground.Cell): { number }
+local function lay(out: { number }, rects: { number }, top: number, deep: number)
+	for at = 1, #rects, 4 do
+		table.move(rects, at, at + 3, #out + 1, out)
+		table.move({ top, deep }, 1, 2, #out + 1, out)
+	end
+end
+
+function Footing.Slabs(cell: Ground.Cell, pits: { number }?): { number }
 	if cell.Kind == "Wild" then
 		return {}
 	elseif cell.Kind == "Water" then
@@ -140,11 +125,13 @@ function Footing.Slabs(cell: Ground.Cell): { number }
 			rects = carve(rects, corners(side, drives[at], edge - width, drives[at + 1], edge))
 		end
 	end
-	local out = { -reach, -reach, reach, reach, Ground.Road, 4 }
-	for at = 1, #rects, 4 do
-		table.move(rects, at, at + 3, #out + 1, out)
-		table.move({ 0, 3 }, 1, 2, #out + 1, out)
+	local road = { -reach, -reach, reach, reach }
+	if pits and #pits > 0 then
+		road, rects = Ground.Dig(road, pits), Ground.Dig(rects, pits)
 	end
+	local out: { number } = {}
+	lay(out, road, Ground.Road, 4)
+	lay(out, rects, 0, 3)
 	return out
 end
 

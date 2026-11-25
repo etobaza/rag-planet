@@ -96,6 +96,7 @@ Then look at the QA sheet, or at the whole asset once from a three-quarter gamep
 - Unchanged geometry keeps the previous FBX byte for byte, so a cosmetic save never creates a new upload or asset ID once the model is published. The exporter runs Blender with a fixed Python hash seed to make that possible. Everyone who exports should run the same Blender LTS, because different versions can write different files.
 - `./scripts/export-models.ps1 -Check` runs inside `check.ps1` and `sync-assets.ps1` without Blender. It fails when a master changed after its export, an export is missing or was edited, or an FBX in `assets/models` has no source. Run the exporter for the first two; delete or source the third. Stored models never make the Asphalt check fail.
 - Hidden objects, cameras and lights are not exported, and objects in excluded or hidden collections stay out of the render export. Only the `Collision` collection is exported while hidden.
+- A multi-model master whose scene has the custom property `export_split` exports one FBX per top-level collection as `<Asset>/<Collection>.fbx`; published, each is `Models.<Asset>.<Collection>`, and only changed collections upload again. Such a master cannot have a `Collision` collection.
 
 ## Publishing to Roblox and Studio
 

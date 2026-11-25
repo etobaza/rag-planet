@@ -1,0 +1,69 @@
+# Progression and economy
+
+## Owns
+
+- `src/server/Services/ProgressService`: KO credit, unlocks, milestones, loadout persistence, settings, onboarding, daily tests, calendar, playtime gifts, stunts, stickers, trials, event charges, passes, product grants, gifts and leaderboards.
+- `src/shared/Config/Progress.luau`: KO ladder for every tool key, milestones, titles, skins, swatches, events and free rotation, stunt kinds, daily pool, calendar, gifts, settings, timings, action and result codes.
+- `src/shared/Config/Stickers.luau`: 10 sticker pages (140 stickers) and page rewards.
+- `src/shared/Config/Store.luau`: 17 passes, every product with its Robux price, and the `Setup` id table.
+- `src/shared/Progress`: pure ladder, daily and sticker logic shared by server and UI; tested by `tests/Progress.luau`.
+- `src/server/Data/PlayerData.luau`: schema 2 (migration from 1 keeps veteran starters); tested by `tests/PlayerData.luau`.
+- `src/server/Services/PurchaseService/Products.luau`: routes every configured product id to `ProgressService:Grant`.
+
+## Outside the code
+
+- Product and pass ids live in `Store.Setup` and are all 0, so nothing is purchasable until they are created on Roblox and filled in. Product names: `FirstEvent`, `TrialTool`, `TrialAll`, `Kos500`, `Kos1500`, `Kos4000`, `StarterPack`, `WelcomeBack`, `AllEvents`, `Skip.<ToolKey>`, `Tool.<ToolKey>`, `Event.<EventKey>.<1|3|6|10>`, `Gift.<PassKey>`.
+- `Progress.GroupId` is 0, so the group reward refuses until it is set.
+- OrderedDataStores `Board_Time`, `Board_VipTime`, `Board_Kos`, `Board_VipKos` and `Board_FlingWeek_<week>` (suffix `_Studio` in Studio).
+- Replica `Boards`, replicated to everyone: one row list per board (`UserId`, `Name`, `Value`) plus `Server`, the server's best fling. World board models with SurfaceGuis that render it are placed in the playground.
+- Player attributes: `Passes` (bitmask over `Store.Passes`, decode with `Ladder.Unmask`) and `Gold` (VIP gold tools switched on).
+
+## Invariants
+
+- KOs are cumulative and never spent; crossing a ladder row adds the tool to `Tools.Owned` (and the hotbar when `AutoAdd`), so a ladder change never takes a tool away. Missing milestones are granted on join.
+- Saved tools, loadouts and trials use tool keys, never catalogue ids. Slot 1 is always `Hand`.
+- KOs come only from `NpcService.Knocked`/`Killed`, credited to `by`, once per dummy per `KoRepeatSeconds`, batched every `KoFlushSeconds`; the Double KOs pass doubles earned KOs, never bought or reward KOs.
+- NpcService, CityFolkService, PlaygroundService and VehicleService never call ProgressService (it listens to their signals). CombatService, GadgetService, FlightService and EventService call it.
+- Stunt sources (all through `Stunts.Report`):
+
+| Stunts | Reported by |
+| --- | --- |
+| Ko, `Ko<Tool>`, Kill; Chain (dummies one player fells in one server step) | `NpcService.Knocked`/`Killed` → `credit`, `Deeds.Felled` |
+| Sever, Gib, Shatter; Burn, Poison, Shock, Freeze (onset), including toy damage credited to the operator | `NpcService.Struck` → `Deeds.Struck` |
+| Combo (melee hits within cooldown + `ComboGap`), AxeLimb | `Melee.strike` → `:Melee` |
+| Bandage, Splint, Stitch, Transfuse, Defib, Limb, Cure, Sleep, Zombie | `NpcService.Treated` via `Progress.TreatStunts` |
+| Throw, FlingHands/Flight/Tool, Height, Bones, Juggle, HomeRun, PushLaunch; Lava, Quicksand, Honey, Ice, Acid, Drown (`Progress.HazardStunts`) | `Flights`, started by `:Thrown` (`GrabEnd`) and `:Launched` (`Hits.Apply`, tool blasts in `Hits.Explode`) |
+| Catch, CatchScore | `:Grabbed` (`GrabStart` on a falling body) |
+| Splat, SmashThrough | `CityFolkService.Landed`, credited to the last launcher within `Flight.Credit` s |
+| FlingToy, toy Height | `PlaygroundService.Best` |
+| Toys, vehicles, Kennel, PaddockGate, Grave (graveyard), Rescue (hazard pull-out) | `PlaygroundService.Stunt`/`VehicleService.Stunt` via `stuntAliases` |
+| Cpr, Heart; ShakeRip; Pull, Grave (shovel); BowPin; HarpoonPull | CombatService `Medic`, `Hand.Tear`, `Melee.Alt`, `Shots.Pierce`, `Launcher.reel` |
+| Portal, Giant, Shrink, BalloonLift, Singularity, Magnet, Arc, Lasso, Cuff | that tool's GadgetService module |
+| HeroLanding | `FlightService` ground-impact shock |
+| Rescue, Revive / Event, `Event<Key>` | `:Rescue` (medic tools) / `:UseEvent` |
+| Score, Alive, Crowd, Launch | derived in `Stunts` |
+
+- Flights track at most `Flight.Limit` limp bodies, sampled every `Flight.Sample` s by one Heartbeat that idles when empty; a flight ends when the body rests, gets up, is grabbed, leaves or after `Flight.Seconds`. A hit on an airborne tracked body is a juggle.
+- Product grants never yield. A gift is written to the buyer's `Gifting.Out` with the receipt, applied once to the receiver (deduped by `Gifting.In`) and removed from the outbox only after the receiver's save confirms it.
+- Play time, gift minutes and trials fold into data every `FoldSeconds`, on claims, at trial expiry and on release, never per frame. Trials burn play seconds only.
+- DataStore budget: reads every 120 s (5 GetSortedAsync, 2.5 a minute against 5 + 2 per player), writes per player at most every 300 s and only on change (2 boards, 4 with VIP), weekly fling at most every 60 s per player, plus one final write on leave; each call keeps a reserve of `Boards.Reserve` budget.
+- Client packets: `ProgressAction` (8 per 2 s) and `ProgressSetting` (30 per 3 s); every value is validated, settings are clamped and colours snap to swatches without the wardrobe pass.
+
+## Common changes
+
+- Add a tool: an unlock row in `Progress.Unlocks` (or `RobuxOnly`); `tests/Progress.luau` fails until every tool in `src/shared/Sandbox/Tools.luau` has one.
+- Report deeds with `ProgressService:Stunt(player, kind, value, bonus?)`, where `kind` is a `Progress.Stunts` name. `bonus` takes `Witnesses`, `Late` (seconds before impact) and `Model` (land-it-alive check 5 s later) for scored kinds. Fling categories also feed `Launch`, the weekly board and the server best.
+- Track a body a player sent flying: `ProgressService:Launched(player, model, speed, toolKey?)`, or `:Thrown(player, model)` for a hand release; pass the tool to `Hits.Explode` so its blasts are tracked.
+- Rescues: snapshot `ProgressService:Trouble(model)` before treating, then call `ProgressService:Rescue(player, model, snapshot)`.
+- Events call `ProgressService:UseEvent(player, key)`; it spends unlimited pass, free daily, per-event charge, then any-charge.
+- Gate lab, wardrobe, vehicles and zombie outbreak with `ProgressService:Perk(player, perk)`; read other systems' settings from `DataService:GetData(player).Settings` (defaults in `Progress.Settings`).
+- Rewarded ads call `ProgressService:AdWatched(player, "Trial" | "Event", key?)` after the ad pays out.
+
+## Known limitations
+
+- Gifts deliver only while buyer and receiver share a server; an undelivered gift waits in the buyer's outbox.
+- The AdService prompt itself is not wired; only the reward hook and daily caps are.
+- Likes and favourites cannot be verified, so the group reward checks membership only.
+- The oxygen trouble rule applies once the body model exposes `Oxygen`.
+- Not reported: Scan (client-only selection), Feed, AnimalRescue, DogFetch (no animal system), Ferry (arcs have no ferry landing); FlingFlight needs the unbuilt flying grab. Toy `Target` arrives as 1 because `PlaygroundService.Stunt` carries no value.
+- `Flight` thresholds (Launch, HomeRun, Catch) are not yet tuned in Play.

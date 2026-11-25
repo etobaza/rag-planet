@@ -21,6 +21,7 @@ local CityLayout = {
 	Loft = 6,
 	Industrial = 7,
 	Outskirts = 8,
+	Clearing = table.freeze({ -6, 12, -4, 13 }),
 }
 export type Site = {
 	Kind: string,
@@ -43,6 +44,7 @@ export type Site = {
 	Landmark: number,
 	Shore: number,
 	Spot: { number },
+	Clear: boolean?,
 }
 local span = CityLayout.Span
 local period = 11
@@ -159,6 +161,11 @@ function CityLayout.Landmark(x: number, z: number): (number, number, number, boo
 		end
 	end
 	return 0, 0, 0, false
+end
+
+function CityLayout.Cleared(x: number, z: number): boolean
+	local clearing = CityLayout.Clearing
+	return x >= clearing[1] and x <= clearing[3] and z >= clearing[2] and z <= clearing[4]
 end
 
 local function fused(x: number, z: number, dx: number, dz: number): boolean
@@ -433,6 +440,7 @@ function CityLayout.Describe(x: number, z: number, seed: number, radius: number,
 	end
 	return {
 		Kind = kind,
+		Clear = kind == "Park" and CityLayout.Cleared(x, z),
 		X = x,
 		Z = z,
 		Seed = seed,

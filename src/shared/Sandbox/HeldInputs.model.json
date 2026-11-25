@@ -1,0 +1,52 @@
+{
+  "ClassName": "InputContext",
+  "Properties": {
+    "Priority": 3001,
+    "Sink": true,
+    "Enabled": false
+  },
+  "Children": [
+    {
+      "Name": "Distance",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction1D"
+      },
+      "Children": [
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "DPadUp",
+            "Down": "DPadDown"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Turn",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Direction1D"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "X",
+            "Down": "Z"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "Up": "DPadRight",
+            "Down": "DPadLeft"
+          }
+        }
+      ]
+    }
+  ]
+}

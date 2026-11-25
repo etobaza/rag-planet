@@ -42,7 +42,7 @@
 ## Known limitations
 
 - The globe uses approximate coastlines and a spherical Earth, and does not show the island's own shape. Detailed surface simulation exists only around Hudson Reach.
-- Traffic and pedestrians are placeholder boxes on procedural routes. They have no persistent identities. Towers regenerate whole after the repair interval or when the shared damage budget is full.
+- Traffic is placeholder boxes on procedural routes; pedestrians are in [City folk](CityFolk.md). They have no persistent identities. Towers regenerate whole after the repair interval or when the shared damage budget is full.
 - Falling storeys are presentation only: they sink through what stands below and do not damage it.
 - A tower whose record expires while a pilot hovers inside it rebuilds around them.
 - Particles have no soft edges, so dust shows a hard line where it meets a wall or the ground.

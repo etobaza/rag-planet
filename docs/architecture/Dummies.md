@@ -1,0 +1,45 @@
+# Dummy minds and bodies
+
+Server simulation of the sandbox dummies: the medical body model, the brain, the caring crowd, zombies, fights, talk orders and graves. Clients only read the attributes below; see [NpcPresentation.md](NpcPresentation.md) for how they are drawn.
+
+## Owns
+
+- `src/shared/Sandbox/Body.luau` and `src/shared/Sandbox/Anatomy.luau`: pure body model (vitals, organs and hit paths, bones, limbs, statuses, death causes, revive window, treatments, injury report), tested by `tests/Body.luau`.
+- `src/shared/Sandbox/Lines.luau`: the bubble line library (keys, tones, colours, voices, icons, names), tested by `tests/Lines.luau`.
+- `src/shared/Sandbox/Talk.luau`: the local free-text parser and the packed intent the `NpcTalk` packet carries, tested by `tests/Talk.luau`.
+- `src/shared/Config/Npc.luau`: every brain, crowd, care, zombie and LOD number.
+- `src/server/Services/NpcService`: `init.luau` (spawn, cap, physical states, scheduler, public API), `Brain` (calm and alert states, hurt reactions), `Care` (helpers, first aid, CPR, mourning, burial, seek medic, help the player), `Fight` (fight back, brawls, giants, zombies), `Orders` (talk replies and orders), `Memory`, `Hazards` (fear map, placed charges), `Speech`, `Move`, `Grid`, `Graves`; `City.luau` and `Cuts.luau` belong to the city folk and gadget areas.
+- `src/server/Services/CombatService/Families/Medic.luau` and `src/client/Controllers/SandboxController/Families/Medic.luau`: medic tools, the CPR session and the defibrillator charge.
+
+## Outside the code
+
+- Server-set `Mode`: Idle, Wander, Watch, Alert, Flee, Hurt, Help, Chase, Crawl, Stuck, Follow, Down, Held, Dead or Frozen; `State` names the detailed state.
+- `Pose` is a clip name in `ReplicatedStorage.Rigs.Animations` (nil for locomotion); `Gait` is `Body.Gait`; `Status` and `Note` are `Body.Headlines` and `Body.Notes` keys.
+- Other server-set attributes: `Heart`, `Oxygen`, `Pain`, `Poison`, `Scald`, `Role` (Brute, Puncher, Guide, Tourist), `Kit` (Medic or Defib), `Runner`, `Nickname`, `Scale`, plus those in [Sandbox.md](Sandbox.md).
+- `Look` is a UserId, or minus an `Npc` id to look at another dummy; `Line` is a `Lines.Code` whose `{name}` the client fills from `Nickname`.
+- Attributes other systems set and the brain obeys: `Pinned`, `Cuffed`, `Chained`, `Wrapped` (no damage), `Cape`, `KickMe`, `Order`/`OrderAt`/`OrderBy`, `Riding`, `Dodge`, `Task`, `Busy`, `City`.
+- The character attribute `Pose` is `CPR` while its player runs a CPR session.
+- Graves are anchored mound and headstone parts under `workspace.Sandbox.Graves`, with the dummy's name in the `Epitaph` attribute; placed charges are read from `workspace.Sandbox.Charges`.
+
+## Invariants
+
+- One Heartbeat runs everything: viewer snapshot every 0.1 s, spatial grid every 0.2 s, jobs (care assignment, help the player, tour group, recycling, walk home) every 1 s, pilot wake every 0.33 s, and at most 6 thinks per frame by distance LOD (0.1, 0.33 or 1 s).
+- Every attribute write goes through a per-dummy cache, so unchanged values never replicate; vitals are rounded first.
+- Settled limp bodies anchor every part (sleep) and wake on any hit, push, grab, treatment or rescue.
+- At most 57 dummies; a new spawn first recycles the farthest downed body away from players, dead before downed, or is refused.
+- A death opens a 60 s revive window; brain, head-off, head wound, halved, shattered, dissolved, burns and gibbed are final.
+- The server never damages players from dummy fights or bites; they only shove or knock down.
+- Talk orders arrive as a parsed intent; the server checks range (24 studs times scale) and rate (3 per 2 s) and replies through `Line`.
+
+## Common changes
+
+- New line situation: add a key in `Lines.luau`, then say it with `Speech.Say` or `NpcService:Say`.
+- New order: append it to `Talk.Orders` and its phrases, then add a pose row or an action in `Orders.luau`.
+- New treatment: a function in the treatment table at the end of `Body.luau`, then a tool row whose key matches.
+- Other systems drive dummies with `NpcService:Errand`, `Emote`, `Scare`, `Incident`, `Stray`, `Shockwave`, `Wake`, `Resize`, `Brawl`, `Bury`, `Stimulus`, `SetGraveyard` and `SetNoDeath`, and listen to `Knocked`, `Killed`, `Saved`, `Treated` and `Struck` (a player's damaging hit or cut: the `Body.Outcome` and the burn, poison, shock and frost before it).
+
+## Known limitations
+
+- Slipstream wakes need `FlightService:Pilots()` (render-space `Position` and `Velocity`); until it exists only `NpcService:Wake` calls make wakes.
+- The armed crowd role, sewing a held limb back on, superhero fans, the insurance adjuster, repair crews and queues are not built yet.
+- Bodies cannot swim or drown on their own; water hazards send `Drown` hits.

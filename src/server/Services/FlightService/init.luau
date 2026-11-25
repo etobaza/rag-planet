@@ -25,6 +25,35 @@ local trove: typeof(Trove.new())? = nil
 local originalAutoLoads = true
 local crowd = "Pilots"
 
+local function render(state: Flight.State): (number, Vector3)
+	local city, east, south = Flight.District(state)
+	local scale = Planet.SurfaceScale
+	return city, Vector3.new(east * scale, Planet.RenderHeight + state.Altitude * scale, south * scale)
+end
+
+local function shock(
+	player: Player,
+	pilot: Pilot,
+	state: Flight.State,
+	strength: number,
+	force: number
+): boolean
+	if not Impacts.Shock(state, ruins, strength) then
+		return false
+	end
+	pilot.ShockAt = os.clock() + Planet.ShockCooldown
+	local city, center = render(state)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if pilot.Walking and root and root:IsA("BasePart") then
+		center = root.Position
+	end
+	if city == 1 then
+		local t = math.clamp(force, 0, 1)
+		services.NpcService:Shockwave(center, 60 + 60 * t, 40 + 70 * t, player)
+	end
+	return true
+end
+
 local function embody(player: Player)
 	local pilot = pilots[player]
 	if not pilot or player.Character then
@@ -32,19 +61,33 @@ local function embody(player: Player)
 	end
 	local _, east, south = Flight.District(pilot.State)
 	local scale = Planet.SurfaceScale
+	local at = Vector3.new(
+		east * scale,
+		Planet.RenderHeight + math.min(pilot.State.Altitude, Planet.WalkCeiling) * scale,
+		south * scale
+	)
+	pcall(player.RequestStreamAroundAsync, player, at, 6)
+	if pilots[player] ~= pilot or player.Character then
+		return
+	end
 	local ok = pcall(player.LoadCharacterAsync, player)
 	local character = player.Character
 	if not ok or not character then
 		task.delay(2, embody, player)
 		return
 	end
-	character:PivotTo(
-		CFrame.new(
-			east * scale,
-			Planet.RenderHeight + math.min(pilot.State.Altitude, Planet.WalkCeiling) * scale,
-			south * scale
-		)
-	)
+	character:PivotTo(CFrame.lookAlong(at, Vector3.zAxis))
+end
+
+local function respawn(player: Player)
+	local pilot = pilots[player]
+	if not pilot then
+		return
+	end
+	pilot.State = Flight.Spawn(player.UserId)
+	pilot.Walking, pilot.Course, pilot.ManualTumble = true, 0, false
+	player:SetAttribute("Walking", true)
+	embody(player)
 end
 
 local function dressed(player: Player, character: Model)
@@ -65,7 +108,7 @@ local function dressed(player: Player, character: Model)
 			if player.Character == character then
 				character:Destroy()
 				player.Character = nil
-				embody(player)
+				respawn(player)
 			end
 		end)
 	end
@@ -83,8 +126,9 @@ local function loaded(player: Player)
 		LastInput = 0,
 		Ready = false,
 		ShockAt = 0,
-		Walking = false,
+		Walking = true,
 	}
+	player:SetAttribute("Walking", true)
 end
 
 local function releasing(player: Player)
@@ -136,6 +180,9 @@ local function action(player: Player, id: number)
 		return
 	end
 	if id == Flight.WalkAction or id == Flight.FlyAction then
+		if id == Flight.FlyAction then
+			services.VehicleService:Eject(player)
+		end
 		local _, _, _, distance = Flight.District(pilot.State)
 		local grounded = pilot.State.Altitude < Planet.WalkCeiling and distance < Planet.WalkRange
 		pilot.Walking = id == Flight.WalkAction and pilot.Ready and grounded
@@ -143,8 +190,8 @@ local function action(player: Player, id: number)
 		pilot.State.Velocity = Vector3.zero
 		player:SetAttribute("Walking", pilot.Walking)
 	elseif id == Flight.ShockAction then
-		if os.clock() >= pilot.ShockAt and pilot.Ready and Impacts.Shock(pilot.State, ruins, 1) then
-			pilot.ShockAt = os.clock() + Planet.ShockCooldown
+		if os.clock() >= pilot.ShockAt and pilot.Ready then
+			shock(player, pilot, pilot.State, 1, 1)
 		end
 	elseif pilot.Walking then
 		return
@@ -211,7 +258,7 @@ local function walk(player: Player, pilot: Pilot, dt: number)
 	state.Altitude = math.clamp(state.Altitude + delta.Y, Planet.SeaFloor, Planet.WalkCeiling)
 end
 
-local function step(pilot: Pilot, dt: number)
+local function step(player: Player, pilot: Pilot, dt: number)
 	local state = pilot.State
 	state.Velocity = velocity(pilot, dt)
 	local hit, crushed = Impacts.Sweep(state, dt, ruins)
@@ -225,8 +272,7 @@ local function step(pilot: Pilot, dt: number)
 		if state.Velocity.Magnitude > Planet.BoostSpeed * 0.65 and os.clock() >= pilot.ShockAt then
 			local contact = table.clone(state)
 			Flight.Advance(contact, state.Velocity, dt * hit)
-			Impacts.Shock(contact, ruins, 0.74)
-			pilot.ShockAt = os.clock() + Planet.ShockCooldown
+			shock(player, pilot, contact, 0.74, state.Velocity.Magnitude / Planet.BoostSpeed)
 		end
 	end
 	local nextAltitude = state.Altitude + state.Velocity.Y * dt
@@ -239,8 +285,11 @@ local function step(pilot: Pilot, dt: number)
 	end
 	if nextAltitude < state.Altitude then
 		if state.Velocity.Y < -Planet.ImpactSpeed then
-			if os.clock() >= pilot.ShockAt and Impacts.Shock(state, ruins, 0.8) then
-				pilot.ShockAt = os.clock() + Planet.ShockCooldown
+			if
+				os.clock() >= pilot.ShockAt
+				and shock(player, pilot, state, 0.8, -state.Velocity.Y / Planet.BoostSpeed)
+			then
+				services.ProgressService:Stunt(player, "HeroLanding", 1)
 			end
 			state.Tumble = 1.3
 			state.Velocity *= Vector3.new(0.98, -0.22, 0.98)
@@ -293,7 +342,7 @@ function FlightService.Start(_self: any)
 				if pilot.Walking then
 					walk(player, pilot, Planet.PhysicsStep)
 				else
-					step(pilot, Planet.PhysicsStep)
+					step(player, pilot, Planet.PhysicsStep)
 				end
 			end
 			if pilot.Ready and publish >= Planet.SnapshotStep then
@@ -334,6 +383,28 @@ function FlightService.Destroy(_self: any)
 	Players.CharacterAutoLoads = originalAutoLoads
 	table.clear(pilots)
 	ruins = Impacts.New()
+end
+
+function FlightService.Pilots(_self: any): { { Position: Vector3, Velocity: Vector3 } }
+	local list = {}
+	for _, pilot in pilots do
+		if pilot.Ready and not pilot.Walking then
+			local city, position = render(pilot.State)
+			if city == 1 then
+				table.insert(
+					list,
+					{ Position = position, Velocity = pilot.State.Velocity * Planet.SurfaceScale }
+				)
+			end
+		end
+	end
+	return list
+end
+
+function FlightService.Ruin(_self: any, city: number, x: number, z: number)
+	local radius = Planet.CityRadius
+	local wreck = ruins.Cities[city].Wrecks[(x + radius) * (2 * radius + 1) + z + radius]
+	return if wreck and wreck.Expires > workspace:GetServerTimeNow() then wreck else nil
 end
 
 return FlightService

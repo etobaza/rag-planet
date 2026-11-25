@@ -1,0 +1,66 @@
+{
+  "ClassName": "Folder",
+  "Children": [
+    {
+      "Name": "Click",
+      "ClassName": "InputContext",
+      "Properties": {
+        "Priority": 3500,
+        "Sink": true,
+        "Enabled": false
+      },
+      "Children": [
+        {
+          "Name": "Click",
+          "ClassName": "InputAction",
+          "Properties": {
+            "Type": "Bool"
+          },
+          "Children": [
+            {
+              "Name": "Keyboard",
+              "ClassName": "InputBinding",
+              "Properties": {
+                "KeyCode": "MouseLeftButton"
+              }
+            },
+            {
+              "Name": "Gamepad",
+              "ClassName": "InputBinding",
+              "Properties": {
+                "KeyCode": "ButtonR2"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "Time",
+      "ClassName": "InputContext",
+      "Properties": {
+        "Priority": 1000,
+        "Sink": false,
+        "Enabled": false
+      },
+      "Children": [
+        {
+          "Name": "Slow",
+          "ClassName": "InputAction",
+          "Properties": {
+            "Type": "Bool"
+          },
+          "Children": [
+            {
+              "Name": "Keyboard",
+              "ClassName": "InputBinding",
+              "Properties": {
+                "KeyCode": "M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -89,7 +89,11 @@ end
 
 function Walker.Sprint(body: Body, fast: boolean)
 	local humanoid = body.Humanoid
-	local speed = if fast then 30 else 16
+	local scale = if humanoid then humanoid:GetAttribute("SpeedScale") else nil
+	local tool = if humanoid then humanoid:GetAttribute("ToolSpeed") else nil
+	local speed = (if fast then 26 else 16)
+		* (if type(scale) == "number" then scale else 1)
+		* (if type(tool) == "number" then tool else 1)
 	if humanoid and humanoid.WalkSpeed ~= speed then
 		humanoid.WalkSpeed = speed
 	end

@@ -1,0 +1,471 @@
+{
+  "ClassName": "InputContext",
+  "Properties": {
+    "Priority": 3000,
+    "Sink": false,
+    "Enabled": false
+  },
+  "Children": [
+    {
+      "Name": "Use",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "MouseLeftButton"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonR2"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Alt",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "MouseRightButton"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonL2"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Fall",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "C"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "DPadDown"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Revive",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "R"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonX"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Home",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "G"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "DPadRight"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Scan",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "V"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonY"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Summon",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "B"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "AutoRevive",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Y"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "DPadLeft"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "View",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "F"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonR3"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Next",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Equals"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonR1"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Previous",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Minus"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonL1"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Cursor",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "LeftAlt"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Sprint",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonL3"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "FreeCam",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "L"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "ButtonSelect"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot1",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "One"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot2",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Two"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot3",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Three"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot4",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Four"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot5",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Five"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot6",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Six"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot7",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Seven"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot8",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Eight"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot9",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Nine"
+          }
+        }
+      ]
+    },
+    {
+      "Name": "Slot10",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "Zero"
+          }
+        }
+      ]
+    }
+  ]
+}

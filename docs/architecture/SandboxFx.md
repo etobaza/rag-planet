@@ -1,0 +1,43 @@
+# Sandbox effects and sound
+
+Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): particles, pools, splats, body marks and tints, gibs and debris, tracers, projectiles in flight, stuck items, status effects on dummies, and the pooled sound engine.
+
+## Owns
+
+- `src/client/Controllers/FxController`: one Heartbeat loop; `init.luau` decodes `SandboxFx`, `SandboxMark` and `SandboxShot`, maps each `Wire` kind to a handler and exposes the API tools call to predict effects (`Play`, `Mark`, `Burst`, `Hold`/`Free`, `Tracer`, `Muzzle`, `Projectile`, `Bolt`, `Trail`, `Beam`, `Unstick`, `Wipe`, `Pulse`, `SetLow`, `SetGore`, `SetColor`, `Swatches`, `Jolted`).
+- `Recipes.luau` (particle recipes), `Emitters.luau` (emitters pooled per recipe and quarter-step scale, live-particle budget), `Flats.luau` (pooled flat primitives and fades), `Pools.luau`, `Splats.luau`, `Marks.luau`, `Status.luau`, `Pieces.luau`, `Shots.luau`, `Shapes.luau`, `Stuck.luau`, `Goo.luau`, `Impacts.luau`, `Blasts.luau`.
+- `src/client/Controllers/FxController/GoreRules.luau`: pure gore numbers (pool growth and merge, mop, bruise steps, burn and acid ramps, hole and slash sizes, jolt falloff, red-band check), tested by `tests/GoreRules.luau`.
+- `src/client/Controllers/FxController/Cues.luau`: every sound key the effects play.
+- `src/client/Controllers/AudioController`: pooled voices from `SoundService.Sfx`, rolloff tiers, buses and loops; category defaults in `Mix.luau`.
+- `assets/images/Goo` (spray and drop sheets) and the `HitStar`, `Lightning`, `Muzzle` and `Sparkle` sheets in `assets/images/Effects`, all white so code tints them.
+
+## Outside the code
+
+- Sounds are `SoundService.Sfx.<Category>.<Key>`: a Sound, or a holder whose child Sounds are variants. Optional attributes on the key: `Tier` (Close, Mid, Far, Huge), `Limit`, `Gap`, `Vary`. Missing keys are skipped.
+- `AudioController:Play` takes `"Category/Key", at, volume, pitch` or the older `category, key, at, options`.
+- Gibs and debris use the `SandboxDebris` collision group when the server has registered it.
+- Status effects read the NPC attributes `Burning`, `Frozen`, `Shocked`, `Zombie`, `Poison` and `Scald` on models in `workspace.Sandbox.Npcs`.
+- `Status` also reads the playground's `Char` and `Acid` (0-100 tint levels), `Paint` (a Color3 that becomes the tint base), and `HazardStage` with `Hazard` (a burst and cue per stage; acid stages clear marks and stuck items from parts flagged `Dissolved`).
+- Each client makes a local `workspace.SandboxFx` folder and a `Lighting.SandboxFlash` colour correction for blast flashes.
+
+## Invariants
+
+- Everything here is client-only, pooled and capped (pools 60, splats 30, world holes 40, ground marks 8, body marks 180, gore pieces 60, debris 40, casings 24, stuck items 40/30 nails/16 stars, flights 24, tracers 32, bolt segments 64, live particles 450); low-effects mode halves them.
+- Gore surfaces are tinted primitives sharing one material, never decals, so they instance; no FX casts shadows.
+- Tint marks (`Bruise` to `Infect` in `Wire.luau`) carry their level in the offset's X; bruise is per part, the rest are body-wide.
+- `Wire.Shot` carries the tool id as its amount; `Wire.Break` carries a `Wire.Debris` material plus 16 times a size step.
+- Replays follow the server's flight: a boomerang's velocity is its heading times its loop distance (drawn with `Combat.Boomerang`), and Rocket and Fireworks gain 160 studs/s² up to 180 studs/s.
+- The `Wire.Unstick` mark removes stuck items from a part for everyone: a zero offset pulls all of them, otherwise the one nearest that local point.
+- Goo is never red: `SetColor` rejects red, brown and wine hues; gore off turns goo grey and fluids clear and replaces gibs with a puff.
+- The camera owner listens to `FxController.Jolted(trauma, fov)` for blast shake and punch.
+- `Wire.Shake` is a camera shake: amount is trauma × 100, attenuated from the camera by `GoreRules.Rumble`, and played through `Jolted`.
+
+## Common changes
+
+- New effect: a recipe in `Recipes.luau`, a composer in `Goo`, `Impacts` or `Blasts`, a kind in `src/shared/Sandbox/Wire.luau` and a line in the handler table in `init.luau`.
+- New sound key for an effect: add it to `Cues.luau` and author it under `SoundService.Sfx`.
+
+## Known limitations
+
+- Marks and stuck items are not replayed to players who arrive later.
+- Body tints assume the part colours a dummy spawns with.

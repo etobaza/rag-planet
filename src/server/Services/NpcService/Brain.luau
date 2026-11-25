@@ -1,0 +1,685 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Body = require(ReplicatedStorage.Sandbox.Body)
+local Lines = require(ReplicatedStorage.Sandbox.Lines)
+local NpcConfig = require(ReplicatedStorage.Config.Npc)
+local Hazards = require(script.Parent.Hazards)
+local Memory = require(script.Parent.Memory)
+local Move = require(script.Parent.Move)
+local Speech = require(script.Parent.Speech)
+local Types = require(script.Parent.Types)
+
+type Npc = Types.Npc
+type World = Types.World
+type Viewer = Types.Viewer
+
+local Brain = {}
+local random = Random.new()
+local nearby: { Npc } = {}
+local calmModes = { Idle = true, Wander = true, Watch = true }
+local reactions: { [string]: { any } } = {
+	Head = { "Dazed", "HoldHead", 2.8, "HurtHead" },
+	Chest = { "Hold", "HoldChest", 2.2, "HurtChest" },
+	Belly = { "Hold", "HoldGut", 3, "HurtGut" },
+	Hand = { "Hold", "HandShake", 1.8, "HurtHand" },
+	Arm = { "Hold", "HoldArm", 1.6, "HurtArm" },
+	Foot = { "Hop", "Hop", 3, "HurtFoot" },
+	Shin = { "Stumble", "Stumble", 1.2, "HurtLeg" },
+	Thigh = { "Hold", "HoldLeg", 1.6, "HurtLeg" },
+}
+local weaponIcons: { [string]: string } = {
+	Gun = "Gun",
+	Launcher = "Rocket",
+	Explosive = "Bomb",
+	Throw = "Knife",
+	Beam = "Zap",
+	Melee = "Blade",
+}
+
+function Brain.Pose(world: World, npc: Npc, pose: string?)
+	world.Set(npc, "Pose", if pose == "" then nil else pose)
+end
+
+function Brain.Enter(
+	world: World,
+	npc: Npc,
+	state: string,
+	mode: string,
+	now: number,
+	seconds: number?,
+	pose: string?
+)
+	if npc.State ~= state then
+		npc.State, npc.Since, npc.Step, npc.StepAt = state, now, 0, now
+	end
+	npc.Until = if seconds then now + seconds else math.huge
+	if npc.Mode ~= mode then
+		npc.Mode = mode
+		world.Set(npc, "Mode", mode)
+	end
+	world.Set(npc, "State", state)
+	Brain.Pose(world, npc, pose)
+end
+
+function Brain.In(npc: Npc, state: string): boolean
+	return npc.State == state
+end
+
+function Brain.Calm(npc: Npc): boolean
+	return calmModes[npc.Mode] == true and npc.Errand == nil
+end
+
+function Brain.Viewer(world: World, at: Vector3, limit: number): (Viewer?, number)
+	local best, gap = nil, limit
+	for _, viewer in world.Viewers do
+		local distance = (viewer.Position - at).Magnitude
+		if distance < gap then
+			best, gap = viewer, distance
+		end
+	end
+	return best, gap
+end
+
+local function look(world: World, npc: Npc, value: number)
+	world.Set(npc, "Look", value)
+end
+
+Brain.Look = look
+
+local function panicChance(npc: Npc): number
+	local courage = npc.Traits.Courage
+	local scale = if courage >= 0.8 then 0.6 elseif courage < 0.125 then 1.25 else 1
+	return scale
+end
+
+function Brain.Scare(world: World, npc: Npc, from: Vector3, amount: number, now: number)
+	if npc.Zombie or not npc.Body.Conscious then
+		return
+	end
+	npc.Fear = math.min(100, npc.Fear + amount * panicChance(npc))
+	if npc.Reacting < now then
+		npc.Reacting = now + npc.Delay
+	end
+	local busy = (npc.State == "Hold" or npc.State == "Dazed" or npc.State == "Kneel") and now < npc.Until
+	if npc.Fear >= 40 and npc.State ~= "Panic" and npc.Errand == nil and not busy then
+		local seconds = random:NextNumber(NpcConfig.PanicSeconds[1], NpcConfig.PanicSeconds[2])
+			* panicChance(npc)
+		Brain.Enter(world, npc, "Panic", "Flee", now + npc.Delay, seconds, nil)
+		npc.Goal = nil
+		npc.Path = nil
+		npc.Home = Move.Away(npc.Rig.Root.Position, from, NpcConfig.PanicDistance)
+		Speech.Ambient(npc, "Panic", now)
+		Speech.Say(world, npc, if amount > 50 then "Panic" else "Scared", now)
+	end
+end
+
+function Brain.React(world: World, npc: Npc, reaction: string, power: number, now: number)
+	local spec = reactions[reaction]
+	if not spec or npc.Zombie or not npc.Body.Conscious or npc.Mode == "Chase" then
+		return
+	end
+	npc.HitAt = now
+	local count = (npc.Hits[reaction] or 0) + 1
+	npc.Hits[reaction] = count
+	local state, pose, seconds, line =
+		spec[1] :: string, spec[2] :: string, spec[3] :: number, spec[4] :: string
+	if (reaction == "Shin" and count >= 3) or (reaction == "Thigh" and count >= 2) then
+		state, pose, seconds = "Kneel", "Kneel", 3
+		npc.Hits[reaction] = 0
+	elseif reaction == "Foot" and npc.Body.Limbs[Body.Parts.LeftFoot].Broken then
+		state, pose, seconds = "Stumble", "Stumble", 1.2
+	end
+	if reaction == "Shin" or reaction == "Thigh" or reaction == "Foot" then
+		npc.Hits.Limp = now + 6
+		npc.Hits.Thigh = if reaction == "Thigh" then now + 6 else (npc.Hits.Thigh or 0)
+	end
+	Move.Stop(npc)
+	Brain.Enter(world, npc, state, "Hurt", now, seconds * (0.85 + power / 200), pose)
+	Speech.Say(world, npc, line, now)
+end
+
+local function threat(viewer: Viewer): boolean
+	return viewer.Armed
+end
+
+local function aimedAt(viewer: Viewer, at: Vector3): boolean
+	local offset = at - viewer.Position
+	local distance = offset.Magnitude
+	if distance > NpcConfig.AimRange or distance < 1 then
+		return false
+	end
+	return viewer.Look:Dot(offset.Unit) > math.cos(math.rad(NpcConfig.AimCone))
+end
+
+local function calmIdle(world: World, npc: Npc, now: number)
+	local seconds = random:NextNumber(NpcConfig.IdleSeconds[1], NpcConfig.IdleSeconds[2])
+	Move.Stop(npc)
+	Brain.Enter(world, npc, "Idle", "Idle", now, seconds, nil)
+	Speech.Ambient(npc, "Calm", now)
+end
+
+local function wander(world: World, npc: Npc, now: number)
+	local at = npc.Rig.Root.Position
+	local goal = Move.Near(at, NpcConfig.WanderRadius)
+	for _ = 1, 4 do
+		if not Hazards.Feared(npc, goal, now) and not Hazards.Charge(world, goal, NpcConfig.ChargeKeep) then
+			break
+		end
+		goal = Move.Near(at, NpcConfig.WanderRadius)
+	end
+	npc.Home = goal
+	Brain.Enter(
+		world,
+		npc,
+		"Wander",
+		"Wander",
+		now,
+		random:NextNumber(NpcConfig.WanderSeconds[1], NpcConfig.WanderSeconds[2]),
+		nil
+	)
+end
+
+local function life(world: World, npc: Npc, now: number): boolean
+	local roll = random:NextNumber(0, 10)
+	if roll < 2 then
+		Move.Stop(npc)
+		Brain.Enter(
+			world,
+			npc,
+			"Sit",
+			"Idle",
+			now,
+			random:NextNumber(NpcConfig.SitSeconds[1], NpcConfig.SitSeconds[2]),
+			"SitGround"
+		)
+		Speech.Ambient(npc, "Sit", now)
+		return true
+	elseif roll < 3.5 then
+		npc.Home = Move.Near(npc.Rig.Root.Position, 60)
+		Brain.Enter(world, npc, "View", "Wander", now, random:NextNumber(20, 40), nil)
+		Speech.Ambient(npc, "View", now)
+		return true
+	elseif roll < 4.5 and #world.Npcs > 3 then
+		local other = world.Npcs[random:NextInteger(1, #world.Npcs)]
+		if other ~= npc and other.Body.Alive and Brain.Calm(other) then
+			npc.Home = Move.Near(other.Rig.Root.Position, 5)
+			Brain.Enter(world, npc, "Gather", "Wander", now, random:NextNumber(12, 30), nil)
+			return true
+		end
+	elseif roll < 5.5 then
+		npc.Home = Move.Clamp(world.Graveyard.Position + Vector3.new(random:NextNumber(-10, 10), 0, 12))
+		Brain.Enter(world, npc, "Visit", "Wander", now, 40, nil)
+		return true
+	end
+	return false
+end
+
+local function chat(world: World, npc: Npc, now: number): boolean
+	if world.Chats >= NpcConfig.Chats or now < npc.ChatAt then
+		return false
+	end
+	for _, other in nearby do
+		if other ~= npc and other.State == "Idle" and other.Errand == nil and now >= other.ChatAt then
+			local distance = Move.Distance(other.Rig.Root.Position, npc.Rig.Root.Position)
+			if distance < NpcConfig.ChatRange and other.Body.Alive and other.Body.Conscious then
+				local seconds = random:NextNumber(NpcConfig.ChatSeconds[1], NpcConfig.ChatSeconds[2])
+				npc.Partner, other.Partner = other, npc
+				world.Chats += 1
+				for _, side in { npc, other } do
+					side.ChatAt = now
+						+ seconds
+						+ random:NextNumber(NpcConfig.ChatCooldown[1], NpcConfig.ChatCooldown[2])
+					Move.Stop(side)
+					Brain.Enter(world, side, "Chat", "Idle", now, seconds, nil)
+					Speech.Ambient(side, "", now)
+					look(world, side, -(side.Partner :: Npc).Id)
+				end
+				npc.StepAt = now + random:NextNumber(0.3, 1.2)
+				other.StepAt = npc.StepAt + random:NextNumber(1.8, 3)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function chatting(world: World, npc: Npc, now: number)
+	local partner = npc.Partner
+	if not partner or partner.State ~= "Chat" or now >= npc.Until then
+		npc.Partner = nil
+		if npc.State == "Chat" and partner and partner.Partner == npc then
+			world.Chats = math.max(0, world.Chats - 1)
+		end
+		look(world, npc, 0)
+		calmIdle(world, npc, now)
+		return
+	end
+	Move.Face(npc, partner.Rig.Root.Position)
+	if now >= npc.StepAt then
+		npc.StepAt = now + random:NextNumber(3.5, 5.5)
+		npc.Step += 1
+		local key = if npc.Step == 1
+			then "Chat"
+			elseif random:NextNumber() < 0.3 then "Gossip"
+			else "ChatReply"
+		Speech.Say(world, npc, key, now, true)
+		if key == "Gossip" then
+			Memory.Gossip(npc, partner)
+		end
+	end
+end
+
+local function glance(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number)
+	if not viewer then
+		look(world, npc, 0)
+		return
+	end
+	local curious = npc.Traits.Chatty >= 0.5
+	local range = NpcConfig.GlanceRange * (if curious then 1.5 else 1)
+	if distance < range and now >= npc.GlanceAt then
+		npc.GlanceAt = now
+			+ random:NextNumber(NpcConfig.GlanceSeconds[1], NpcConfig.GlanceSeconds[2])
+			+ random:NextNumber(NpcConfig.GlanceRest[1], NpcConfig.GlanceRest[2])
+				/ (if curious then 1.5 else 1)
+		npc.LookAt = now + random:NextNumber(NpcConfig.GlanceSeconds[1], NpcConfig.GlanceSeconds[2])
+		look(world, npc, viewer.Player.UserId)
+	elseif now >= npc.LookAt and npc.State ~= "Chat" then
+		look(world, npc, 0)
+	end
+end
+
+local function greet(world: World, npc: Npc, viewer: Viewer, distance: number, now: number): boolean
+	local entry = Memory.Get(npc, viewer.Player)
+	local friend = entry.Friend
+	local reach = if friend then NpcConfig.FriendGreet[2] else 16
+	local gap = if friend then NpcConfig.FriendGreet[3] elseif Memory.Warm(npc, viewer.Player) then 30 else 60
+	if distance > reach or (friend and distance < NpcConfig.FriendGreet[1]) or now - entry.Greeted < gap then
+		return false
+	end
+	if Memory.Wary(npc, viewer.Player) then
+		entry.Greeted = now
+		Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
+		return false
+	end
+	local chance = 0.2 + 0.2 * npc.Traits.Chatty + (if Memory.Warm(npc, viewer.Player) then 0.25 else 0)
+	entry.Greeted = now
+	if random:NextNumber() > chance and not friend then
+		return false
+	end
+	Move.Stop(npc)
+	Move.Face(npc, viewer.Position)
+	Brain.Enter(world, npc, "Wave", "Idle", now, NpcConfig.WaveSeconds, "Wave")
+	look(world, npc, viewer.Player.UserId)
+	if friend or Memory.Warm(npc, viewer.Player) then
+		Speech.Say(world, npc, "GreetWarm", now, true, nil, Lines.Icon.Heart)
+	else
+		Speech.Say(world, npc, "Greet", now, true)
+	end
+	return true
+end
+
+local function wary(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
+	if not viewer or not Memory.Wary(npc, viewer.Player) then
+		return false
+	end
+	local keep = if viewer.Blade or viewer.Armed then NpcConfig.WaryKeep else NpcConfig.WaryShuffle
+	if distance >= keep then
+		return false
+	end
+	if npc.State ~= "Shuffle" then
+		Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
+	end
+	npc.Home = Move.Away(npc.Rig.Root.Position, viewer.Position, keep + 4)
+	Brain.Enter(world, npc, "Shuffle", "Alert", now, 3, nil)
+	look(world, npc, viewer.Player.UserId)
+	return true
+end
+
+local function alerts(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
+	if not viewer then
+		return false
+	end
+	local at = npc.Rig.Root.Position
+	if threat(viewer) and aimedAt(viewer, at) and now >= npc.HandsUpAt then
+		npc.HandsUpAt = now + NpcConfig.HandsUpSeconds + NpcConfig.HandsUpCooldown
+		Move.Stop(npc)
+		local beg = npc.Traits.Courage < 0.55
+		Brain.Enter(
+			world,
+			npc,
+			"HandsUp",
+			"Alert",
+			now,
+			NpcConfig.HandsUpSeconds * random:NextNumber(0.6, 1),
+			"HandsUp"
+		)
+		look(world, npc, viewer.Player.UserId)
+		local family = viewer.Tool and viewer.Tool.Family or ""
+		local icon = Lines.Icon[weaponIcons[family] or "Fear"]
+		Speech.Say(world, npc, if beg then "Beg" else "Weapon", now, true, nil, icon)
+		return true
+	end
+	local speed = (viewer.Velocity * Vector3.new(1, 0, 1)).Magnitude
+	if speed > NpcConfig.RushSpeed and distance < NpcConfig.RushRange then
+		npc.Home = Move.Away(at, viewer.Position, 6)
+		Brain.Enter(world, npc, "StepAside", "Alert", now, 1.5, nil)
+		look(world, npc, viewer.Player.UserId)
+		Speech.Say(world, npc, "Startle", now)
+		return true
+	end
+	local blade = viewer.Blade and distance < NpcConfig.BackOffMelee
+	if (blade or (threat(viewer) and distance < 8)) and npc.Traits.Courage < 0.8 then
+		npc.Home = Move.Away(at, viewer.Position, NpcConfig.BackOffMelee + 4)
+		Brain.Enter(world, npc, "BackOff", "Flee", now, NpcConfig.BackOffSeconds, nil)
+		look(world, npc, viewer.Player.UserId)
+		Speech.Say(world, npc, "BackOff", now)
+		return true
+	end
+	return false
+end
+
+local function stimuli(world: World, npc: Npc, now: number): boolean
+	local at = npc.Rig.Root.Position
+	for _, event in world.Stimuli do
+		local ready = event.At + npc.Delay <= now and now - event.At < NpcConfig.StimulusLife
+		if ready and event.At > npc.Reacting then
+			local distance = (event.Position - at).Magnitude
+			if distance <= event.Radius then
+				npc.Reacting = event.At
+				if event.By and (event.Kind == "Hurt" or event.Kind == "Kill") and event.Victim ~= npc then
+					Memory.Saw(npc, event.By, false, now)
+				elseif event.By and event.Kind == "Help" then
+					Memory.Saw(npc, event.By, true, now)
+				end
+				local scary = event.Kind == "Blast" or event.Kind == "Kill" or event.Kind == "Whiz"
+				local brave = npc.Traits.Courage >= 0.55
+				if scary and (not brave or distance < 20) then
+					Speech.Say(world, npc, if event.Kind == "Kill" then "Witness" else "Startle", now, true)
+					Brain.Scare(world, npc, event.Position, if event.Kind == "Blast" then 70 else 45, now)
+					return true
+				end
+				if event.Kind == "Spectacle" and npc.Traits.Chatty >= 0.4 then
+					Move.Stop(npc)
+					Move.Face(npc, event.Position)
+					Brain.Enter(
+						world,
+						npc,
+						"Film",
+						"Idle",
+						now,
+						random:NextNumber(NpcConfig.FilmSeconds[1], NpcConfig.FilmSeconds[2]),
+						"HoldItem"
+					)
+					Speech.Say(world, npc, "Film", now, true, nil, Lines.Icon.Phone)
+					return true
+				end
+				Move.Stop(npc)
+				Move.Face(npc, event.Position)
+				local curious = npc.Traits.Chatty >= 0.5 and distance > NpcConfig.InvestigateStop
+				if curious and event.Kind ~= "Help" then
+					npc.Home = event.Position + (at - event.Position).Unit * NpcConfig.InvestigateStop
+					Brain.Enter(world, npc, "Investigate", "Wander", now, NpcConfig.InvestigateSeconds, nil)
+					Speech.Say(world, npc, "Investigate", now)
+				else
+					Brain.Enter(
+						world,
+						npc,
+						"Look",
+						"Watch",
+						now,
+						random:NextNumber(NpcConfig.LookSeconds[1], NpcConfig.LookSeconds[2]),
+						nil
+					)
+					local kind: string = event.Kind
+					Speech.Say(world, npc, if kind == "Hurt" then "OhNo" else "Curious", now)
+				end
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function dangers(world: World, npc: Npc, now: number): boolean
+	local at = npc.Rig.Root.Position
+	local charge = Hazards.Charge(world, at, NpcConfig.ChargeKeep)
+	local fear = Hazards.Inside(npc, now)
+	local from = charge or (fear and fear.Position)
+	if not from then
+		return false
+	end
+	if npc.State ~= "Avoid" then
+		Speech.Say(world, npc, if charge then "Warn" else "Fear", now)
+	end
+	npc.Home = Move.Away(at, from, (if fear then fear.Radius else NpcConfig.ChargeKeep) + 6)
+	Brain.Enter(world, npc, "Avoid", "Alert", now, 3, nil)
+	return true
+end
+
+local function hurtWalk(world: World, npc: Npc, now: number): boolean
+	local body = npc.Body
+	local mood = Body.Mood(body)
+	if mood == "" or mood == "Dizzy" then
+		return false
+	end
+	Speech.Ambient(npc, mood, now)
+	if body.Gut > 0 and not Brain.In(npc, "Doubled") then
+		Move.Stop(npc)
+		Brain.Enter(world, npc, "Doubled", "Hurt", now, 5, "DoubleOver")
+		return true
+	end
+	if body.Poison > 20 and not Brain.In(npc, "Gag") then
+		Move.Stop(npc)
+		Brain.Enter(world, npc, "Gag", "Hurt", now, 8, "Gag")
+		return true
+	end
+	if body.Frost >= 20 and not Brain.In(npc, "Shiver") then
+		Move.Stop(npc)
+		Brain.Enter(world, npc, "Shiver", "Hurt", now, 4, "Shiver")
+		return true
+	end
+	return false
+end
+
+local function wanderStep(world: World, npc: Npc, now: number)
+	local goal = npc.Home
+	if not goal or now >= npc.Until then
+		npc.Home = nil
+		calmIdle(world, npc, now)
+		return
+	end
+	local speed = if npc.Hits.Limp and npc.Hits.Limp > now then NpcConfig.LimpSpeed else NpcConfig.WalkSpeed
+	if not Move.To(npc, goal, speed, now) or Move.Arrived(npc, 3) then
+		npc.Home = nil
+		if npc.State == "View" then
+			Brain.Enter(world, npc, "Sit", "Idle", now, math.max(4, npc.Until - now), "SitGround")
+		elseif npc.State == "Visit" then
+			Brain.Enter(world, npc, "Mourn", "Idle", now, random:NextNumber(5, 9), "Mourn")
+			Speech.Say(world, npc, "Grave", now, false, nil, Lines.Icon.Skull)
+		elseif npc.State == "Gather" then
+			Brain.Enter(world, npc, "Idle", "Idle", now, math.max(3, npc.Until - now), nil)
+			chat(world, npc, now)
+		else
+			calmIdle(world, npc, now)
+		end
+	end
+end
+
+local function moving(world: World, npc: Npc, now: number): boolean
+	local state = npc.State
+	local goal = npc.Home
+	if not goal then
+		return false
+	end
+	if
+		state == "Panic"
+		or state == "BackOff"
+		or state == "Avoid"
+		or state == "StepAside"
+		or state == "Shuffle"
+	then
+		local speed = if state == "Panic"
+			then NpcConfig.PanicSpeed
+			elseif state == "BackOff" or state == "Avoid" then NpcConfig.JogSpeed
+			else NpcConfig.WalkSpeed
+		if now >= npc.Until or not Move.To(npc, goal, speed, now) or Move.Arrived(npc, 2.5) then
+			npc.Home = nil
+			if state == "Panic" then
+				Speech.Ambient(npc, "", now)
+				Speech.Say(world, npc, "Relief", now)
+			end
+			calmIdle(world, npc, now)
+		end
+		return true
+	end
+	if
+		state == "Wander"
+		or state == "View"
+		or state == "Gather"
+		or state == "Visit"
+		or state == "Investigate"
+	then
+		wanderStep(world, npc, now)
+		return true
+	end
+	return false
+end
+
+local function holding(world: World, npc: Npc, now: number): boolean
+	local state = npc.State
+	if now < npc.Until and (state == "Hold" or state == "Dazed" or state == "Hop" or state == "Stumble") then
+		return true
+	end
+	if now < npc.Until and (state == "Kneel" or state == "HandsUp" or state == "Look" or state == "Wave") then
+		return true
+	end
+	if now < npc.Until and (state == "Doubled" or state == "Gag" or state == "Shiver" or state == "Film") then
+		return true
+	end
+	if state == "Sit" or state == "Mourn" or state == "Idle" then
+		return now < npc.Until
+	end
+	if state == "Chat" then
+		chatting(world, npc, now)
+		return true
+	end
+	return false
+end
+
+local function trip(world: World, npc: Npc, now: number): boolean
+	if now < (npc.Hits.Trip or 0) or npc.Rig.Humanoid.MoveDirection.Magnitude < 0.1 then
+		return false
+	end
+	for _, other in world.Near(npc.Rig.Root.Position, 1.6, nearby) do
+		if other ~= npc and (other.Mode == "Down" or other.Mode == "Dead") then
+			npc.Hits.Trip = now + 6
+			if random:NextNumber() < NpcConfig.TripChance then
+				Speech.Say(world, npc, "Trip", now, true)
+				world.Knock(npc, NpcConfig.TripDown, now)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function playDead(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
+	local mood = Body.Mood(npc.Body)
+	local weak = mood == "Dying" or mood == "Agony" or npc.Body.Weak > 0
+	if not viewer or not weak or not viewer.Armed or distance > 20 or npc.Traits.Courage >= 0.5 then
+		return false
+	end
+	if now < (npc.Hits.PlayDead or 0) then
+		return false
+	end
+	npc.Hits.PlayDead = now + 40
+	Speech.Say(world, npc, "PlayDead", now, true)
+	world.Ragdoll(npc, now, random:NextNumber(4, 20))
+	return true
+end
+
+function Brain.Think(world: World, npc: Npc, now: number)
+	local at = npc.Rig.Root.Position
+	local viewer, distance = Brain.Viewer(world, at, NpcConfig.LookRange)
+	npc.Fear *= 0.5 ^ ((now - npc.Last) / NpcConfig.FearHalfLife)
+	npc.Anger *= 0.5 ^ ((now - npc.Last) / NpcConfig.AngerHalfLife)
+	local reacting = npc.State == "Hold"
+		or npc.State == "Dazed"
+		or npc.State == "Hop"
+		or npc.State == "Stumble"
+	if reacting and now < npc.Until then
+		return
+	end
+	local menace = npc.Threat
+	local threatRoot = menace and menace.Character and menace.Character.PrimaryPart
+	if npc.Fear >= 40 and npc.State ~= "Panic" and threatRoot then
+		Brain.Scare(world, npc, threatRoot.Position, 0, now)
+		if npc.State == "Panic" then
+			return
+		end
+	end
+	if trip(world, npc, now) or playDead(world, npc, viewer, distance, now) then
+		return
+	end
+	if npc.State ~= "Panic" and dangers(world, npc, now) then
+		return
+	end
+	if moving(world, npc, now) then
+		if npc.State == "Wander" or npc.State == "Investigate" then
+			glance(world, npc, viewer, distance, now)
+		end
+		return
+	end
+	if npc.State == "Wave" and now < npc.Until then
+		return
+	end
+	if hurtWalk(world, npc, now) then
+		return
+	end
+	if npc.State ~= "HandsUp" and npc.State ~= "Chat" and alerts(world, npc, viewer, distance, now) then
+		return
+	end
+	if stimuli(world, npc, now) then
+		return
+	end
+	if npc.State ~= "Chat" and wary(world, npc, viewer, distance, now) then
+		return
+	end
+	if holding(world, npc, now) then
+		glance(world, npc, viewer, distance, now)
+		return
+	end
+	if npc.Partner and npc.State ~= "Chat" then
+		npc.Partner = nil
+	end
+	if viewer and greet(world, npc, viewer, distance, now) then
+		return
+	end
+	nearby = world.Near(at, NpcConfig.ChatRange, nearby)
+	if chat(world, npc, now) then
+		return
+	end
+	local roll = random:NextNumber()
+	if roll < 0.12 and life(world, npc, now) then
+		return
+	end
+	if roll < 0.6 then
+		wander(world, npc, now)
+	else
+		calmIdle(world, npc, now)
+		if random:NextNumber() < 0.3 then
+			Brain.Pose(
+				world,
+				npc,
+				if npc.Traits.Courage >= 0.8
+					then "HandsOnHips"
+					elseif npc.Traits.Courage < 0.125 then "CrossArms"
+					else nil
+			)
+		end
+	end
+	glance(world, npc, viewer, distance, now)
+end
+
+return Brain

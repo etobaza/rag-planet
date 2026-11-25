@@ -12,6 +12,7 @@ export type Options = {
 	Size: Vector2?,
 	Data: { [string]: any }?,
 	Controllers: { [string]: any }?,
+	Device: ("Keyboard" | "Gamepad" | "Touch")?,
 }
 
 local Preview = {}
@@ -39,6 +40,7 @@ function Preview.Show(name: string, options: Options?): string
 	Preview.Clear()
 	local settings: Options = options or {}
 	local modules = script.Parent:Clone()
+	modules:SetAttribute("PreviewDevice", settings.Device)
 	local screens = modules:FindFirstChild("Screens")
 	local screenModule = if screens then screens:FindFirstChild(name) else nil
 	if not (screenModule and screenModule:IsA("ModuleScript")) then
@@ -101,6 +103,9 @@ function Preview.Show(name: string, options: Options?): string
 				return function()
 					return value
 				end
+			end,
+			Modal = function(): string?
+				return nil
 			end,
 		}
 		screen.Render(context).Parent = device

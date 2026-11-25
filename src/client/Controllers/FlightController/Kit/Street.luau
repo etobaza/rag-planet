@@ -917,7 +917,7 @@ function Street.Visit(cell: Ground.Cell, visit: Visit)
 	end
 	frontage(pen)
 	works(pen)
-	if cell.Kind == "Park" then
+	if cell.Kind == "Park" and not cell.Clear then
 		grounds(pen)
 	elseif cell.Kind == "Plaza" and cell.Landmark == 0 then
 		square(pen)

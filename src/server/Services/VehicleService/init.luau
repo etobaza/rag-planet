@@ -1,0 +1,957 @@
+--!strict
+
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Body = require(ReplicatedStorage.Sandbox.Body)
+local Drive = require(ReplicatedStorage.Sandbox.Drive)
+local Packets = require(ReplicatedStorage.Packets)
+local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Site = require(ReplicatedStorage.Sandbox.Site)
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
+local ModelLibrary = require(script.Parent.Parent.Utils.ModelLibrary)
+local Ai = require(script.Ai)
+local Build = require(script.Build)
+local Crash = require(script.Crash)
+local Gun = require(script.Gun)
+local Impacts = require(script.Impacts)
+local Lanes = require(script.Lanes)
+local Seating = require(script.Seating)
+local Types = require(script.Types)
+local Wreck = require(script.Wreck)
+
+type Vehicle = Types.Vehicle
+
+type Pad = {
+	Kind: string,
+	Origin: CFrame,
+	Vehicle: Vehicle?,
+	LeftAt: number,
+	Slab: BasePart?,
+}
+
+local VehicleService = {
+	Name = "VehicleService",
+	Stunt = Signal.new(),
+	Actions = table.freeze({ Leave = 1, Horn = 2, Aim = 3, Fire = 4 }),
+}
+
+local caps, timing, check = Vehicles.Caps, Vehicles.Timing, Vehicles.Validate
+local context: Types.Context = {
+	Services = {},
+	Vehicles = {},
+	ByModel = {},
+	Kits = {},
+	Folder = nil :: any,
+	Debris = nil :: any,
+	Npcs = nil,
+	Characters = {},
+	Targets = {},
+	Lanes = {},
+	Stunt = nil,
+}
+local pads: { Pad } = {}
+local customPads = false
+local customLanes: { Lanes.Lane } = {}
+local pool: { [string]: { Vehicle } } = {}
+local connections: { any } = {}
+local watched: { [Instance]: { RBXScriptConnection } } = {}
+local paintIndex: { [string]: number } = {}
+local started = false
+local nextId = 0
+local fastClock, midClock, slowClock = 0, 0, 0
+local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
+	Act = RateLimit.new(30, 1),
+	Enter = RateLimit.new(4, 1),
+	Horn = RateLimit.new(2, 1),
+}
+
+local function root(player: Player): BasePart?
+	local character = player.Character
+	local part = character and character:FindFirstChild("HumanoidRootPart")
+	return if part and part:IsA("BasePart") then part else nil
+end
+
+local function finite(value: number): boolean
+	return value == value and math.abs(value) < 1e6
+end
+
+local function rebuildTargets()
+	table.clear(context.Characters)
+	table.clear(context.Targets)
+	if context.Npcs then
+		table.insert(context.Targets, context.Npcs)
+	end
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character then
+			table.insert(context.Characters, character)
+			table.insert(context.Targets, character)
+		end
+	end
+end
+
+local function nextPaint(row: Vehicles.Row): Color3
+	local index = (paintIndex[row.Name] or 0) % #row.Paints + 1
+	paintIndex[row.Name] = index
+	local rgb = row.Paints[index]
+	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+end
+
+local function vehicleOf(player: Player): (Vehicle?, BasePart?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	local model = seat and seat.Parent
+	local vehicle = if model and model:IsA("Model") then context.ByModel[model] else nil
+	return vehicle, if vehicle then seat else nil
+end
+
+local function occupied(vehicle: Vehicle): boolean
+	return Seating.Count(vehicle) > 0
+end
+
+local function refreshPrompts(vehicle: Vehicle)
+	Seating.Prompts(vehicle)
+end
+
+local function claimed(player: Player): { Vehicle }
+	local list: { Vehicle } = {}
+	for _, vehicle in context.Vehicles do
+		if
+			vehicle.Claimed == player
+			and vehicle.Pad == nil
+			and vehicle.Rider == nil
+			and vehicle.Chair == nil
+		then
+			table.insert(list, vehicle)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.ClaimedAt < b.ClaimedAt
+	end)
+	return list
+end
+
+local despawn: (vehicle: Vehicle) -> ()
+
+local function enforceClaims(player: Player, keep: Vehicle)
+	local list = claimed(player)
+	local count = #list
+	for _, vehicle in list do
+		if count <= caps.PerPlayer then
+			break
+		end
+		if vehicle ~= keep and not occupied(vehicle) then
+			despawn(vehicle)
+			count -= 1
+		end
+	end
+end
+
+local function driverChanged(vehicle: Vehicle)
+	local humanoid = vehicle.DriverSeat.Occupant
+	local player = humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
+	local previous = vehicle.Driver
+	if player then
+		if vehicle.Frozen then
+			Build.Freeze(vehicle, false)
+		end
+		vehicle.Driver, vehicle.LastDriver = player, player
+		vehicle.Claimed, vehicle.ClaimedAt = player, os.clock()
+		vehicle.Strikes = 0
+		vehicle.Checked = vehicle.Chassis.Position
+		Wreck.Owner(vehicle, player)
+		vehicle.Model:SetAttribute("Driver", player.UserId)
+		if vehicle.Pad == nil and vehicle.Rider == nil and vehicle.Chair == nil then
+			enforceClaims(player, vehicle)
+		end
+	elseif previous then
+		vehicle.Driver = nil
+		vehicle.Model:SetAttribute("Driver", nil)
+		vehicle.EmptySince = os.clock()
+		if not Site.Inside(vehicle.Chassis.Position, 30) then
+			Build.Freeze(vehicle, true)
+		else
+			Wreck.Owner(vehicle, nil)
+			Drive.Park(vehicle.Rig, vehicle.Row)
+		end
+		local chair = vehicle.Chair
+		if chair then
+			chair.State = "Return"
+			chair.Since = os.clock()
+		end
+	end
+	refreshPrompts(vehicle)
+end
+
+local function healthChanged(vehicle: Vehicle)
+	local value = vehicle.Model:GetAttribute("Health")
+	if type(value) ~= "number" or vehicle.Wrecked then
+		return
+	end
+	local dealt = vehicle.Health - value
+	if dealt > 0.01 then
+		Wreck.Damage(context, vehicle, dealt, nil)
+	end
+end
+
+local function enter(vehicle: Vehicle, prompt: ProximityPrompt, player: Player)
+	if not limits.Enter:Allow(player) or vehicle.Wrecked then
+		return
+	end
+	local body = root(player)
+	if
+		not body
+		or (body.Position - vehicle.Chassis.Position).Magnitude > prompt.MaxActivationDistance + 6
+	then
+		return
+	end
+	if vehicleOf(player) then
+		return
+	end
+	if prompt.Name == "Drive" then
+		if vehicle.DriverSeat.Occupant == nil then
+			Seating.Player(vehicle, player, vehicle.DriverSeat)
+		end
+	else
+		local seat = Seating.Free(vehicle, false, body.Position, nil)
+		if seat then
+			Seating.Player(vehicle, player, seat)
+		end
+	end
+end
+
+local function watch(vehicle: Vehicle)
+	local list: { RBXScriptConnection } = {}
+	table.insert(
+		list,
+		vehicle.DriverSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			driverChanged(vehicle)
+		end)
+	)
+	for _, seat in vehicle.Seats do
+		table.insert(
+			list,
+			seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+				refreshPrompts(vehicle)
+				if not occupied(vehicle) then
+					vehicle.EmptySince = os.clock()
+				end
+			end)
+		)
+	end
+	table.insert(
+		list,
+		vehicle.Model:GetAttributeChangedSignal("Health"):Connect(function()
+			healthChanged(vehicle)
+		end)
+	)
+	for _, prompt in vehicle.Prompts do
+		table.insert(
+			list,
+			prompt.Triggered:Connect(function(player: Player)
+				enter(vehicle, prompt, player)
+			end)
+		)
+	end
+	watched[vehicle.Model] = list
+end
+
+local function unwatch(vehicle: Vehicle)
+	local list = watched[vehicle.Model]
+	if list then
+		for _, connection in list do
+			connection:Disconnect()
+		end
+		watched[vehicle.Model] = nil
+	end
+end
+
+local function spawnVehicle(kind: string, origin: CFrame): Vehicle?
+	local row = Vehicles.Rows[kind]
+	if not row or #context.Vehicles >= caps.Global then
+		return nil
+	end
+	local paint = nextPaint(row)
+	local stock = pool[kind]
+	local vehicle = stock and table.remove(stock)
+	if vehicle then
+		vehicle.Paint = paint
+		Wreck.Repair(vehicle)
+		Build.Place(vehicle, origin)
+		vehicle.Model.Parent = context.Folder
+		Drive.Park(vehicle.Rig, row)
+	else
+		nextId += 1
+		local made =
+			Build.Create(row, origin, paint, nextId, context.Kits[kind], context.Folder, workspace.Gravity)
+		Drive.Park(made.Rig, row)
+		vehicle = made
+	end
+	local ready = vehicle :: Vehicle
+	ready.Home = origin
+	ready.EmptySince = os.clock()
+	ready.Claimed, ready.Driver, ready.LastDriver = nil, nil, nil
+	context.ByModel[ready.Model] = ready
+	table.insert(context.Vehicles, ready)
+	Wreck.Owner(ready, nil)
+	watch(ready)
+	refreshPrompts(ready)
+	return ready
+end
+
+despawn = function(vehicle: Vehicle)
+	local index = table.find(context.Vehicles, vehicle)
+	if not index then
+		return
+	end
+	table.remove(context.Vehicles, index)
+	context.ByModel[vehicle.Model] = nil
+	unwatch(vehicle)
+	Seating.Clear(context, vehicle, nil)
+	for _, pad in pads do
+		if pad.Vehicle == vehicle then
+			pad.Vehicle = nil
+			pad.LeftAt = os.clock()
+		end
+	end
+	vehicle.Pad, vehicle.Rider, vehicle.Chair = nil, nil, nil
+	if vehicle.Frozen then
+		Build.Freeze(vehicle, false)
+	end
+	local stock = pool[vehicle.Row.Name]
+	if not stock then
+		stock = {}
+		pool[vehicle.Row.Name] = stock
+	end
+	for _, panel in vehicle.Panels do
+		if panel.Detached then
+			panel.Part.Parent = vehicle.Model
+		end
+	end
+	if #stock < caps.Pool then
+		vehicle.Model.Parent = nil
+		table.insert(stock, vehicle)
+	else
+		vehicle.Model:Destroy()
+	end
+end
+
+local function padOrigin(x: number, z: number, yaw: number): CFrame
+	return CFrame.new(Site.World(x, z, 0.05)) * CFrame.Angles(0, math.rad(yaw), 0)
+end
+
+local function slab(pad: Pad)
+	local row = Vehicles.Rows[pad.Kind]
+	local part = Instance.new("Part")
+	part.Name = pad.Kind .. "Pad"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Asphalt
+	part.Color = Color3.fromRGB(64, 68, 74)
+	part.Size = Vector3.new(row.Chassis[1] + 3, 0.1, row.Chassis[3] + 4)
+	part.CFrame = pad.Origin * CFrame.new(0, -0.02, 0)
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.Parent = Folders.Get("VehiclePads")
+	pad.Slab = part
+end
+
+local function stockPad(pad: Pad, index: number)
+	local vehicle = spawnVehicle(pad.Kind, pad.Origin)
+	if not vehicle then
+		return
+	end
+	pad.Vehicle = vehicle
+	if pad.Kind == "Wheelchair" then
+		vehicle.Chair = { State = "Parked", Patient = nil, Helper = nil, Since = os.clock(), Away = 0 }
+	else
+		vehicle.Pad = index
+	end
+end
+
+local function buildLanes()
+	table.clear(context.Lanes)
+	if #customLanes > 0 then
+		for _, lane in customLanes do
+			table.insert(context.Lanes, lane)
+		end
+		return
+	end
+	local half = Site.Size / 2
+	for _, spec in Vehicles.Lanes do
+		table.insert(context.Lanes, Lanes.Loop(half.X - spec[1], half.Y - spec[1], spec[2], spec[3], 8))
+	end
+end
+
+local function spawnRiders()
+	for _, spec in Vehicles.Riders do
+		if not context.Lanes[spec[1]] then
+			continue
+		end
+		local vehicle = spawnVehicle(spec[2], Ai.Pose(context, spec[1], spec[3]))
+		if vehicle then
+			vehicle.Rider =
+				{ Lane = spec[1], Index = 1, Npc = nil, CrashedAt = 0, BellAt = 0, Start = spec[3] }
+			Ai.Spawn(context, vehicle)
+		end
+	end
+end
+
+local function loadKits()
+	for _, kind in Vehicles.Kinds do
+		local library = ModelLibrary.Get("Vehicles/" .. kind)
+		if not library or not started then
+			continue
+		end
+		for name, kit in Build.Kits(library) do
+			context.Kits[name] = kit
+		end
+		local kit = context.Kits[kind]
+		if kit then
+			for _, vehicle in context.Vehicles do
+				if vehicle.Row.Name == kind then
+					Build.Dress(vehicle, kit)
+				end
+			end
+			local stock = pool[kind]
+			if stock then
+				for _, vehicle in stock do
+					Build.Dress(vehicle, kit)
+				end
+			end
+		end
+	end
+end
+
+local function punish(vehicle: Vehicle)
+	local driver = vehicle.Driver
+	if driver then
+		warn(`[VehicleService] {driver.Name} exceeded {vehicle.Row.Name} limits`)
+		Seating.Unseat(vehicle, driver, nil)
+	end
+	Wreck.Owner(vehicle, nil)
+	local frame = vehicle.Chassis.CFrame
+	local flat = frame.LookVector * Vector3.new(1, 0, 1)
+	Build.Place(
+		vehicle,
+		CFrame.lookAlong(vehicle.Checked, if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis)
+	)
+end
+
+local function grabbed(vehicle: Vehicle, owner: Player): boolean
+	local fighter = context.Services.CombatService:Fighter(owner)
+	local part = fighter and fighter.GrabbedPart
+	return part ~= nil and part:IsDescendantOf(vehicle.Model)
+end
+
+local function validate(vehicle: Vehicle, dt: number)
+	local driver = vehicle.Driver
+	if not driver then
+		return
+	end
+	local chassis = vehicle.Chassis
+	local row = vehicle.Row
+	local velocity = chassis.AssemblyLinearVelocity
+	local flat = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local limit = Crash.Limit(row.Top, check.Slack, check.Extra)
+	local moved = (chassis.Position - vehicle.Checked) * Vector3.new(1, 0, 1)
+	if flat > limit or moved.Magnitude > limit * dt + check.Jump then
+		vehicle.Strikes += 1
+		if vehicle.Strikes >= check.Strikes then
+			vehicle.Strikes = 0
+			punish(vehicle)
+			return
+		end
+	else
+		vehicle.Strikes = math.max(0, vehicle.Strikes - 0.5)
+		vehicle.Checked = chassis.Position
+	end
+	local owner = chassis:GetNetworkOwner()
+	if owner ~= driver and not (owner and grabbed(vehicle, owner)) then
+		Wreck.Owner(vehicle, driver)
+	end
+end
+
+local function crash(vehicle: Vehicle, change: number, before: Vector3, now: number)
+	local row = vehicle.Row
+	local by = vehicle.Driver or vehicle.LastDriver
+	Wreck.Damage(context, vehicle, Crash.Damage(change, row.CrashSpeed, row.CrashDamage), by)
+	local point = vehicle.Chassis.Position
+	for _, player in Players:GetPlayers() do
+		local body = root(player)
+		if body and (body.Position - point).Magnitude < 220 then
+			Packets.VehicleCue:FireClient(
+				player,
+				Impacts.Cue.Crash,
+				vehicle.Model,
+				point,
+				Vector3.new(change, 0, 0)
+			)
+		end
+	end
+	if row.Upright then
+		if vehicle.Rider then
+			Ai.Wipeout(context, vehicle, now)
+		elseif vehicle.Driver then
+			local driver = vehicle.Driver
+			Seating.Unseat(vehicle, driver, Vector3.zero)
+			Packets.SandboxKnock:FireClient(driver, before * 0.8 + Vector3.yAxis * 16, 0, 0, 0.3, 0.5)
+		end
+		return
+	end
+	if not Crash.Ejects(change, row.CrashSpeed, Vehicles.Damage.Windscreen) or vehicle.Wrecked then
+		return
+	end
+	local thrown = false
+	for model in table.clone(vehicle.Npcs) do
+		local torso = model:FindFirstChild("UpperTorso")
+		Seating.Release(context, vehicle, model, before * 0.85 + Vector3.yAxis * 18)
+		if torso and torso:IsA("BasePart") then
+			context.Services.NpcService:Hit(
+				torso,
+				Body.Blunt,
+				change * 0.25,
+				torso.Position,
+				Vector3.zero,
+				by
+			)
+		end
+		Impacts.Say(model, "Flying")
+		thrown = true
+	end
+	if thrown and by then
+		VehicleService.Stunt:Fire(by, "Windscreen")
+	end
+end
+
+local function fast(dt: number, now: number)
+	debug.profilebegin("Sandbox Vehicles Fast")
+	for _, vehicle in context.Vehicles do
+		if vehicle.Frozen then
+			continue
+		end
+		local before = vehicle.Velocity
+		local change = Impacts.Sample(vehicle)
+		local speed = vehicle.Velocity.Magnitude
+		vehicle.Moving = speed > 1.5 or vehicle.Driver ~= nil
+		if not vehicle.Moving then
+			continue
+		end
+		if change >= vehicle.Row.CrashSpeed and not vehicle.Wrecked then
+			crash(vehicle, change, before, now)
+		end
+		if speed > 4 and not vehicle.Wrecked then
+			Impacts.Ram(context, vehicle, now)
+		end
+	end
+	Gun.Step(context, dt)
+	debug.profileend()
+end
+
+local function fullCar(vehicle: Vehicle)
+	local driver = vehicle.Driver
+	if driver and not vehicle.Model:GetAttribute("Full") and next(vehicle.Npcs) and Seating.Full(vehicle) then
+		vehicle.Model:SetAttribute("Full", true)
+		VehicleService.Stunt:Fire(driver, "FullCar")
+	end
+end
+
+local function mid(dt: number, now: number)
+	debug.profilebegin("Sandbox Vehicles Mid")
+	Impacts.Steer(now)
+	for _, vehicle in context.Vehicles do
+		if vehicle.Frozen then
+			continue
+		end
+		validate(vehicle, dt)
+		local npcDriven = vehicle.Rider ~= nil or vehicle.Chair ~= nil
+		if
+			npcDriven
+			and not vehicle.Driver
+			and vehicle.Moving
+			and vehicle.Chassis:GetNetworkOwner() ~= nil
+		then
+			Wreck.Owner(vehicle, nil)
+		end
+		if vehicle.Moving and not vehicle.Wrecked then
+			Impacts.Dodge(context, vehicle, now)
+		end
+		if vehicle.Rider then
+			Ai.Rider(context, vehicle, now, dt)
+		end
+		fullCar(vehicle)
+	end
+	debug.profileend()
+end
+
+local function retire(vehicle: Vehicle, now: number): boolean
+	if vehicle.Wrecked and now - vehicle.WreckedAt >= timing.Wreck then
+		if vehicle.Rider or vehicle.Chair or vehicle.Pad then
+			Seating.Clear(context, vehicle, nil)
+			Wreck.Repair(vehicle)
+			Build.Place(vehicle, vehicle.Home)
+			Drive.Park(vehicle.Rig, vehicle.Row)
+			refreshPrompts(vehicle)
+			return false
+		end
+		despawn(vehicle)
+		return true
+	end
+	if vehicle.Pad or vehicle.Rider or vehicle.Chair or occupied(vehicle) then
+		vehicle.EmptySince = now
+		return false
+	end
+	local inside = Site.Inside(vehicle.Chassis.Position, 30)
+	if not inside and not vehicle.Frozen then
+		Build.Freeze(vehicle, true)
+	end
+	local limit = if inside then timing.AbandonInside else timing.AbandonOutside
+	if now - vehicle.EmptySince >= limit then
+		despawn(vehicle)
+		return true
+	end
+	return false
+end
+
+local function refill(now: number)
+	for index, pad in pads do
+		local vehicle = pad.Vehicle
+		if vehicle and pad.Kind ~= "Wheelchair" then
+			local away = (vehicle.Chassis.Position - pad.Origin.Position).Magnitude > timing.PadRadius
+			if away then
+				vehicle.Pad = nil
+				pad.Vehicle = nil
+				pad.LeftAt = now
+			end
+		elseif not vehicle and now - pad.LeftAt >= timing.PadRefill then
+			pad.LeftAt = now
+			stockPad(pad, index)
+		end
+	end
+end
+
+local function slow(dt: number, now: number)
+	debug.profilebegin("Sandbox Vehicles Slow")
+	for index = #context.Vehicles, 1, -1 do
+		local vehicle = context.Vehicles[index]
+		if vehicle then
+			retire(vehicle, now)
+		end
+	end
+	refill(now)
+	local patients: { Model }? = nil
+	for _, vehicle in context.Vehicles do
+		local chair = vehicle.Chair
+		if chair then
+			if chair.State == "Parked" and not patients then
+				patients = Ai.Patients(context)
+			end
+			Ai.Chair(context, vehicle, now, dt, patients or {})
+		end
+	end
+	debug.profileend()
+end
+
+local function heartbeat(dt: number)
+	local now = os.clock()
+	fastClock += dt
+	midClock += dt
+	slowClock += dt
+	if fastClock >= 1 / 30 then
+		fast(math.min(fastClock, 0.1), now)
+		fastClock = 0
+	end
+	if midClock >= 0.1 then
+		mid(math.min(midClock, 0.3), now)
+		midClock = 0
+	end
+	if slowClock >= 0.5 then
+		slow(math.min(slowClock, 1), now)
+		slowClock = 0
+	end
+end
+
+local function act(player: Player, action: number, a: number, b: number)
+	if
+		not limits.Act:Allow(player)
+		or typeof(action) ~= "number"
+		or typeof(a) ~= "number"
+		or typeof(b) ~= "number"
+	then
+		return
+	end
+	if not finite(a) or not finite(b) then
+		return
+	end
+	local vehicle = vehicleOf(player)
+	if not vehicle then
+		return
+	end
+	local actions = VehicleService.Actions
+	if action == actions.Leave then
+		Seating.Unseat(vehicle, player, nil)
+	elseif vehicle.Driver ~= player then
+		return
+	elseif action == actions.Horn then
+		if limits.Horn:Allow(player) then
+			Gun.Horn(context, vehicle)
+		end
+	elseif action == actions.Aim then
+		Gun.Aim(vehicle, a, b)
+	elseif action == actions.Fire then
+		Gun.Fire(context, vehicle, player, a, b)
+	end
+end
+
+local function playerAdded(player: Player)
+	table.insert(
+		connections,
+		player.CharacterAdded:Connect(function(character: Model)
+			rebuildTargets()
+			table.insert(
+				connections,
+				character:GetAttributeChangedSignal("Ragdoll"):Connect(function()
+					local vehicle = vehicleOf(player)
+					if vehicle and character:GetAttribute("Ragdoll") == true then
+						Seating.Unseat(vehicle, player, Vector3.zero)
+					end
+				end)
+			)
+		end)
+	)
+	table.insert(
+		connections,
+		player.CharacterRemoving:Connect(function()
+			task.defer(rebuildTargets)
+		end)
+	)
+	table.insert(
+		connections,
+		player:GetAttributeChangedSignal("Walking"):Connect(function()
+			local vehicle = vehicleOf(player)
+			if vehicle and player:GetAttribute("Walking") ~= true then
+				Seating.Unseat(vehicle, player, nil)
+			end
+		end)
+	)
+	rebuildTargets()
+end
+
+local function playerRemoving(player: Player)
+	for _, limit in limits do
+		limit:Remove(player)
+	end
+	for _, vehicle in context.Vehicles do
+		if vehicle.Claimed == player then
+			vehicle.Claimed = nil
+		end
+		if vehicle.LastDriver == player then
+			vehicle.LastDriver = nil
+		end
+	end
+	task.defer(rebuildTargets)
+end
+
+local function registerGroups()
+	for _, name in { Build.BodyGroup, Build.WheelGroup, Seating.RiderGroup } do
+		if not PhysicsService:IsCollisionGroupRegistered(name) then
+			PhysicsService:RegisterCollisionGroup(name)
+		end
+	end
+	PhysicsService:CollisionGroupSetCollidable(Build.BodyGroup, Build.WheelGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(Seating.RiderGroup, Build.BodyGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(Seating.RiderGroup, Build.WheelGroup, false)
+end
+
+local function npcAdded(model: Instance)
+	if not model:IsA("Model") then
+		return
+	end
+	local last = model:GetAttribute("Mode")
+	local connection = model:GetAttributeChangedSignal("Mode"):Connect(function()
+		local mode = model:GetAttribute("Mode")
+		local previous = last
+		last = mode
+		if previous ~= "Held" or (mode ~= "Down" and mode ~= "Dead") then
+			return
+		end
+		if model:GetAttribute("Riding") ~= nil then
+			return
+		end
+		local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("HumanoidRootPart")
+		if not torso or not torso:IsA("BasePart") then
+			return
+		end
+		for _, vehicle in context.Vehicles do
+			if vehicle.Wrecked or (vehicle.Chassis.Position - torso.Position).Magnitude > 30 then
+				continue
+			end
+			local seat = Seating.Free(
+				vehicle,
+				vehicle.Driver == nil and vehicle.Row.Name == "Wheelchair",
+				torso.Position,
+				6
+			)
+			if seat then
+				Seating.Npc(context, vehicle, model, seat)
+				refreshPrompts(vehicle)
+				fullCar(vehicle)
+				return
+			end
+		end
+	end)
+	watched[model] = { connection }
+end
+
+local function npcRemoved(model: Instance)
+	local list = watched[model]
+	if list then
+		for _, connection in list do
+			connection:Disconnect()
+		end
+		watched[model] = nil
+	end
+	if model:IsA("Model") then
+		for _, vehicle in context.Vehicles do
+			if vehicle.Npcs[model] then
+				Seating.Release(context, vehicle, model, nil)
+				refreshPrompts(vehicle)
+			end
+		end
+	end
+end
+
+function VehicleService.Init(_self: any, registry: { [string]: any })
+	context.Services = registry
+	context.Stunt = function(player: Player, key: string)
+		VehicleService.Stunt:Fire(player, key)
+	end
+end
+
+function VehicleService.Start(_self: any)
+	started = true
+	registerGroups()
+	context.Folder = Folders.Get("Vehicles")
+	context.Debris = Folders.Get("VehicleDebris")
+	context.Npcs = Folders.Get("Npcs")
+	buildLanes()
+	if not customPads then
+		for _, spec in Vehicles.Pads do
+			table.insert(pads, {
+				Kind = spec.Kind,
+				Origin = padOrigin(spec.X, spec.Z, spec.Yaw),
+				Vehicle = nil,
+				LeftAt = 0,
+				Slab = nil,
+			})
+		end
+	end
+	for index, pad in pads do
+		slab(pad)
+		stockPad(pad, index)
+	end
+	spawnRiders()
+	table.insert(connections, Players.PlayerAdded:Connect(playerAdded))
+	table.insert(connections, Players.PlayerRemoving:Connect(playerRemoving))
+	for _, player in Players:GetPlayers() do
+		playerAdded(player)
+	end
+	local npcs = context.Npcs :: Folder
+	table.insert(connections, npcs.ChildAdded:Connect(npcAdded))
+	table.insert(connections, npcs.ChildRemoved:Connect(npcRemoved))
+	for _, model in npcs:GetChildren() do
+		npcAdded(model)
+	end
+	table.insert(connections, Packets.VehicleAct.OnServerEvent:Connect(act))
+	table.insert(connections, RunService.Heartbeat:Connect(heartbeat))
+	task.spawn(loadKits)
+end
+
+function VehicleService.Destroy(_self: any)
+	started = false
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	for _, list in watched do
+		for _, connection in list do
+			connection:Disconnect()
+		end
+	end
+	table.clear(watched)
+	for _, vehicle in context.Vehicles do
+		vehicle.Model:Destroy()
+	end
+	for _, stock in pool do
+		for _, vehicle in stock do
+			vehicle.Model:Destroy()
+		end
+	end
+	for _, pad in pads do
+		if pad.Slab then
+			pad.Slab:Destroy()
+		end
+	end
+	table.clear(context.Vehicles)
+	table.clear(context.ByModel)
+	table.clear(pool)
+	Gun.Clear()
+end
+
+function VehicleService.Pad(_self: any, kind: string, origin: CFrame)
+	assert(Vehicles.Rows[kind], `[VehicleService] unknown vehicle kind {kind}`)
+	if not customPads then
+		customPads = true
+		table.clear(pads)
+	end
+	local pad: Pad = { Kind = kind, Origin = origin, Vehicle = nil, LeftAt = 0, Slab = nil }
+	table.insert(pads, pad)
+	if started then
+		slab(pad)
+		stockPad(pad, #pads)
+	end
+end
+
+function VehicleService.Lane(_self: any, points: { Vector3 })
+	local flat: { { number } } = {}
+	for _, point in points do
+		local offset = Site.Local(point)
+		table.insert(flat, { offset.X, offset.Z })
+	end
+	table.insert(customLanes, Lanes.From(flat))
+	if started then
+		buildLanes()
+	end
+end
+
+function VehicleService.Find(_self: any, item: Instance?): Model?
+	local current = item
+	while current and current ~= workspace do
+		if current:IsA("Model") and context.ByModel[current] then
+			return current
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+function VehicleService.Occupied(_self: any, player: Player): Model?
+	local vehicle = vehicleOf(player)
+	return if vehicle then vehicle.Model else nil
+end
+
+function VehicleService.Eject(_self: any, player: Player)
+	local vehicle = vehicleOf(player)
+	if vehicle then
+		Seating.Unseat(vehicle, player, nil)
+	end
+end
+
+return VehicleService

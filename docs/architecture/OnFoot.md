@@ -22,11 +22,12 @@
 - The server decides the mode. A client asks to walk or fly; the server allows walking only below the walk ceiling and inside the walk range in the planet config, then reports the mode in every flight snapshot. The client changes controls, camera and avatar only when that report changes.
 - While walking, movement is ordinary client-owned character physics. The server reads the avatar's replicated position, moves the pilot's state toward it no faster than boost speed, and uses that state for damage sync and the shockwave.
 - Other players' avatars are shown as they replicate while those players walk and are hidden locally while they fly, when a copy posed from the flight snapshots stands in for them.
-- Collision exists only on the client, only while walking, and only near the player: a shelf under the sea that follows the player, ground slabs and tower boxes for the nine cells around them, and boxes for nearby street furniture. Parts are pooled and reused.
-- Ground slabs come from the same yard, driveway and quay rules as the drawn ground, so a kerb, a sunken lot and a parapet collide where they are drawn. A damaged tower collides by its standing cells, and its rubble heap by one box per structural column, so a player climbs it by jumping.
+- A player collides only with collision built on its own client, only while walking, and only near the player: a shelf under the sea that follows the player, ground slabs and tower boxes for the nine cells around them, and boxes for nearby street furniture. Parts are pooled and reused. The boxes come from `src/client/Controllers/FlightController/Solids.luau`, which the server's NPC floor in [City folk](CityFolk.md) also uses; that floor ignores players.
+- Ground slabs come from the same yard, driveway and quay rules as the drawn ground, so a kerb, a sunken lot and a parapet collide where they are drawn. They leave the park's sunken pits open, as the drawn ground does. A damaged tower collides by its standing cells, and its rubble heap by one box per structural column, so a player climbs it by jumping.
 - Landmarks and bridges collide by oriented boxes authored with them, dropped when their piece breaks, plus one climbable box per rubble heap.
 - Furniture collides by the blocks its module was authored from. A block that starts above four metres or is thinner than ten centimetres is skipped, so a player can walk under a scaffold and through a shelter's open side.
 - Flight actions other than the mode switch, the shockwave and boost are disabled while walking; boost is the sprint.
+- While walking, boost loses its gamepad binding because R2 uses the held tool; the sandbox `Sprint` action (L3) and touch button toggle it instead.
 
 ## Common changes
 

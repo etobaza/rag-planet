@@ -1,0 +1,189 @@
+--!strict
+
+local fs = require("@lune/fs")
+local roblox = require("@lune/roblox")
+local env = getfenv(1)
+env.Color3 = roblox.Color3
+
+local Progress = require("../src/shared/Config/Progress")
+local Stickers = require("../src/shared/Config/Stickers")
+local Store = require("../src/shared/Config/Store")
+local Ladder = require("../src/shared/Progress/Ladder")
+local Daily = require("../src/shared/Progress/Daily")
+local Book = require("../src/shared/Progress/Book")
+
+local function count(map: { [any]: any }): number
+	local total = 0
+	for _ in map do
+		total += 1
+	end
+	return total
+end
+
+local milestones = Progress.Milestones
+assert(#milestones == 40, "40 milestones")
+assert(milestones[1].Kos == 13 and milestones[40].Kos == 21500, "milestones run from 13 to 21,500 KOs")
+local kinds = { Title = 0, Skin = 0, Event = 0 }
+local unlockAt: { [number]: boolean } = {}
+for _, kos in Progress.Unlocks do
+	unlockAt[kos] = true
+end
+for index, milestone in milestones do
+	assert(index == 1 or milestone.Kos > milestones[index - 1].Kos, "milestones ascend")
+	assert(not unlockAt[milestone.Kos], `milestone {milestone.Kos} sits between tool unlocks`)
+	local reward = milestone.Reward
+	local kind = if reward.Title then "Title" elseif reward.Skin then "Skin" else "Event"
+	kinds[kind] += 1
+	assert(reward.Event == nil or Progress.EventByKey[reward.Event], "milestone event exists")
+end
+assert(kinds.Title == 19 and kinds.Skin == 15 and kinds.Event == 6, "19 titles, 15 skins, 6 event charges")
+assert(#Progress.Skins == 17 and #Progress.Titles >= 22, "17 skin colours and every title named")
+
+assert(#Progress.Events >= 24, "at least the 24 reference events")
+assert(#Progress.FreeRotation == 43, "43-slot free rotation")
+for _, key in Progress.FreeRotation do
+	assert(Progress.EventByKey[key], `rotation event {key} exists`)
+end
+assert(#Progress.Calendar == 28, "28 calendar days")
+assert(#Progress.Gifts == 5, "5 playtime gifts")
+for index, minutes in { 10, 30, 60, 120, 180 } do
+	assert(Progress.Gifts[index].Minutes == minutes, "gift times")
+end
+assert(#Progress.Settings >= 50, "about 50 settings")
+assert(#Progress.Boards.Names >= 4, "at least 4 boards")
+
+local tiers = { 0, 0, 0 }
+for _, test in Progress.Tests do
+	tiers[test.Tier] += 1
+	assert(Progress.StuntByName[test.Stunt], `test {test.Id} uses a known stunt`)
+end
+assert(tiers[1] >= 7 and tiers[2] >= 10 and tiers[3] >= 11, "daily pools cover every reference test")
+
+assert(#Stickers.Pages == 10 and #Stickers.All == 140, "140 stickers on 10 pages")
+for _, sticker in Stickers.All do
+	assert(Progress.StuntByName[sticker.Stunt], `sticker {sticker.Id} uses a known stunt`)
+end
+assert(Stickers.Pages[1].Kos == 25 and Stickers.Pages[10].Kos == 150, "page rewards rise from 25 to 150")
+
+assert(#Store.Passes == 17, "17 passes")
+assert(count(Store.Setup.Passes) == 17, "every pass has a setup id")
+for name in Store.Setup.Products do
+	assert(Store.ProductByName[name], `setup product {name} exists`)
+end
+local events, gifts = 0, 0
+for _, product in Store.Products do
+	if product.Event then
+		events += 1
+	elseif product.Pass then
+		gifts += 1
+	end
+	assert(product.Robux > 0, "every product has a price")
+end
+assert(events == #Progress.Events * 3 + 2 and gifts == 17, "event packs and pass gift twins")
+assert(Store.SkipPrice(2) == 9 and Store.SkipPrice(8400) == 129, "skip prices at the ends")
+local mid, late = Store.SkipPrice(200), Store.SkipPrice(3600)
+assert(mid >= 15 and mid <= 39 and late >= 49 and late <= 89, "skip price bands")
+
+local source = fs.readFile("src/shared/Sandbox/Tools.luau")
+local families = { Hand = true, Melee = true, Gun = true, Throw = true, Launcher = true }
+for family in Store.Families do
+	families[family] = true
+end
+local seen = 0
+for key, family in string.gmatch(source, '\n%s*{%s*"(%w+)",%s*"[^"]*",%s*"(%w+)"') do
+	if families[family] then
+		seen += 1
+		assert(
+			key == Progress.Always or Progress.Unlocks[key] or Progress.RobuxOnly[key],
+			`tool {key} needs a KO unlock row or a Robux-only entry in Config/Progress`
+		)
+	end
+end
+assert(seen > 0, "tool catalogue parsed")
+
+local next, previous = Ladder.Next(0)
+assert(next and next.Kos == 2 and previous == 0, "first carrot is at 2 KOs")
+local crossed = Ladder.Crossed(0, 5)
+assert(#crossed == 4, "kick, golf club, shovel and bat unlock by 5 KOs")
+assert(
+	#Ladder.Crossed(12, 13) == 1 and Ladder.Crossed(12, 13)[1].Milestone == 1,
+	"13 KOs is the first milestone"
+)
+assert(Ladder.Owns({}, {}, "Pistol", "Gun") and Ladder.Owns({}, {}, "Hand", "Hand"), "starters are owned")
+assert(not Ladder.Owns({}, {}, "Sniper", "Gun"), "locked tools are not owned")
+local vip = Ladder.Expand({ Vip = true })
+assert(
+	Ladder.Owns({}, vip, "Sniper", "Gun") and not Ladder.Owns({}, vip, "Rocket", "Launcher"),
+	"VIP owns KO tools only"
+)
+assert(Ladder.Perks(vip).Gold, "VIP turns tools gold")
+local everything = Ladder.Expand({ Everything = true })
+assert(everything.Vip and everything.Rocket and not everything.Tank, "everything except vehicles")
+assert(count(Ladder.Unmask(Ladder.Mask(everything))) == count(everything), "pass mask round trip")
+assert(Ladder.Trial({ Sniper = 30 }, 0, "Sniper") and Ladder.Trial({}, 10, "Bat"), "trials grant use")
+
+local owns = function(_key: string): boolean
+	return false
+end
+local ids = Daily.Roll(20000, owns)
+assert(#ids == 3, "three daily tests")
+for tier, id in ids do
+	local test = Daily.ById[id]
+	assert(test and test.Tier == tier and test.Tool == nil, "tool tests need the tool")
+end
+local again = Daily.Roll(20000, owns)
+assert(ids[1] == again[1] and ids[2] == again[2] and ids[3] == again[3], "same tests for everyone that day")
+local other = Daily.Reroll(20000, 1, ids[1], owns)
+assert(other and other ~= ids[1], "reroll picks another test")
+local launch = Daily.ById.Launch100
+assert(Daily.Advance(launch, 40, 80) == 80 and Daily.Advance(launch, 80, 40) == 80, "max tests keep the best")
+assert(
+	Daily.Advance(Daily.ById.Kos5, 2, 2) == 4 and Daily.Advance(Daily.ById.Kos5, 4, 9) == 5,
+	"add tests stack"
+)
+assert(Daily.Free(20000) ~= nil and Daily.Strong(14 * 1500) == "Nuke", "top event every 14th day")
+assert(Daily.Week(0) == 0 and Daily.Week(4 * 86400) == 1, "weeks start on Monday")
+assert(Daily.GiftReady(600, 1) and not Daily.GiftReady(599, 1), "first gift at 10 minutes")
+
+local bests = Book.Insert({}, 50, 5) :: { number }
+for _, value in { 10, 80, 30, 70, 60 } do
+	bests = Book.Insert(bests, value, 5) or bests
+end
+assert(#bests == 5 and bests[1] == 80 and bests[5] == 30, "top five bests kept")
+assert(Book.Insert(bests, 20, 5) == nil, "a lower value is not a best")
+local crowd = Book.Multiplier({ Witnesses = 40 })
+assert(crowd == Progress.CrowdCap, "crowd bonus caps")
+local alive = Book.Multiplier({ Alive = true, Conscious = true, Late = 0.2 })
+assert(alive == Progress.ConsciousBonus * 3, "conscious landing and a late catch multiply")
+assert(Book.Impact(0, -10, 60) == 0, "a body at the ground lands now")
+assert(math.abs(Book.Impact(30, 0, 60) - 1) < 1e-9, "30 studs at rest falls in a second")
+assert(Book.Impact(30, -30, 60) < Book.Impact(30, 0, 60), "falling faster lands sooner")
+for _, map in { Progress.HazardStunts, Progress.TreatStunts } do
+	for origin, kind in map do
+		assert(Progress.StuntByName[kind], `{origin} reports a known stunt`)
+	end
+end
+local earned = Book.Earned("Ko", 1, 25, {})
+assert(#earned == 2, "lifetime count earns every reached sticker")
+local limbs = { Head = { Bleed = 0 }, Torso = { Bleed = 0 } }
+local healthy =
+	{ Alive = true, Conscious = true, Frozen = 0, Burning = 0, Blood = 100, Pain = 0, Limbs = limbs }
+assert(Book.Trouble(healthy) == 0, "healthy dummies are fine")
+assert(Book.Trouble({
+	Alive = false,
+	Conscious = false,
+	Frozen = 0,
+	Burning = 0,
+	Blood = 10,
+	Pain = 0,
+	Limbs = limbs,
+}) == 2, "dead dummies are in deep trouble")
+assert(Book.Trouble({
+	Alive = true,
+	Conscious = true,
+	Frozen = 0,
+	Burning = 0,
+	Blood = 75,
+	Pain = 0,
+	Limbs = limbs,
+}) == 1, "low blood is trouble")

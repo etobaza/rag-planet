@@ -31,6 +31,7 @@
 - Ground and furniture layers bake as meshes of at most 3,000 quads; larger ones hitch. A chunk leaving the near reach hides its detailed meshes at once and they are destroyed a few per frame.
 - Furniture has three forms from one placement list: real modules from the pool next to the pilot, far boxes baked into one mesh per near chunk, nothing beyond. Both show near the pilot, so far boxes are shrunk 2 cm when baked and must lie inside their model; the kit test fails one that pokes out or sits on its surface.
 - A shockwave near the ground removes the furniture and parked cars inside its footprint until towers rebuild: `src/client/Controllers/FlightController/Blasts.luau` keeps the footprints, the pool throws its pieces, and the chunk's far boxes are rebaked without them. It is local presentation only.
+- Cleared park cells cut their ground and walk slabs around `Site.Pits`, and the far ground lines each pit so no void shows ([Playground](Playground.md)).
 - The verifier fails if sampled near ground has a hole or overlapping quads, a quad leaves its cell, a wall faces away from its normal, a chunk layer exceeds its budget, a yard has no way in, or furniture stands in a tower, a driveway, off its cell, on other furniture or in the wrong socket.
 
 ## Common changes
@@ -51,4 +52,4 @@
 - Trees and other furniture are not drawn beyond the near reach, so distant streets are bare. Driveways are not drawn in the far ground either.
 - A lot that opens onto an alley has its alley-side stalls entered straight from the alley, with one 7 m gap in that row leading to the aisle.
 - The pool fills at a fixed clone rate, so after arriving somewhere new the far boxes stay visible for a few seconds before real modules replace them.
-- Traffic and pedestrians are placeholder boxes that follow street lines. A share of them moves each frame so that each one is updated about 24 times a second.
+- Traffic is placeholder boxes that follow street lines; pedestrians are in [City folk](CityFolk.md).

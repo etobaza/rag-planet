@@ -1,0 +1,173 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Vide = require(ReplicatedStorage.Packages.Vide)
+local Input = require(script.Parent.Parent.Parent.Input)
+local Theme = require(script.Parent.Parent.Parent.Theme)
+local Icon = require(script.Parent.Parent.Parent.Widgets.Icon)
+local KeyPill = require(script.Parent.Parent.Parent.Widgets.KeyPill)
+local Label = require(script.Parent.Parent.Parent.Widgets.Label)
+local State = require(script.Parent.State)
+
+local create = Vide.create
+
+type Entry = {
+	Name: string,
+	Action: string,
+	Icon: () -> string,
+	Text: () -> string,
+	Shown: (() -> boolean)?,
+}
+
+local Legend = {}
+
+local function row(state: State.State, entry: Entry, order: number): GuiObject
+	return create("Frame")({
+		Name = entry.Name,
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Visible = entry.Shown,
+		[1] = {
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, Theme.Spacing.Small),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			KeyPill({
+				Glyph = function()
+					return Input.ActionGlyph(entry.Action, state.Device())
+				end,
+				Height = 28,
+				LayoutOrder = 1,
+			}),
+			Icon({
+				Icon = entry.Icon,
+				Size = UDim2.fromOffset(22, 22),
+				LayoutOrder = 2,
+			}),
+			Label({
+				Text = entry.Text,
+				Size = UDim2.fromScale(0, 1),
+				AutomaticSize = Enum.AutomaticSize.X,
+				TextSize = Theme.TextSize.Caption,
+				Font = Theme.Fonts.Heavy,
+				Outlined = true,
+				Wrapped = false,
+				LayoutOrder = 3,
+			}),
+		},
+	})
+end
+
+function Legend.Render(state: State.State, layoutOrder: number): GuiObject
+	local function family(): string?
+		local tool = state.Tool()
+		return tool and tool.Family
+	end
+	local function hands(): boolean
+		local current = family()
+		return current == nil or current == "Hand"
+	end
+	local entries: { Entry } = {
+		{
+			Name = "Use",
+			Action = "Use",
+			Icon = function()
+				return if state.Holding() then "Throw" elseif hands() then "Grab" else "Fire"
+			end,
+			Text = function()
+				if state.Holding() then
+					return "Drop"
+				end
+				local tool = state.Tool()
+				return if hands() or not tool then "Grab" else tool.Name
+			end,
+		},
+		{
+			Name = "Alt",
+			Action = "Alt",
+			Icon = function()
+				return if state.Holding() then "Throw" elseif hands() then "Push" else "Aim"
+			end,
+			Text = function()
+				return if state.Holding() then "Throw" elseif hands() then "Push" else "Aim"
+			end,
+		},
+		{
+			Name = "Distance",
+			Action = "Nearer",
+			Icon = function()
+				return "Distance"
+			end,
+			Text = function()
+				return "Nearer / farther"
+			end,
+			Shown = state.Holding,
+		},
+		{
+			Name = "Fall",
+			Action = "Fall",
+			Icon = function()
+				return "Fall"
+			end,
+			Text = function()
+				return if state.Ragdolled() then "Get up" else "Fall"
+			end,
+		},
+		{
+			Name = "Revive",
+			Action = "Revive",
+			Icon = function()
+				return "Revive"
+			end,
+			Text = function()
+				return "Revive all"
+			end,
+		},
+		{
+			Name = "Home",
+			Action = "Home",
+			Icon = function()
+				return "Home"
+			end,
+			Text = function()
+				return "Spawn"
+			end,
+		},
+		{
+			Name = "Scan",
+			Action = "Scan",
+			Icon = function()
+				return "Scan"
+			end,
+			Text = function()
+				return "Scan"
+			end,
+		},
+	}
+	local children: { any } = {
+		create("UIListLayout")({
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	}
+	for index, entry in entries do
+		table.insert(children, row(state, entry, index))
+	end
+	return create("Frame")({
+		Name = "Legend",
+		Size = UDim2.fromOffset(240, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = layoutOrder,
+		Visible = function()
+			return state.Device() ~= "Touch" and state.Walking()
+		end,
+		[1] = children,
+	})
+end
+
+return Legend

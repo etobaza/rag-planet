@@ -17,12 +17,16 @@ export type Input = {
 }
 local Controls = {}
 local afoot = { Flight = true, Shock = true, Boost = true }
+local padBoost = actions.Boost:FindFirstChild("Gamepad")
 
 local function listen(enabled: boolean, walking: boolean)
 	for _, action in actions:GetChildren() do
 		if action:IsA("InputAction") then
 			action.Enabled = enabled and (not walking or afoot[action.Name] == true)
 		end
+	end
+	if padBoost then
+		padBoost.Parent = if walking then nil else actions.Boost
 	end
 end
 

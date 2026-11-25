@@ -142,6 +142,7 @@ export type Cell = {
 	Landmark: number,
 	Shore: number,
 	Spot: { number },
+	Clear: boolean?,
 }
 export type Emit = (
 	layer: number,
@@ -275,6 +276,35 @@ local function flat(
 	if x1 - x0 > 0.004 and z1 - z0 > 0.004 then
 		emit(layer, tone, 5, x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0)
 	end
+end
+
+function Ground.Carve(rects: { number }, hx0: number, hz0: number, hx1: number, hz1: number): { number }
+	local out: { number } = {}
+	local function keep(x0: number, z0: number, x1: number, z1: number)
+		if x1 - x0 > 0.01 and z1 - z0 > 0.01 then
+			table.move({ x0, z0, x1, z1 }, 1, 4, #out + 1, out)
+		end
+	end
+	for at = 1, #rects, 4 do
+		local x0, z0, x1, z1 = rects[at], rects[at + 1], rects[at + 2], rects[at + 3]
+		if hx0 >= x1 or hx1 <= x0 or hz0 >= z1 or hz1 <= z0 then
+			keep(x0, z0, x1, z1)
+			continue
+		end
+		local a, b = math.max(z0, hz0), math.min(z1, hz1)
+		keep(x0, z0, x1, a)
+		keep(x0, b, x1, z1)
+		keep(x0, a, math.max(x0, hx0), b)
+		keep(math.min(x1, hx1), a, x1, b)
+	end
+	return out
+end
+
+function Ground.Dig(rects: { number }, pits: { number }): { number }
+	for at = 1, #pits, 5 do
+		rects = Ground.Carve(rects, pits[at], pits[at + 1], pits[at + 2], pits[at + 3])
+	end
+	return rects
 end
 
 local function rect(
@@ -1076,6 +1106,11 @@ function Ground.Middle(cell: Cell): (number, number)
 end
 
 function Ground.Tiles(cell: Cell): (i: number, k: number) -> number
+	if cell.Clear then
+		return function()
+			return mown
+		end
+	end
 	local _, _, columns, rows = Ground.Grid(cell)
 	local mi, mk = Ground.Middle(cell)
 	local pick = (if cell.Kind == "Park" then parks else squares)[Ground.Style(cell)]
@@ -1789,7 +1824,57 @@ local function quay(emit: Emit, cell: Cell, near: boolean)
 	end
 end
 
-function Ground.Near(cell: Cell, emit: Emit)
+local function holed(pits: { number }, x0: number, z0: number, x1: number, z1: number): boolean
+	for at = 1, #pits, 5 do
+		if x0 < pits[at + 2] and pits[at] < x1 and z0 < pits[at + 3] and pits[at + 1] < z1 then
+			return true
+		end
+	end
+	return false
+end
+
+local function pitted(emit: Emit, pits: { number }): Emit
+	return function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+		local x0, z0, x1, z1 = math.min(ax, cx), math.min(az, cz), math.max(ax, cx), math.max(az, cz)
+		if normal ~= 5 or not holed(pits, x0, z0, x1, z1) then
+			emit(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+			return
+		end
+		local rest = Ground.Dig({ x0, z0, x1, z1 }, pits)
+		for at = 1, #rest, 4 do
+			flat(emit, layer, tone, ay, rest[at], rest[at + 1], rest[at + 2], rest[at + 3])
+		end
+	end
+end
+
+local function lining(emit: Emit, cell: Cell, pits: { number })
+	local reach, spare, top = cell.Size / 2, 0.05, -0.23
+	for at = 1, #pits, 5 do
+		local x0, z0, x1, z1, low = pits[at], pits[at + 1], pits[at + 2], pits[at + 3], pits[at + 4] - 0.15
+		local west, east = x0 > -reach, x1 < reach
+		local north, south = z0 > -reach, z1 < reach
+		x0, x1 = if west then x0 - spare else x0, if east then x1 + spare else x1
+		z0, z1 = if north then z0 - spare else z0, if south then z1 + spare else z1
+		flat(emit, stone, 12, low, x0, z0, x1, z1)
+		if north then
+			wall(emit, 0, stone, 12, x0, x1, z0, low, top)
+		end
+		if west then
+			wall(emit, 1, stone, 12, -z1, -z0, x0, low, top)
+		end
+		if south then
+			wall(emit, 2, stone, 12, -x1, -x0, -z1, low, top)
+		end
+		if east then
+			wall(emit, 3, stone, 12, z0, z1, -x1, low, top)
+		end
+	end
+end
+
+function Ground.Near(cell: Cell, emit: Emit, pits: { number }?)
+	if pits and #pits > 0 then
+		emit = pitted(emit, pits)
+	end
 	for side = 0, 3 do
 		if cell.Class[side + 1] > 0 then
 			carriage(emit, cell, side)
@@ -1990,7 +2075,11 @@ local function shore(emit: Emit, cell: Cell)
 	quay(emit, cell, false)
 end
 
-function Ground.Far(cell: Cell, emit: Emit)
+function Ground.Far(cell: Cell, emit: Emit, pits: { number }?)
+	if pits and #pits > 0 then
+		lining(emit, cell, pits)
+		emit = pitted(emit, pits)
+	end
 	local deep: Emit = function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
 		emit(layer, tone, normal, ax, ay - 0.2, az, bx, by - 0.2, bz, cx, cy - 0.2, cz, dx, dy - 0.2, dz)
 	end

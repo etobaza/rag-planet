@@ -8,6 +8,7 @@ from mathutils import Vector
 
 TRIANGLE_LIMIT = 20000
 COLLISION_COLLECTION = "Collision"
+SPLIT_PROPERTY = "export_split"
 EXPORT_SETTINGS = {
     "global_scale": 1.0,
     "apply_unit_scale": True,
@@ -152,6 +153,28 @@ def export(objects, view_layer, path):
             os.remove(temporary)
 
 
+def split_exports(scene, view_layer, render, triangles, name, output_dir):
+    grouped = set()
+    exports = []
+    for collection in sorted(scene.collection.children, key=lambda item: item.name):
+        members = [obj for obj in render if obj.name in collection.all_objects]
+        meshes = [obj for obj in members if obj.type == "MESH"]
+        grouped.update(members)
+        if not meshes:
+            continue
+        os.makedirs(os.path.join(output_dir, name), exist_ok=True)
+        exports.append({
+            "file": f"{name}/{collection.name}.fbx",
+            "meshes": len(meshes),
+            "triangles": sum(triangles[obj.name] for obj in meshes),
+            "changed": export(members, view_layer, os.path.join(output_dir, name, collection.name + ".fbx")),
+        })
+    loose = [obj.name for obj in render if obj not in grouped]
+    if loose:
+        raise ModelError([f"{', '.join(loose)}: {SPLIT_PROPERTY} masters export one file per top-level collection; move these into one"])
+    return exports
+
+
 def process(blend_path, output_dir):
     bpy.ops.wm.open_mainfile(filepath=blend_path, load_ui=False)
     scene = bpy.context.scene
@@ -188,6 +211,11 @@ def process(blend_path, output_dir):
         raise ModelError(problems)
     os.makedirs(output_dir, exist_ok=True)
     name = asset_name(blend_path)
+    if scene.get(SPLIT_PROPERTY):
+        if collision:
+            raise ModelError([f"scene {scene.name}: {SPLIT_PROPERTY} masters cannot carry a {COLLISION_COLLECTION} collection"])
+        exports = split_exports(scene, view_layer, render, triangles, name, output_dir)
+        return {"asset": name, "scene": scene.name, "size_studs": size_in_studs(meshes, depsgraph), "exports": exports}
     exports = [{
         "file": name + ".fbx",
         "meshes": len(meshes),

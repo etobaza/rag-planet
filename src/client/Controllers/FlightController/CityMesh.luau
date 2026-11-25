@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Stats = game:GetService("Stats")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Layout = require(ReplicatedStorage.World.CityLayout)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local Atlas = require(script.Parent.Atlas)
 local Pace = require(script.Parent.Pace)
 local Shell = require(script.Parent.Shell)
@@ -250,10 +251,11 @@ function CityMesh.Ground(sheets: { Sheet }, pos: Vector3, cell: Ground.Cell, far
 			plain
 		)
 	end
+	local pits = Site.Pits(cell.X, cell.Z)
 	if far then
-		Ground.Far(cell, emit)
+		Ground.Far(cell, emit, pits)
 	else
-		Ground.Near(cell, emit)
+		Ground.Near(cell, emit, pits)
 	end
 end
 

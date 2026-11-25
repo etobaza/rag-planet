@@ -2,6 +2,7 @@
   "luau-lsp.sourcemap.enabled": true,
   "luau-lsp.sourcemap.rojoProjectFile": "default.project.json",
   "luau-lsp.studioPlugin.enabled": true,
+  "luau-lsp.studioPlugin.maximumRequestBodySize": "8mb",
   "luau-lsp.diagnostics.workspace": true,
   "luau-lsp.ignoreGlobs": [
     ".cache/**",

@@ -18,11 +18,10 @@ function Get-FullPath([string]$Relative) {
     Join-Path $root $Relative.Replace('/', '\')
 }
 
-function Get-Folder([string]$Relative) {
-    $Relative.Substring(0, $Relative.LastIndexOf('/'))
-}
-
-function Get-Leaf([string]$Relative) {
+function Get-ExportPath([string]$Name, [string]$Relative) {
+    foreach ($folder in @($publishedFolder, "blender/$Name/Exports")) {
+        if ($Relative.StartsWith("$folder/")) { return $Relative.Substring($folder.Length + 1) }
+    }
     $Relative.Substring($Relative.LastIndexOf('/') + 1)
 }
 
@@ -134,7 +133,7 @@ foreach ($name in ($sources.Keys | Sort-Object)) {
         }
     }
     if (-not $current) { $stale.Add($name) }
-    elseif (@($entry.exports.Keys | Where-Object { (Get-Folder $_) -ne (Get-ExportFolder $name) }).Count -gt 0) { $moves.Add($name) }
+    elseif (@($entry.exports.Keys | Where-Object { -not $_.StartsWith("$(Get-ExportFolder $name)/") }).Count -gt 0) { $moves.Add($name) }
 }
 foreach ($orphan in Get-Orphans $lock) { $problems.Add((Get-OrphanProblem $orphan)) }
 
@@ -207,7 +206,7 @@ foreach ($name in $moves) {
     $folder = Get-ExportFolder $name
     $files = @{}
     foreach ($old in $lock[$name].exports.Keys) {
-        $key = "$folder/$(Get-Leaf $old)"
+        $key = "$folder/$(Get-ExportPath $name $old)"
         New-Item -ItemType Directory -Force -Path (Split-Path (Get-FullPath $key) -Parent) | Out-Null
         Move-Item -LiteralPath (Get-FullPath $old) -Destination (Get-FullPath $key) -Force
         $files[$key] = $lock[$name].exports[$old]

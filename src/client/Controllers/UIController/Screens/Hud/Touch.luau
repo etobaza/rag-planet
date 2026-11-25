@@ -1,0 +1,328 @@
+--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Vide = require(ReplicatedStorage.Packages.Vide)
+local Theme = require(script.Parent.Parent.Parent.Theme)
+local RoundButton = require(script.Parent.Parent.Parent.Widgets.RoundButton)
+local State = require(script.Parent.State)
+
+local create = Vide.create
+
+type Spec = {
+	Name: string,
+	Pressed: ((down: boolean) -> ())?,
+	Activated: (() -> ())?,
+	Active: (() -> boolean)?,
+	Icon: () -> string,
+	Text: () -> string,
+	Small: { number },
+	Large: { number },
+	Shown: () -> boolean,
+}
+
+local Touch = {}
+
+local function watchJump(anchor: Vide.Source<Vector2?>, root: GuiObject)
+	local player = Players.LocalPlayer
+	if not player then
+		return
+	end
+	local connections: { RBXScriptConnection } = {}
+	local thread = task.spawn(function()
+		local playerGui = player:WaitForChild("PlayerGui")
+		local touchGui = playerGui:WaitForChild("TouchGui", math.huge)
+		local frame = touchGui:WaitForChild("TouchControlFrame")
+		local jump = frame:WaitForChild("JumpButton") :: GuiObject
+		local function update()
+			anchor(jump.AbsolutePosition + jump.AbsoluteSize / 2 - root.AbsolutePosition)
+		end
+		update()
+		table.insert(connections, jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(update))
+		table.insert(connections, jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(update))
+		table.insert(connections, root:GetPropertyChangedSignal("AbsolutePosition"):Connect(update))
+	end)
+	Vide.cleanup(function()
+		task.cancel(thread)
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+	end)
+end
+
+function Touch.Cluster(state: State.State): GuiObject
+	local context = state.Context
+	local anchor = Vide.source(nil :: Vector2?)
+	local function small(): boolean
+		local size = context.Size()
+		return math.min(size.X, size.Y) <= 500
+	end
+	local function centre(): Vector2
+		local found = anchor()
+		if found then
+			return found
+		end
+		local size = context.Size()
+		return if small() then size - Vector2.new(60, 55) else size - Vector2.new(110, 150)
+	end
+	local function family(): string?
+		local tool = state.Tool()
+		return tool and tool.Family
+	end
+	local function hands(): boolean
+		local current = family()
+		return current == nil or current == "Hand"
+	end
+	local function gun(): boolean
+		local current = family()
+		return current == "Gun" or current == "Launcher" or current == "Beam"
+	end
+	local function free(): boolean
+		return not state.Holding()
+	end
+	local specs: { Spec } = {
+		{
+			Name = "Fire",
+			Pressed = function(down: boolean)
+				local gadgets = state.Context.Controllers.GadgetController
+				if down and gadgets:GetMode() ~= 0 then
+					gadgets:Click()
+					return
+				end
+				state.Sandbox:Use(down)
+			end,
+			Icon = function()
+				return if hands() then "Grab" else "Fire"
+			end,
+			Text = function()
+				return if hands() then "Grab" elseif gun() then "Fire" else "Use"
+			end,
+			Small = { -71, -71, 74 },
+			Large = { -95, -97, 104 },
+			Shown = free,
+		},
+		{
+			Name = "Second",
+			Pressed = function(down: boolean)
+				state.Sandbox:Alt(down)
+			end,
+			Icon = function()
+				return "Throw"
+			end,
+			Text = function()
+				return "Throw"
+			end,
+			Small = { -71, -71, 66 },
+			Large = { -95, -97, 90 },
+			Shown = state.Holding,
+		},
+		{
+			Name = "Aim",
+			Pressed = function(down: boolean)
+				state.Sandbox:Alt(down)
+			end,
+			Icon = function()
+				return if hands() then "Push" else "Aim"
+			end,
+			Text = function()
+				return if hands() then "Push" else "Aim"
+			end,
+			Small = { -64, -143, 62 },
+			Large = { -64, -143 * 1.33, 84 },
+			Shown = free,
+		},
+		{
+			Name = "Run",
+			Activated = function()
+				state.Sandbox:Sprint()
+			end,
+			Active = function()
+				return state.Sandbox:IsSprinting()
+			end,
+			Icon = function()
+				return "Run"
+			end,
+			Text = function()
+				return "Run"
+			end,
+			Small = { -69, 0, 60 },
+			Large = { -92, 0, 80 },
+			Shown = function()
+				return true
+			end,
+		},
+		{
+			Name = "Fall",
+			Activated = function()
+				state.Sandbox:Fall()
+			end,
+			Icon = function()
+				return "Fall"
+			end,
+			Text = function()
+				return if state.Ragdolled() then "Up" else "Fall"
+			end,
+			Small = { 0, -133, 60 },
+			Large = { 0, -177, 80 },
+			Shown = function()
+				return true
+			end,
+		},
+		{
+			Name = "View",
+			Activated = function()
+				state.Sandbox:View()
+			end,
+			Active = function()
+				return state.Sandbox:IsFirstPerson()
+			end,
+			Icon = function()
+				return "View"
+			end,
+			Text = function()
+				return "View"
+			end,
+			Small = { 0, -69, 60 },
+			Large = { 0, -92, 74 },
+			Shown = function()
+				return true
+			end,
+		},
+		{
+			Name = "Near",
+			Pressed = function(down: boolean)
+				state.Sandbox:Nearer(down)
+			end,
+			Icon = function()
+				return "Nearer"
+			end,
+			Text = function()
+				return "Near"
+			end,
+			Small = { -127, -27, 60 },
+			Large = { -169, -36, 74 },
+			Shown = state.Holding,
+		},
+		{
+			Name = "Far",
+			Pressed = function(down: boolean)
+				state.Sandbox:Farther(down)
+			end,
+			Icon = function()
+				return "Farther"
+			end,
+			Text = function()
+				return "Far"
+			end,
+			Small = { -139, -90, 60 },
+			Large = { -185, -120, 74 },
+			Shown = state.Holding,
+		},
+	}
+	local buttons: { GuiObject } = {}
+	for _, spec in specs do
+		table.insert(
+			buttons,
+			RoundButton({
+				Name = spec.Name,
+				Icon = spec.Icon,
+				Text = spec.Text,
+				Pressed = spec.Pressed,
+				Activated = spec.Activated,
+				Active = spec.Active,
+				Diameter = function()
+					return if small() then spec.Small[3] else spec.Large[3]
+				end,
+				Position = function()
+					local offset = if small() then spec.Small else spec.Large
+					local point = centre() + Vector2.new(offset[1], offset[2])
+					return UDim2.fromOffset(point.X, point.Y)
+				end,
+				Visible = spec.Shown,
+			})
+		)
+	end
+	local root = create("Frame")({
+		Name = "TouchCluster",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return state.Device() == "Touch" and state.Walking()
+		end,
+		[1] = buttons,
+	})
+	watchJump(anchor, root)
+	return root
+end
+
+function Touch.Row(state: State.State, layoutOrder: number): GuiObject
+	local sandbox = state.Sandbox
+	local entries: { { any } } = {
+		{
+			"Revive",
+			"Revive",
+			"Revive",
+			function()
+				sandbox:Revive()
+			end,
+		},
+		{
+			"Home",
+			"Home",
+			"Spawn",
+			function()
+				sandbox:Home()
+			end,
+		},
+		{
+			"Scan",
+			"Scan",
+			"Scan",
+			function()
+				sandbox:Scan()
+			end,
+		},
+		{
+			"Summon",
+			"Summon",
+			"Dummy",
+			function()
+				sandbox:Summon()
+			end,
+		},
+	}
+	local children: { any } = {
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			Padding = UDim.new(0, Theme.Spacing.Small),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	}
+	for index, entry in entries do
+		table.insert(
+			children,
+			RoundButton({
+				Name = entry[1],
+				Icon = entry[2],
+				Text = entry[3],
+				Activated = entry[4],
+				Diameter = 62,
+				AnchorPoint = Vector2.new(0, 0),
+				LayoutOrder = index,
+			})
+		)
+	end
+	return create("Frame")({
+		Name = "RoundRow",
+		Size = UDim2.fromOffset(0, 62),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		LayoutOrder = layoutOrder,
+		Visible = function()
+			return state.Device() == "Touch" and state.Walking()
+		end,
+		[1] = children,
+	})
+end
+
+return Touch

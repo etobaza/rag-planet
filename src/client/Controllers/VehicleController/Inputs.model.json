@@ -1,0 +1,64 @@
+{
+  "ClassName": "InputContext",
+  "Properties": {
+    "Priority": 3100,
+    "Sink": true,
+    "Enabled": false
+  },
+  "Children": [
+    {
+      "Name": "Handbrake",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "Space" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonA" } }
+      ]
+    },
+    {
+      "Name": "Leave",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "E" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonB" } }
+      ]
+    },
+    {
+      "Name": "View",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "F" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonR3" } }
+      ]
+    },
+    {
+      "Name": "Fire",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "MouseLeftButton" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonR1" } }
+      ]
+    },
+    {
+      "Name": "Sight",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "Z" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonL1" } }
+      ]
+    },
+    {
+      "Name": "Horn",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Bool" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "KeyCode": "H" } },
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "DPadUp" } }
+      ]
+    }
+  ]
+}

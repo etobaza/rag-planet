@@ -36,6 +36,66 @@ local Packets = {
 		Packet.BufferLong,
 		Packet.Boolean8
 	),
+	ToolEquip = Packet("ToolEquip", Packet.NumberU8),
+	ToolLoadout = Packet("ToolLoadout", Packet.NumberU8, Packet.NumberU8),
+	ToolFire = Packet("ToolFire", Packet.NumberU8, Packet.Vector3F32, Packet.Vector3F32, Packet.NumberF32),
+	ToolHit = Packet("ToolHit", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
+	GrabStart = Packet("GrabStart", Packet.Instance, Packet.Vector3F32):Response(Packet.Boolean8),
+	GrabEnd = Packet("GrabEnd", Packet.Vector3F32),
+	SandboxAction = Packet("SandboxAction", Packet.NumberU8, Packet.Vector3F32),
+	SandboxFx = Packet("SandboxFx", Packet.BufferLong),
+	SandboxMark = Packet("SandboxMark", Packet.Instance, Packet.NumberU8, Packet.Vector3F32),
+	SandboxShot = Packet(
+		"SandboxShot",
+		Packet.NumberU8,
+		Packet.Instance,
+		Packet.Vector3F32,
+		Packet.Vector3F32,
+		Packet.NumberF64
+	),
+	SandboxPush = Packet("SandboxPush", Packet.Instance, Packet.Vector3F32),
+	SandboxKnock = Packet(
+		"SandboxKnock",
+		Packet.Vector3F32,
+		Packet.NumberF32,
+		Packet.NumberF32,
+		Packet.NumberF32,
+		Packet.NumberF32
+	),
+	SandboxNotice = Packet("SandboxNotice", Packet.NumberU8, Packet.NumberU16),
+	HandTear = Packet("HandTear", Packet.Instance),
+	GadgetUse = Packet(
+		"GadgetUse",
+		Packet.NumberU8,
+		Packet.NumberU8,
+		Packet.Instance,
+		Packet.Vector3F32,
+		Packet.Vector3F32
+	),
+	GadgetFx = Packet("GadgetFx", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
+	LabClick = Packet("LabClick", Packet.NumberU8, Packet.Instance, Packet.Vector3F32),
+	EventStart = Packet(
+		"EventStart",
+		Packet.NumberU8,
+		Packet.NumberU32,
+		Packet.NumberF64,
+		Packet.Vector3F32,
+		Packet.NumberF32
+	),
+	EventRequest = Packet("EventRequest", Packet.NumberU8):Response(Packet.NumberU8),
+	EventSync = Packet("EventSync"),
+	EventTally = Packet("EventTally", Packet.NumberU8, Packet.NumberU16, Packet.Boolean8),
+	Headline = Packet("Headline", Packet.String),
+	ProgressAction = Packet("ProgressAction", Packet.NumberU8, Packet.NumberF64):Response(Packet.NumberU8),
+	ProgressSetting = Packet("ProgressSetting", Packet.NumberU8, Packet.NumberF64),
+	StuntScored = Packet("StuntScored", Packet.NumberU8, Packet.NumberF32, Packet.NumberU8),
+	NpcScan = Packet("NpcScan", Packet.Instance),
+	GiftNotice = Packet("GiftNotice", Packet.NumberF64, Packet.String),
+	SetPvp = Packet("SetPvp", Packet.Boolean8),
+	VehicleAct = Packet("VehicleAct", Packet.NumberU8, Packet.NumberF32, Packet.NumberF32),
+	VehicleCue = Packet("VehicleCue", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
+	NpcTalk = Packet("NpcTalk", Packet.Instance, Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),
+	AnimalCommand = Packet("AnimalCommand", Packet.Instance, Packet.NumberU8, Packet.Instance),
 }
 
 return Packets

@@ -12,3 +12,18 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 - [On foot](docs/architecture/OnFoot.md) covers player avatars, the switch between flying and walking, and walking collision.
 - [City streets](docs/architecture/CityStreets.md) covers the street plan, lots, ground meshes and street furniture.
 - [City kit](docs/architecture/CityKit.md) covers the text-authored facade modules, their verifier, the textured shells drawn from them at every distance and the instance pool next to the pilot.
+- [Ragdoll sandbox](docs/architecture/Sandbox.md) covers the park playground, its NPCs, tools, toys, gore and sandbox HUD.
+- [City folk](docs/architecture/CityFolk.md) covers real dummies around walking players in the city, their server floor, long throws and the far walkers.
+- [Dummy minds and bodies](docs/architecture/Dummies.md) covers the dummy body model, brain, caring crowd, zombies, fights, talk orders, medic tools and graves.
+- [NPC presentation](docs/architecture/NpcPresentation.md) covers how clients animate, voice and show sandbox dummies, and the scan data.
+- [Sandbox effects and sound](docs/architecture/SandboxFx.md) covers client gore, particles, marks, projectiles in flight and the sound engine.
+- [Sandbox gadgets and Lab](docs/architecture/SandboxGadgets.md) covers beam and gadget tools, darts, Lab click modes and local time controls.
+- [Sandbox tools](docs/architecture/SandboxTools.md) covers the tool catalogue and the melee, gun, throw, launcher and explosive families.
+- [Tool models](docs/architecture/ToolModels.md) covers the Blender-built held and projectile models, their rig table and runtime loading.
+- [Playground](docs/architecture/Playground.md) covers the park layout, its machines, hazard beds, pools, pits, props, breakables and the helpers they share.
+- [Playground kit](docs/architecture/PlaygroundKit.md) covers the procedural Blender kit of playground toys, structures, hazards and props, its generated data and the server spawner.
+- [Progression and economy](docs/architecture/Progress.md) covers KOs and unlocks, milestones, daily tests, calendar, gifts, stunts and stickers, saved data, leaderboards, passes and products.
+- [World events](docs/architecture/Events.md) covers one-tap park events, weather and time-of-day grades, and server headlines.
+- [Interface](docs/architecture/Interface.md) covers every screen, the HUD per device, windows, toasts, icon atlases and the PvP opt-in.
+- [Vehicles](docs/architecture/Vehicles.md) covers the drivable car, monster truck, tank, bicycle, scooter and wheelchair, the pad row, NPC riders, wheelchairs for injured dummies and wrecks.
+- [Animals and pets](docs/architecture/Animals.md) covers the pen predators and their staged meals, rescues, opt-in attacks on players, the guard dog, event animals and the cat and dog pets.

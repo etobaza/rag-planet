@@ -2,6 +2,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local Geodesy = require(script.Parent.Geodesy)
 local Universe = require(script.Parent.Universe)
 local Layout = require(script.Parent.CityLayout)
@@ -29,14 +31,14 @@ function Flight.Spawn(id: number?): State
 	local lat, lon = Geodesy.Offset(
 		home.Latitude,
 		home.Longitude,
-		-Planet.Cell * 6.5 + (if id then id % 9 - 4 else 0),
-		-Planet.Cell * 4.5 + (if id then id % 13 - 6 else 0),
+		Site.SpawnEast + (if id then id % 9 - 4 else 0),
+		-Site.SpawnSouth - (if id then id % 7 - 3 else 0),
 		Planet.Radius
 	)
 	return {
 		Latitude = lat,
 		Longitude = lon,
-		Altitude = Planet.SpawnAltitude,
+		Altitude = Sandbox.SpawnAltitude,
 		Velocity = Vector3.zero,
 		Tumble = 0,
 	}
