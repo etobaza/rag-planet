@@ -3,18 +3,21 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local Stats = game:GetService("Stats")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Flight = require(ReplicatedStorage.World.Flight)
 local Geodesy = require(ReplicatedStorage.World.Geodesy)
+local Layout = require(ReplicatedStorage.World.CityLayout)
 local Packets = require(ReplicatedStorage.Packets)
 local Atmosphere = require(script.Atmosphere)
 local CityScene = require(script.CityScene)
 local Collapse = require(script.Collapse)
 local Controls = require(script.Controls)
-local Geography = require(script.Geography)
+local Colliders = require(script.Colliders)
 local Pilot = require(script.Pilot)
+local Walker = require(script.Walker)
 local Pressure = require(script.Pressure)
 local Celestials = require(script.Celestials)
 local Wingmates = require(script.Wingmates)
@@ -22,6 +25,9 @@ local Atlas = require(script.Atlas)
 local Pace = require(script.Pace)
 local EarthDisc = require(script.EarthDisc)
 local Seabed = require(script.Seabed)
+local Sea = require(script.Sea)
+local Harbor = require(script.Harbor)
+local Blasts = require(script.Blasts)
 local Waypoints = require(script.Waypoints)
 local DistantCity = require(script.DistantCity)
 local Impact = require(script.Impact)
@@ -37,6 +43,8 @@ local telemetry = Vide.source(`{Planet.SpawnAltitude} m   /   0 m/s`)
 local phase = Vide.source("HUDSON REACH")
 local cruise = Vide.source(false)
 local fast = Vide.source(false)
+local walking = Vide.source(false)
+local grounded = false
 local grit = Vide.source(0)
 local pins = Vide.source({} :: { Waypoints.Pin })
 local tracked = 0
@@ -47,6 +55,10 @@ local lastRequest = -1
 
 function FlightController.GetReadout(_self: any): (string, string, string, boolean, boolean, boolean)
 	return phase(), telemetry(), Flight.Name(destination()), navigation() ~= 0, cruise(), fast()
+end
+
+function FlightController.IsWalking(_self: any): boolean
+	return walking()
 end
 
 function FlightController.GetGrit(_self: any): number
@@ -93,6 +105,10 @@ function FlightController.Shock(_self: any)
 	sendAction(Flight.ShockAction)
 end
 
+function FlightController.Switch(_self: any)
+	sendAction(if grounded then Flight.FlyAction else Flight.WalkAction)
+end
+
 function FlightController.Cruise(_self: any)
 	local input = control
 	if input then
@@ -119,8 +135,10 @@ local function snapshot(
 	stamp: number,
 	held: number
 )
-	Motion.Receive(motion, lat, lon, alt, velocity, tumble, course, stamp, held)
-	navigation(course)
+	grounded = course == Flight.WalkCourse
+	local route = if grounded then 0 else course
+	Motion.Receive(motion, lat, lon, alt, velocity, tumble, route, stamp, held)
+	navigation(route)
 end
 
 local function height(alt: number): number
@@ -131,33 +149,20 @@ local function height(alt: number): number
 end
 
 local function instruments(alt: number, speed: number, city: number, distance: number)
-	local altitude = if alt >= 1e10
-		then string.format("%.1f M km", alt / 1e9)
-		elseif alt >= 1000 then string.format("%.1f km", alt / 1000)
+	local altitude = if alt >= 1000
+		then string.format("%.1f km", alt / 1000)
 		else string.format("%d m", math.round(alt))
-	local velocity = if speed >= 1e9
-		then string.format("%.1f M km/s", speed / 1e9)
-		elseif speed >= 1000 then string.format("%.1f km/s", speed / 1000)
+	local velocity = if speed >= 1000
+		then string.format("%.1f km/s", speed / 1000)
 		else string.format("%d m/s", math.round(speed))
 	telemetry(`{altitude}   /   {velocity}`)
 	if visual.Tumble > 0 then
 		phase("TUMBLING")
-	elseif alt >= Planet.MaxAltitude * 0.995 then
-		phase("OUTER VOID")
-	elseif alt > 15000000 then
-		local closest, proximity = "DEEP SPACE", 32
-		for _, body in Flight.Bodies do
-			local relative = Flight.Relative(visual, body).Magnitude / body.Radius
-			if relative < proximity then
-				closest, proximity = string.upper(body.Name), relative
-			end
-		end
-		phase(closest)
 	elseif alt > 110000 then
 		phase("ORBIT")
 	elseif alt > 9000 then
 		phase("UPPER ATMOSPHERE")
-	elseif alt < 0 then
+	elseif alt < Planet.SeaLevel - 0.5 then
 		phase("SUBMERGED")
 	elseif distance < Planet.CityRadius * Planet.Cell then
 		phase(string.upper(Planet.Cities[city].Name))
@@ -171,18 +176,29 @@ local function aim(input: Controls.Input, alt: number, dt: number)
 		return
 	end
 	local pitch = -0.13 - 0.90 * math.clamp(math.log(1 + math.max(0, alt) / 600) / math.log(6000), 0, 1)
-	local body = Flight.Bodies[destination() - Flight.OrbitId]
-	if
-		body
-		and alt > Planet.OrbitAltitude
-		and (navigation() > Flight.OrbitId or Flight.Relative(visual, body).Magnitude < body.Radius * 12)
-	then
-		local ray = Flight.Relative(visual, body).Unit
-		local yaw = math.atan2(-ray.X, -ray.Z)
-		input.Yaw += Geodesy.Wrap(yaw - input.Yaw) * (1 - math.exp(-dt * 3))
-		pitch = math.asin(math.clamp(ray.Y, -0.995, 0.995))
-	end
 	input.Pitch += (pitch - input.Pitch) * (1 - math.exp(-dt * 3))
+end
+
+local function wet(east: number, south: number): boolean
+	local x, z = math.round(east / Planet.Cell), math.round(south / Planet.Cell)
+	return Layout.Kind(x, z, Planet.Cities[1].Seed, Planet.CityRadius) == "Water"
+end
+
+local function ripple(debris: Collapse.Pool, over: boolean, anchor: Vector3, plunge: number): number
+	local depth = visual.Altitude - Planet.SeaLevel
+	local low = over and depth < 16 and depth > -4
+	local speed = visual.Velocity.Magnitude
+	local surface =
+		Vector3.new(anchor.X, Planet.RenderHeight + Planet.SeaLevel * Planet.SurfaceScale, anchor.Z)
+	Collapse.Skim(
+		debris,
+		if low and depth > 0 and speed > 25 then surface else nil,
+		math.min(60, speed * 0.4)
+	)
+	if low and (depth > 0) ~= (plunge > 0) and math.abs(visual.Velocity.Y) > 6 then
+		Collapse.Splash(debris, surface, 14)
+	end
+	return depth
 end
 
 function FlightController.Init(_self: any)
@@ -208,6 +224,8 @@ function FlightController.Start(_self: any)
 	local seabed = Seabed.Create(root, cleanup)
 	local kit = Foundry.Create(cleanup)
 	local scene = CityScene.Create(root, atlas)
+	local sea = Sea.Create(root, cleanup, scene.Ground)
+	local harbor = Harbor.Create(root, cleanup)
 	local dressing = Dressing.Create(root, kit)
 	cleanup:Add(function()
 		Dressing.Destroy(dressing)
@@ -216,10 +234,12 @@ function FlightController.Start(_self: any)
 	cleanup:Add(function()
 		CityScene.Destroy(scene)
 	end)
-	local hero = Pilot.Create(root)
+	local hero = Walker.Create(cleanup)
+	local footing = Colliders.Create(root)
 	local air = Atmosphere.Create(cleanup)
 	local debris = Collapse.New(root)
 	cleanup:Add(Impact.Reset)
+	cleanup:Add(Blasts.Clear)
 	cleanup:Add(function()
 		Collapse.Destroy(debris)
 	end)
@@ -230,6 +250,8 @@ function FlightController.Start(_self: any)
 		FlightController:Cycle()
 	end, function()
 		FlightController:Tumble()
+	end, function()
+		FlightController:Switch()
 	end)
 	control = input
 	cleanup:Add(ReplicatedStorage.FlightInputs.Shock.Pressed:Connect(function()
@@ -238,7 +260,7 @@ function FlightController.Start(_self: any)
 	cleanup:Add(
 		Packets.NearbyPilot.OnClientEvent:Connect(
 			function(id: number, lat: number, lon: number, alt: number, v: Vector3, t: number)
-				Wingmates.Receive(wing, root, id, lat, lon, alt, v, t)
+				Wingmates.Receive(wing, id, lat, lon, alt, v, t)
 			end
 		)
 	)
@@ -258,12 +280,26 @@ function FlightController.Start(_self: any)
 			return
 		end
 		local center = Vector3.yAxis * Planet.RenderHeight + pos * Planet.SurfaceScale
+		if pos.Y - Planet.SeaLevel < radius and wet(pos.X, pos.Z) then
+			local surface = Planet.RenderHeight + Planet.SeaLevel * Planet.SurfaceScale
+			Collapse.Splash(
+				debris,
+				Vector3.new(center.X, surface, center.Z),
+				radius * Planet.SurfaceScale * 0.45
+			)
+		end
 		pressure.Trigger(
 			center,
 			radius * 1.4 * Planet.SurfaceScale,
 			math.clamp(1 - distance / (radius * 5), 0, 1)
 		)
 		Collapse.Shock(debris, center, radius * Planet.SurfaceScale)
+		local reach = math.sqrt(math.max(0, radius ^ 2 - pos.Y ^ 2)) * 0.8
+		if reach > 8 then
+			Blasts.Add(pos.X, pos.Z, reach, workspace:GetServerTimeNow() + Planet.RebuildSeconds)
+			Dressing.Shock(dressing, city, pos.X, pos.Z, reach, center)
+			CityScene.Blast(scene, pos.X, pos.Z, reach)
+		end
 	end))
 	cleanup:Add(Packets.FlightState.OnClientEvent:Connect(snapshot))
 	cleanup:Add(
@@ -279,12 +315,31 @@ function FlightController.Start(_self: any)
 	local lastEye: Vector3? = nil
 	local city, east, south, distance = Flight.District(visual)
 	local markerTime = 1
-	local targets = Waypoints.Nearest(visual, city, distance, tracked)
+	local heap = gcinfo()
+	local targets = Waypoints.Nearest(visual, distance, tracked)
+	local home = Planet.Cities[1]
+	local afoot, footTime, plunge = false, 1, 1
+	local heroPos = Vector3.new(0, Planet.RenderHeight, 0)
+	local view = CFrame.identity
 	cleanup:Add(RunService.Heartbeat:Connect(function(dt)
 		debug.profilebegin("Perigee city streaming")
-		if input.Focused then
-			Pace.Step(dt)
+		if dt > 2 then
+			warn(
+				string.format(
+					"[Perigee] Stall %.1f s: %.0f m up, %.0f m/s, %.0f m from city %d, Luau %.0f to %.0f MB, %.0f MB in use",
+					dt,
+					visual.Altitude,
+					visual.Velocity.Magnitude,
+					distance,
+					city,
+					heap / 1024,
+					gcinfo() / 1024,
+					Stats:GetTotalMemoryUsageMb()
+				)
+			)
 		end
+		heap = gcinfo()
+		Pace.Step(dt, input.Focused)
 		prepareStars()
 		prepareBodies()
 		Collapse.Prepare(debris)
@@ -335,12 +390,42 @@ function FlightController.Start(_self: any)
 			return
 		end
 		debug.profilebegin("Perigee flight view")
-		aim(input, visual.Altitude, dt)
-		local view, direction, boost, recover = Controls.Read(input, dt)
-		Motion.Step(motion, direction, boost, dt)
+		if afoot ~= grounded and (hero.Rig or not grounded) then
+			afoot = grounded
+			walking(afoot)
+			input.Walking = afoot
+			input.Refresh()
+			if afoot then
+				local drift = visual.Velocity * Planet.SurfaceScale
+				Walker.Land(hero, heroPos, input.Yaw, drift / math.max(1, drift.Magnitude / 90))
+				cam.FieldOfView = 70
+				footTime = 1
+			else
+				Walker.Lift(hero)
+				Colliders.Clear(footing)
+				local pitch, yaw = cam.CFrame:ToOrientation()
+				input.Pitch, input.Yaw, input.ManualLook = pitch, yaw, true
+				visual.Velocity, motion.Error = Vector3.zero, Vector3.zero
+				heroFrame = CFrame.Angles(0, yaw, 0)
+			end
+		end
+		local direction, boost, recover = Vector3.zero, false, false
+		if afoot then
+			local x, y, z, velocity = Walker.Read(hero)
+			visual.Latitude, visual.Longitude =
+				Geodesy.Offset(home.Latitude, home.Longitude, x, -z, Planet.Radius)
+			visual.Altitude, visual.Velocity, visual.Tumble = y, velocity, 0
+			Walker.Sprint(hero, ReplicatedStorage.FlightInputs.Boost:GetState() == true)
+			if y < Planet.SeaLevel + 0.8 then
+				FlightController:Switch()
+			end
+		else
+			aim(input, visual.Altitude, dt)
+			view, direction, boost, recover = Controls.Read(input, dt)
+			Motion.Step(motion, direction, boost, dt)
+		end
 		city, east, south, distance = Flight.District(visual)
 		local alt, speed = visual.Altitude, visual.Velocity.Magnitude
-		local nearby = distance < Planet.Cell * (Planet.CityRadius + 7)
 		inputTime += dt
 		local changed = (direction - sentDirection).Magnitude > 0.025
 			or sentBoost ~= boost
@@ -359,27 +444,45 @@ function FlightController.Start(_self: any)
 		local anchor = Vector3.new(east * scale, Planet.RenderHeight + height(alt) + rise, south * scale)
 		drawHorizon(city, east, south, distance, alt, anchor)
 		seabed(visual, anchor)
-		local speedFactor = math.clamp(speed / 300, 0, 1)
-		local eye = anchor - view.LookVector * (16.5 + speedFactor * 5.3) + view.UpVector * 3.2
-		cam.CameraType = Enum.CameraType.Scriptable
-		local bank = math.clamp(-visual.Velocity:Dot(view.RightVector) / 420, -0.17, 0.17)
-		cam.CFrame = CFrame.new(eye)
-			* view
-			* CFrame.Angles(0, 0, bank * 0.36)
-			* pressure.Update(dt, speed, math.clamp(1 - alt / 85000, 0, 1))
-		cam.Focus = CFrame.new(anchor + view.LookVector * 16)
-		cam.FieldOfView += (68 + speedFactor * 13 - cam.FieldOfView) * (1 - math.exp(-dt * 3))
-		air(alt, debris.Murk)
-		local flightPose = view.Rotation * CFrame.Angles(-math.min(1, speed / 45) * 1.24, 0, bank)
-		if visual.Tumble > 0 and speed > 1 then
-			local heading = visual.Velocity.Unit
-			local up = if math.abs(heading.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
-			flightPose = CFrame.lookAt(Vector3.zero, heading, up) * CFrame.Angles(-1.24, 0, 0)
+		local eye = cam.CFrame.Position
+		if afoot then
+			heroPos = anchor
+			if cam.CameraType ~= Enum.CameraType.Custom then
+				cam.CameraType = Enum.CameraType.Custom
+			end
+			footTime += dt
+			if footTime >= 0.1 then
+				footTime = 0
+				Colliders.Update(footing, city, east, south, scene.Wrecks, scene.Revision)
+			end
+		else
+			local speedFactor = math.clamp(speed / 300, 0, 1)
+			eye = anchor - view.LookVector * (16.5 + speedFactor * 5.3) + view.UpVector * 3.2
+			cam.CameraType = Enum.CameraType.Scriptable
+			local bank = math.clamp(-visual.Velocity:Dot(view.RightVector) / 420, -0.17, 0.17)
+			cam.CFrame = CFrame.new(eye)
+				* view
+				* CFrame.Angles(0, 0, bank * 0.36)
+				* pressure.Update(dt, speed, math.clamp(1 - alt / 85000, 0, 1))
+			cam.Focus = CFrame.new(anchor + view.LookVector * 16)
+			cam.FieldOfView += (68 + speedFactor * 13 - cam.FieldOfView) * (1 - math.exp(-dt * 3))
+			local flightPose = view.Rotation * CFrame.Angles(-math.min(1, speed / 45) * 1.24, 0, bank)
+			if visual.Tumble > 0 and speed > 1 then
+				local heading = visual.Velocity.Unit
+				local up = if math.abs(heading.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
+				flightPose = CFrame.lookAt(Vector3.zero, heading, up) * CFrame.Angles(-1.24, 0, 0)
+			end
+			heroFrame = heroFrame:Lerp(flightPose, 1 - math.exp(-dt * 10))
+			heroPos = anchor - view.RightVector * 1.6
+			if hero.Rig then
+				Pilot.Update(hero.Rig, CFrame.new(heroPos) * heroFrame, visual.Tumble, speed, dt)
+			end
 		end
-		heroFrame = heroFrame:Lerp(flightPose, 1 - math.exp(-dt * 10))
-		local heroPos = anchor - view.RightVector * 1.6
-		Pilot.Update(hero, CFrame.new(heroPos) * heroFrame, visual.Tumble, speed, dt)
-		Wingmates.Update(wing, visual, anchor, dt)
+		air(alt, debris.Murk)
+		sea(eye, alt, dt)
+		harbor(alt)
+		plunge = ripple(debris, not afoot and wet(east, south), anchor, plunge)
+		Wingmates.Update(wing, root, visual, anchor, dt)
 		scene.Ground.LocalTransparencyModifier = if inSpace then 1 else 0
 		orbital.Parent = if alt > 65000 then root else nil
 		if orbital.Parent then
@@ -387,7 +490,8 @@ function FlightController.Start(_self: any)
 			drawEarth(eye, visual.Latitude, visual.Longitude, alt, Planet.Radius)
 		end
 		if not lastEye or (eye - lastEye).Magnitude > 300 then
-			for _, trail in hero.Trails do
+			local trails: { Trail } = if hero.Rig then hero.Rig.Trails else {}
+			for _, trail in trails do
 				trail:Clear()
 			end
 		end
@@ -421,7 +525,8 @@ function FlightController.Start(_self: any)
 		end
 		if uiTime >= 0.16 then
 			uiTime = 0
-			targets = Waypoints.Nearest(visual, city, distance, tracked)
+			targets = Waypoints.Nearest(visual, distance, tracked)
+			Wingmates.Veil()
 			if alt > 25000 then
 				Celestials.Update(sky, orbital, visual, eye)
 			end
@@ -434,12 +539,9 @@ function FlightController.Start(_self: any)
 		if housekeeping >= 1 then
 			housekeeping = 0
 			CityScene.Expire(scene, workspace:GetServerTimeNow())
-			if not nearby and not inSpace then
-				local land = Geography.Land(math.deg(visual.Latitude), math.deg(visual.Longitude))
-				scene.Ground.Color = if land then Color3.fromRGB(76, 105, 84) else Color3.fromRGB(36, 91, 119)
-			elseif nearby then
-				scene.Ground.Color = Color3.fromRGB(76, 105, 84)
-			end
+			Blasts.Expire(workspace:GetServerTimeNow(), function(x, z, radius)
+				CityScene.Blast(scene, x, z, radius)
+			end)
 		end
 		debug.profileend()
 	end)

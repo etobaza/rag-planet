@@ -146,7 +146,11 @@ local function checkShape(module: Mesh.Module, result: Mesh.Result, list: { Quad
 			end
 		end
 	end
-	local open = if module.Socket == "Corner" or module.Socket == "Roof" then 2 else 3
+	local open = if module.Socket == "Corner"
+			or module.Socket == "Roof"
+			or module.Socket == "Street"
+		then 2
+		else 3
 	for axis = 1, 3 do
 		if axis ~= open and math.abs(flow[axis]) > 1e-6 then
 			defect(module, `the surface is not closed along axis {axis} (imbalance {flow[axis]})`)
@@ -224,6 +228,84 @@ local function checkCover(module: Mesh.Module, list: { Quad })
 	end
 end
 
+local function reach(
+	list: { number },
+	px: number,
+	py: number,
+	pz: number,
+	dx: number,
+	dy: number,
+	dz: number
+): number
+	local best = math.huge
+	for at = 1, #list, 12 do
+		for _, corners in { { 0, 1, 2 }, { 0, 2, 3 } } do
+			local a, b, c = at + corners[1] * 3, at + corners[2] * 3, at + corners[3] * 3
+			local e1x, e1y, e1z = list[b] - list[a], list[b + 1] - list[a + 1], list[b + 2] - list[a + 2]
+			local e2x, e2y, e2z = list[c] - list[a], list[c + 1] - list[a + 1], list[c + 2] - list[a + 2]
+			local hx, hy, hz = dy * e2z - dz * e2y, dz * e2x - dx * e2z, dx * e2y - dy * e2x
+			local det = e1x * hx + e1y * hy + e1z * hz
+			if math.abs(det) < 1e-12 then
+				continue
+			end
+			local sx, sy, sz = px - list[a], py - list[a + 1], pz - list[a + 2]
+			local u = (sx * hx + sy * hy + sz * hz) / det
+			local qx, qy, qz = sy * e1z - sz * e1y, sz * e1x - sx * e1z, sx * e1y - sy * e1x
+			local v = (dx * qx + dy * qy + dz * qz) / det
+			local t = (e2x * qx + e2y * qy + e2z * qz) / det
+			if u >= -1e-6 and v >= -1e-6 and u + v <= 1 + 1e-6 and t > -1e-6 then
+				best = math.min(best, t)
+			end
+		end
+	end
+	return best
+end
+
+local function checkProxy(module: Mesh.Module, result: Mesh.Result)
+	local list: { number } = {}
+	for _, surface in result.Surfaces do
+		table.move(surface.Quads, 1, #surface.Quads, #list + 1, list)
+	end
+	for index, box in module.Proxy or {} do
+		local inset = math.min(0.02, (box[4] - box[1]) / 4, (box[5] - box[2]) / 4, (box[6] - box[3]) / 4)
+		local low = { box[1] + inset, if box[2] > 0 then box[2] + inset else 0, box[3] + inset }
+		local high = { box[4] - inset, box[5] - inset, box[6] - inset }
+		for axis = 1, 3 do
+			local u, v = axis % 3 + 1, (axis + 1) % 3 + 1
+			for _, sign in { -1, 1 } do
+				if axis == 2 and sign < 0 and low[2] <= 1e-3 then
+					continue
+				end
+				for i = 0, 3 do
+					for j = 0, 3 do
+						local point, direction = { 0, 0, 0 }, { 0, 0, 0 }
+						point[axis] = if sign < 0 then low[axis] else high[axis]
+						point[u] = low[u] + (high[u] - low[u]) * (0.04 + 0.92 * i / 3)
+						point[v] = low[v] + (high[v] - low[v]) * (0.04 + 0.92 * j / 3)
+						direction[axis] = sign
+						local t = reach(
+							list,
+							point[1],
+							point[2],
+							point[3],
+							direction[1],
+							direction[2],
+							direction[3]
+						)
+						if t > 2 or t < 0.003 then
+							table.insert(
+								problems,
+								`[defect] Kit/Modules/{module.Name}.luau: far box {index} shows outside the model or sits on its surface`
+							)
+							return
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 local sockets: { [string]: Mesh.Module } = {}
 local pieceCount: { [string]: number } = {}
 for _, module in Catalog do
@@ -241,6 +323,7 @@ for _, module in Catalog do
 	checkShape(module, result, list)
 	checkOverlap(module, list)
 	checkCover(module, list)
+	checkProxy(module, result)
 	local pieces = 0
 	for _ in result.Surfaces do
 		pieces += 1

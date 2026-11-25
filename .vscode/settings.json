@@ -3,7 +3,18 @@
   "luau-lsp.sourcemap.rojoProjectFile": "default.project.json",
   "luau-lsp.studioPlugin.enabled": true,
   "luau-lsp.diagnostics.workspace": true,
-  "luau-lsp.ignoreGlobs": ["Packages/**", "ServerPackages/**", "build/**", "scripts/**"],
+  "luau-lsp.ignoreGlobs": [
+    ".cache/**",
+    "build/**",
+    "DevPackages/**",
+    "Packages/**",
+    "scripts/**",
+    "ServerPackages/**",
+    "tests/**"
+  ],
+  "files.associations": {
+    "**/{.cache,build,DevPackages,Packages,scripts,ServerPackages,tests}/**/*.{lua,luau}": "plaintext"
+  },
   "[luau]": {
     "editor.defaultFormatter": "JohnnyMorganz.stylua",
     "editor.formatOnSave": true

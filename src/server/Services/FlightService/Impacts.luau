@@ -6,6 +6,7 @@ local Layout = require(ReplicatedStorage.World.CityLayout)
 local Structure = require(ReplicatedStorage.World.Structure)
 local ImpactWire = require(ReplicatedStorage.World.ImpactWire)
 local Flight = require(ReplicatedStorage.World.Flight)
+local Works = require(ReplicatedStorage.World.Works)
 local Packets = require(ReplicatedStorage.Packets)
 
 type Wreck = {
@@ -21,6 +22,7 @@ type Wreck = {
 }
 type District = {
 	Plots: { [number]: Structure.Grid },
+	Sites: { [number]: Vector2 },
 	Wrecks: { [number]: Wreck },
 	Members: { [Player]: boolean },
 	Pending: { ImpactWire.Change },
@@ -38,7 +40,7 @@ local vacant = Structure.Grid(1, 1, 1, 1, 1, 1)
 function Impacts.New(): Damage
 	local cities: { District } = {}
 	for _ in Planet.Cities do
-		table.insert(cities, { Plots = {}, Wrecks = {}, Members = {}, Pending = {} })
+		table.insert(cities, { Plots = {}, Sites = {}, Wrecks = {}, Members = {}, Pending = {} })
 	end
 	return { Cities = cities, Oldest = nil, Newest = nil, Count = 0, Players = {} }
 end
@@ -47,20 +49,23 @@ local function key(x: number, z: number): number
 	return (x + Planet.CityRadius) * (2 * Planet.CityRadius + 1) + z + Planet.CityRadius
 end
 
-local function plot(district: District, city: number, x: number, z: number): Structure.Grid?
+local function plot(district: District, city: number, x: number, z: number): (Structure.Grid?, Vector2)
 	local id = key(x, z)
 	local grid = district.Plots[id]
 	if not grid then
 		local seed = Planet.Cities[city].Seed
+		local site = Vector2.new(x * Planet.Cell, z * Planet.Cell)
 		grid = vacant
 		if Layout.Kind(x, z, seed, Planet.CityRadius) == "Tower" then
-			local w, h, d = Layout.Tower(x, z, seed)
+			local w, h, d = Layout.Tower(x, z, seed, Planet.CityRadius, Planet.Cell)
 			local nx, ny, nz = Layout.Cells(w, h, d)
+			local ox, oz = Layout.Lot(x, z, seed, Planet.CityRadius, Planet.Cell)
 			grid = Structure.Grid(w, h, d, nx, ny, nz)
+			site += Vector2.new(ox, oz)
 		end
-		district.Plots[id] = grid
+		district.Plots[id], district.Sites[id] = grid, site
 	end
-	return if grid == vacant then nil else grid
+	return if grid == vacant then nil else grid, district.Sites[id]
 end
 
 local function unlink(damage: Damage, wreck: Wreck)
@@ -176,8 +181,8 @@ function Impacts.Subscribe(damage: Damage, player: Player, state: Flight.State)
 	end
 end
 
-local function capsule(x: number, z: number, from: Vector3, to: Vector3, radius: number): { number }
-	local cx, cz = x * Planet.Cell, z * Planet.Cell
+local function capsule(site: Vector2, from: Vector3, to: Vector3, radius: number): { number }
+	local cx, cz = site.X, site.Y
 	return {
 		ImpactWire.Quantize(from.X - cx),
 		ImpactWire.Quantize(from.Y),
@@ -195,7 +200,8 @@ local function strike(
 	x: number,
 	z: number,
 	grid: Structure.Grid,
-	shape: { number }
+	shape: { number },
+	works: Works.Site?
 ): number
 	local district = damage.Cities[city]
 	local id = key(x, z)
@@ -207,21 +213,17 @@ local function strike(
 	end
 	local mask = if standing then standing.Mask else Structure.Full(grid)
 	local q = ImpactWire.Quantum
-	local removed = Structure.Carve(
-		grid,
-		mask,
-		shape[1] / q,
-		shape[2] / q,
-		shape[3] / q,
-		shape[4] / q,
-		shape[5] / q,
-		shape[6] / q,
-		shape[7] / q
-	)
+	local ax, ay, az = shape[1] / q, shape[2] / q, shape[3] / q
+	local bx, by, bz, radius = shape[4] / q, shape[5] / q, shape[6] / q, shape[7] / q
+	local removed = if works
+		then Works.Carve(works, mask, ax, ay, az, bx, by, bz, radius)
+		else Structure.Carve(grid, mask, ax, ay, az, bx, by, bz, radius)
 	if removed == 0 then
 		return 0
 	end
-	removed += Structure.Settle(grid, mask, Planet.CollapseStrength)
+	removed += if works
+		then Works.Settle(works, mask)
+		else Structure.Settle(grid, mask, Planet.CollapseStrength)
 	local kind = ImpactWire.Hit
 	local wreck: Wreck
 	if standing then
@@ -244,8 +246,8 @@ local function strike(
 	return removed
 end
 
-local function touches(grid: Structure.Grid, center: Vector3, x: number, z: number, radius: number): boolean
-	local lx, lz = center.X - x * Planet.Cell, center.Z - z * Planet.Cell
+local function touches(grid: Structure.Grid, center: Vector3, site: Vector2, radius: number): boolean
+	local lx, lz = center.X - site.X, center.Z - site.Y
 	local dx = lx - math.clamp(lx, -grid.W / 2, grid.W / 2)
 	local dy = center.Y - math.clamp(center.Y, 0, grid.H)
 	local dz = lz - math.clamp(lz, -grid.D / 2, grid.D / 2)
@@ -266,13 +268,33 @@ function Impacts.Shock(state: Flight.State, damage: Damage, strength: number): b
 	local margin = radius + cell / 2
 	for x = math.max(-limit, math.ceil((east - margin) / cell)), math.min(limit, math.floor((east + margin) / cell)) do
 		for z = math.max(-limit, math.ceil((south - margin) / cell)), math.min(limit, math.floor((south + margin) / cell)) do
-			local grid = plot(district, city, x, z)
-			if grid and touches(grid, center, x, z, radius) then
-				strike(damage, city, x, z, grid, capsule(x, z, center, center, radius))
+			local grid, site = plot(district, city, x, z)
+			if grid and touches(grid, center, site, radius) then
+				strike(damage, city, x, z, grid, capsule(site, center, center, radius))
 			end
 		end
 	end
+	for _, works in Works.Registry(Planet.Cities[city].Seed, limit).Sites do
+		local origin = Vector2.new(works.X * cell, works.Z * cell)
+		if Works.Touches(works, east - origin.X, state.Altitude, south - origin.Y, radius) then
+			strike(damage, city, works.X, works.Z, works.Grid, capsule(origin, center, center, radius), works)
+		end
+	end
 	return true
+end
+
+local function brush(
+	damage: Damage,
+	city: number,
+	works: Works.Site,
+	start: Vector3,
+	delta: Vector3,
+	now: number
+): number?
+	local wreck = damage.Cities[city].Wrecks[key(works.X, works.Z)]
+	local mask = if wreck and wreck.Expires > now then wreck.Mask else nil
+	local ox, oz = works.X * Planet.Cell, works.Z * Planet.Cell
+	return Works.Trace(works, mask, start.X - ox, start.Y, start.Z - oz, delta.X, delta.Y, delta.Z)
 end
 
 local function contact(
@@ -283,25 +305,25 @@ local function contact(
 	start: Vector3,
 	delta: Vector3,
 	now: number
-): (number?, Structure.Grid?)
+): (number?, Structure.Grid?, Vector2)
 	local district = damage.Cities[city]
-	local grid = plot(district, city, x, z)
+	local grid, site = plot(district, city, x, z)
 	if not grid or math.min(start.Y, start.Y + delta.Y) > grid.H + 0.8 then
-		return nil, nil
+		return nil, nil, site
 	end
-	local cx, cz = x * Planet.Cell, z * Planet.Cell
+	local cx, cz = site.X, site.Y
 	local wreck = district.Wrecks[key(x, z)]
 	if wreck and wreck.Expires > now then
 		if wreck.Alive == 0 then
-			return nil, nil
+			return nil, nil, site
 		end
 		local t =
 			Structure.Trace(grid, wreck.Mask, start.X - cx, start.Y, start.Z - cz, delta.X, delta.Y, delta.Z)
-		return t, grid
+		return t, grid, site
 	end
 	local t =
 		Layout.Contact(start.X, start.Y, start.Z, delta.X, delta.Y, delta.Z, cx, cz, grid.W, grid.H, grid.D)
-	return t, grid
+	return t, grid, site
 end
 
 function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number?, number)
@@ -320,19 +342,40 @@ function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number
 	local canBreak = speed >= (if state.Tumble > 0 then Planet.TumbleImpactSpeed else Planet.ImpactSpeed)
 	local radius = math.min(Planet.PunchMaxRadius, Planet.PunchRadius + speed * Planet.PunchGrowth)
 	local now = workspace:GetServerTimeNow()
+	local seed = Planet.Cities[city].Seed
+	local tested: { [Works.Site]: boolean } = {}
 	Layout.Trace(east, south, delta.X, delta.Z, Planet.Cell, Planet.CityRadius, function(x, z)
-		local t, grid = contact(damage, city, x, z, start, delta, now)
-		if not t or not grid then
-			return false
+		local stop = false
+		local t, grid, site = contact(damage, city, x, z, start, delta, now)
+		if t and grid then
+			first = first or t
+			if not canBreak then
+				stop = true
+			elseif strike(damage, city, x, z, grid, capsule(site, start, start + delta, radius)) > 0 then
+				crushed += 1
+			end
 		end
-		first = first or t
-		if not canBreak then
-			return true
+		for _, works in Works.Covering(seed, Planet.CityRadius, x, z) do
+			if tested[works] then
+				continue
+			end
+			tested[works] = true
+			local touch = brush(damage, city, works, start, delta, now)
+			if not touch then
+				continue
+			end
+			first = math.min(first or touch, touch)
+			if not canBreak then
+				stop = true
+				continue
+			end
+			local origin = Vector2.new(works.X * Planet.Cell, works.Z * Planet.Cell)
+			local shape = capsule(origin, start, start + delta, radius)
+			if strike(damage, city, works.X, works.Z, works.Grid, shape, works) > 0 then
+				crushed += 1
+			end
 		end
-		if strike(damage, city, x, z, grid, capsule(x, z, start, start + delta, radius)) > 0 then
-			crushed += 1
-		end
-		return false
+		return stop
 	end)
 	if first and state.Tumble <= 0 then
 		state.Tumble = if canBreak then 1.25 else 0.25

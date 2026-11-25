@@ -2,7 +2,7 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local serde = require("@lune/serde")
+local Png = require("./Png")
 local Mesh = require("../src/client/Controllers/FlightController/Kit/Mesh")
 local Catalog = require("../src/client/Controllers/FlightController/Kit/Catalog")
 local Dress = require("../src/client/Controllers/FlightController/Kit/Dress")
@@ -148,41 +148,8 @@ local function draw(
 	end
 end
 
-local crcTable = table.create(256, 0)
-for index = 0, 255 do
-	local value = index
-	for _ = 1, 8 do
-		value = if bit32.band(value, 1) == 1
-			then bit32.bxor(0xEDB88320, bit32.rshift(value, 1))
-			else bit32.rshift(value, 1)
-	end
-	crcTable[index + 1] = value
-end
-
-local function chunk(kind: string, data: string): string
-	local body = kind .. data
-	local crc = 0xFFFFFFFF
-	for at = 1, #body do
-		crc = bit32.bxor(
-			crcTable[bit32.band(bit32.bxor(crc, string.byte(body, at)), 255) + 1],
-			bit32.rshift(crc, 8)
-		)
-	end
-	return string.pack(">I4", #data) .. body .. string.pack(">I4", bit32.bxor(crc, 0xFFFFFFFF))
-end
-
 local function save(target: Image, path: string)
-	local stride = target.Width * 3 + 1
-	local raw = buffer.create(stride * target.Height)
-	for row = 0, target.Height - 1 do
-		buffer.copy(raw, row * stride + 1, target.Pixels, row * target.Width * 3, target.Width * 3)
-	end
-	local header = string.pack(">I4I4BBBBB", target.Width, target.Height, 8, 2, 0, 0, 0)
-	local packed = serde.compress("zlib", buffer.tostring(raw))
-	fs.writeFile(
-		path,
-		"\137PNG\r\n\26\n" .. chunk("IHDR", header) .. chunk("IDAT", packed) .. chunk("IEND", "")
-	)
+	Png.Save(target.Width, target.Height, target.Pixels, path)
 end
 
 local function shade(color: { number }, level: number): { number }
@@ -347,8 +314,12 @@ local started = os.clock()
 for index, module in modules do
 	local result = Mesh.Build(module)
 	local ox, oy = ((index - 1) % columns) * panel * 2, ((index - 1) // columns) * panel
-	draw(sheet, ox, oy, panel, result, rotation(math.rad(-38), math.rad(24)))
-	draw(sheet, ox + panel, oy, panel, result, rotation(math.rad(28), math.rad(-14)))
+	local look = table.clone(tints)
+	for slot, finish in module.Finish or {} do
+		look[slot] = finish.Color
+	end
+	draw(sheet, ox, oy, panel, result, rotation(math.rad(-38), math.rad(24)), nil, nil, look)
+	draw(sheet, ox + panel, oy, panel, result, rotation(math.rad(28), math.rad(-14)), nil, nil, look)
 	print(`{index}. {module.Name}: {result.Quads * 2} triangles`)
 end
 if not fs.isDir(".cache") then

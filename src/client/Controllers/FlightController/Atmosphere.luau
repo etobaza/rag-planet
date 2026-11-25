@@ -1,7 +1,9 @@
 --!strict
 
 local Lighting = game:GetService("Lighting")
-local Trove = require(game:GetService("ReplicatedStorage").Packages.Trove)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Planet = require(ReplicatedStorage.Config.Planet)
+local Trove = require(ReplicatedStorage.Packages.Trove)
 local SkyLight = require(script.Parent.SkyLight)
 local Atmosphere = {}
 
@@ -51,7 +53,7 @@ function Atmosphere.Create(cleanup: typeof(Trove.new())): (alt: number, murk: nu
 	local pall = Color3.fromRGB(196, 186, 170)
 	return function(alt: number, murk: number)
 		local t = math.clamp(math.log(math.max(1000, alt) / 1000) / math.log(190), 0, 1)
-		local submerged = alt < -1
+		local submerged = alt < Planet.SeaLevel - 0.5
 		local haze = math.round(math.min(murk, 1) * 20) / 20
 		if math.abs(last - t) < 0.007 and wet == submerged and thick == haze then
 			return

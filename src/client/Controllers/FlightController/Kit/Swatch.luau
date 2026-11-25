@@ -4,7 +4,7 @@
 local Mesh = require("./Mesh")
 
 local Swatch = {
-	Width = 100,
+	Width = 78,
 	Height = 128,
 	Sheet = 1024,
 	Unit = 200,
@@ -21,6 +21,9 @@ local Swatch = {
 		"Entrance",
 		"ServiceBay",
 		"Wound",
+		"ShutterFront",
+		"BodegaFront",
+		"StoopBay",
 	}),
 }
 

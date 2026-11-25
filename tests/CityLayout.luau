@@ -8,12 +8,12 @@ assert(layout.Contact(0, 120, 0, 0, -1000, 0, 0, 0, 30, 100, 50), "Roof dive mis
 assert(layout.Kind(-60, 0, 11, 48) == "Wild", "Outside city footprint")
 local widths = {}
 for i = -48, 48 do
-	local w, h, d, noise = layout.Tower(i, 0, 11)
+	local w, h, d, noise = layout.Tower(i, 0, 11, 48, 96)
 	assert(w > 0 and d > 0 and h > 0 and noise >= 0 and noise < 1, "Invalid tower dimensions")
 	widths[math.floor(w)] = true
 	local nx, ny, nz = layout.Cells(w, h, d)
 	assert(ny >= 2 and ny * layout.Span == h, "Tower heights must be whole structural layers")
-	assert(nx >= 4 and nx <= 8 and nz >= 4 and nz <= 8, "Unexpected structural footprint")
+	assert(nx >= 4 and nx <= 12 and nz >= 4 and nz <= 12, "Unexpected structural footprint")
 	assert(nx * layout.Span == w and nz * layout.Span == d, "Tower footprints must be whole structural cells")
 	local shoulder = layout.Shoulder(h, noise)
 	assert(

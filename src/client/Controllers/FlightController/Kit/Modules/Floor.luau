@@ -7,9 +7,7 @@ local module: Mesh.Module = {
 	Socket = "Roof",
 	Size = { 6, 0, 6 },
 	Build = function(base)
-		for index, zone in base:Paint("Trim", 0.7):Extrude(0.05):Grid(3, 3) do
-			zone:Paint(if index % 3 == 1 then "Wall" else "Trim", 0.62 + 0.06 * ((index * 3) % 4))
-		end
+		base:Paint("Trim", 0.5):Extrude(0.05)
 		Mesh.Block(base, { 0.3, 0.05, 2.9 }, { 3.3, 0.85, 3.05 }, "Wall")
 		Mesh.Block(base, { 3.3, 0.05, 0.3 }, { 3.45, 1.25, 3.05 }, "Wall")
 		Mesh.Block(base, { 3.45, 0.05, 4.6 }, { 5.7, 0.5, 4.75 }, "Wall")

@@ -55,7 +55,7 @@ function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
 	local grid: { [string]: { Entry } } = {}
 	local entries: { Entry } = {}
 	for player, pilot in pilots do
-		if not pilot.Ready then
+		if not pilot.Ready or pilot.Walking then
 			continue
 		end
 		local x, y, z = position(pilot.State)

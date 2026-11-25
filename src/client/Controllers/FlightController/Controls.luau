@@ -12,13 +12,16 @@ export type Input = {
 	Fast: boolean,
 	ManualLook: boolean,
 	Focused: boolean,
+	Walking: boolean,
+	Refresh: () -> (),
 }
 local Controls = {}
+local afoot = { Flight = true, Shock = true, Boost = true }
 
-local function listen(enabled: boolean)
+local function listen(enabled: boolean, walking: boolean)
 	for _, action in actions:GetChildren() do
 		if action:IsA("InputAction") then
-			action.Enabled = enabled
+			action.Enabled = enabled and (not walking or afoot[action.Name] == true)
 		end
 	end
 end
@@ -27,10 +30,20 @@ function Controls.Create(
 	trove: typeof(Trove.new()),
 	route: () -> (),
 	cycle: () -> (),
-	tumble: () -> ()
+	tumble: () -> (),
+	switch: () -> ()
 ): Input
-	local input: Input =
-		{ Yaw = 1.02, Pitch = math.rad(-9), Cruise = false, Fast = false, ManualLook = false, Focused = true }
+	local input: Input = {
+		Yaw = 1.02,
+		Pitch = math.rad(-9),
+		Cruise = false,
+		Fast = false,
+		ManualLook = false,
+		Focused = true,
+		Walking = false,
+		Refresh = function() end,
+	}
+	trove:Add(actions.Flight.Pressed:Connect(switch))
 	trove:Add(actions.Plot.Pressed:Connect(route))
 	trove:Add(actions.SelectCity.Pressed:Connect(cycle))
 	trove:Add(actions.Tumble.Pressed:Connect(tumble))
@@ -39,8 +52,10 @@ function Controls.Create(
 	local free, captured = false, false
 	local function refresh()
 		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		listen(input.Focused, input.Walking)
 		captured = keyboard
 			and input.Focused
+			and not input.Walking
 			and not free
 			and not GuiService.MenuIsOpen
 			and UserInputService:GetFocusedTextBox() == nil
@@ -57,12 +72,10 @@ function Controls.Create(
 	end))
 	trove:Add(UserInputService.WindowFocusReleased:Connect(function()
 		input.Focused = false
-		listen(false)
 		refresh()
 	end))
 	trove:Add(UserInputService.WindowFocused:Connect(function()
 		input.Focused = true
-		listen(true)
 		refresh()
 	end))
 	trove:Add(UserInputService.TextBoxFocused:Connect(refresh))
@@ -72,8 +85,9 @@ function Controls.Create(
 	trove:Add(function()
 		UserInputService.MouseBehavior = originalBehavior
 		UserInputService.MouseIconEnabled = originalIcon
-		listen(true)
+		listen(true, false)
 	end)
+	input.Refresh = refresh
 	refresh()
 	local function turn(delta: Vector2)
 		if delta == Vector2.zero then
@@ -85,7 +99,7 @@ function Controls.Create(
 	end
 	trove:Add(UserInputService.InputChanged:Connect(function(event: InputObject, handled: boolean)
 		local mouse = event.UserInputType == Enum.UserInputType.MouseMovement and captured
-		local touch = event.UserInputType == Enum.UserInputType.Touch and not handled
+		local touch = event.UserInputType == Enum.UserInputType.Touch and not handled and not input.Walking
 		if mouse or touch then
 			turn(Vector2.new(event.Delta.X, event.Delta.Y))
 		end

@@ -6,7 +6,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Catalog = require(script.Parent.Kit.Catalog)
 local Mesh = require(script.Parent.Kit.Mesh)
 
-export type Piece = { Proto: MeshPart, Offset: Vector3, Extent: Vector3, Slot: string }
+export type Piece = { Proto: MeshPart, Offset: Vector3, Extent: Vector3, Slot: string, Color: Color3? }
 export type Kit = { Supported: boolean, Ready: number, Modules: { [string]: { Piece } } }
 local Foundry = {}
 local materials: { [string]: Enum.Material } = {
@@ -64,18 +64,28 @@ local function fill(mesh: EditableMesh, surface: Mesh.Surface): (Vector3, Vector
 	return center, high - low
 end
 
-local function cast(name: string, slot: string, surface: Mesh.Surface): Piece
+local function cast(name: string, slot: string, surface: Mesh.Surface, finish: Mesh.Finish?): Piece
 	local mesh = AssetService:CreateEditableMesh()
 	local center, extent = fill(mesh, surface)
 	local status, content = AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
 	mesh:Destroy()
 	assert(status == Enum.CreateContentResult.Success, `Kit bake failed for {name}`)
-	local part = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+	local part = AssetService:CreateMeshPartAsync(content, {
+		CollisionFidelity = Enum.CollisionFidelity.Box,
+		FluidFidelity = Enum.FluidFidelity.UseCollisionGeometry,
+	})
 	part.Name = `{name}{slot}`
 	part.Anchored, part.CanTouch, part.CanQuery, part.CanCollide, part.CastShadow =
 		true, false, false, false, false
-	part.Material = materials[slot]
-	return { Proto = part, Offset = center, Extent = extent, Slot = slot }
+	part.Material = if finish then (Enum.Material :: any)[finish.Material] else materials[slot]
+	local tone = if finish then finish.Color else nil
+	return {
+		Proto = part,
+		Offset = center,
+		Extent = extent,
+		Slot = slot,
+		Color = if tone then Color3.fromRGB(tone[1], tone[2], tone[3]) else nil,
+	}
 end
 
 function Foundry.Create(cleanup: typeof(Trove.new())): Kit
@@ -95,7 +105,8 @@ function Foundry.Create(cleanup: typeof(Trove.new())): Kit
 			for _, slot in Mesh.Slots do
 				local surface = result.Surfaces[slot]
 				if surface then
-					local piece = cast(module.Name, slot, surface)
+					local piece =
+						cast(module.Name, slot, surface, if module.Finish then module.Finish[slot] else nil)
 					cleanup:Add(piece.Proto)
 					table.insert(pieces, piece)
 					task.wait()

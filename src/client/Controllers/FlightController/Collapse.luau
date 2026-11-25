@@ -23,6 +23,7 @@ type Site = { At: Vector3, Born: number, Until: number }
 type Piece = {
 	Part: MeshPart?,
 	Failed: boolean,
+	Gone: boolean,
 	Home: CFrame,
 	Foot: Vector3,
 	Tall: number,
@@ -346,6 +347,7 @@ local function finish(pool: Pool, piece: Piece)
 		cue(pool, 0, "Surge", aim(center + Vector3.yAxis * 40, Vector3.yAxis), 2 * piece.Mass)
 	end
 	mark(pool, center + Vector3.yAxis * 8, 50)
+	piece.Gone = true
 	if piece.Part then
 		piece.Part:Destroy()
 	end
@@ -359,6 +361,7 @@ local function fall(pool: Pool, request: Fall)
 	local piece: Piece = {
 		Part = nil,
 		Failed = false,
+		Gone = false,
 		Home = CFrame.identity,
 		Foot = base + Vector3.yAxis * request.Low,
 		Tall = request.High - request.Low,
@@ -388,6 +391,12 @@ local function fall(pool: Pool, request: Fall)
 	end
 	table.insert(pool.Pieces, piece)
 	request.Carve(function(part)
+		if piece.Gone then
+			if part then
+				part:Destroy()
+			end
+			return
+		end
 		if not part then
 			piece.Failed = true
 			return
@@ -547,6 +556,19 @@ function Collapse.Shock(pool: Pool, at: Vector3, radius: number)
 	if at.Y - floor < radius then
 		cue(pool, 0, "Ring", aim(Vector3.new(at.X, floor + 2, at.Z), Vector3.yAxis), 1)
 	end
+end
+
+function Collapse.Splash(pool: Pool, at: Vector3, reach: number)
+	cue(pool, 0, "Splash", aim(at, Vector3.yAxis), 10)
+	for index = 1, 6 do
+		local turn = index * math.pi / 3
+		local out = Vector3.new(math.cos(turn), 0, math.sin(turn))
+		cue(pool, 0.05 + index * 0.03, "Spray", aim(at + out * reach, out + Vector3.yAxis * 1.4), 7)
+	end
+end
+
+function Collapse.Skim(pool: Pool, at: Vector3?, rate: number)
+	Effects.Stream(pool.Bank, "Skim", 1, if at then aim(at, Vector3.yAxis) else nil, rate)
 end
 
 function Collapse.Update(pool: Pool, dt: number, eye: Vector3, hero: Vector3)

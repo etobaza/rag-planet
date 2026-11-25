@@ -13,6 +13,7 @@ export type Pilot = {
 	LastInput: number,
 	Ready: boolean,
 	ShockAt: number,
+	Walking: boolean,
 }
 
 return {}

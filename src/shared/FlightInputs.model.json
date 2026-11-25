@@ -212,6 +212,29 @@
       "Properties": {
         "Type": "Bool"
       }
+    },
+    {
+      "Name": "Flight",
+      "ClassName": "InputAction",
+      "Properties": {
+        "Type": "Bool"
+      },
+      "Children": [
+        {
+          "Name": "Keyboard",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "E"
+          }
+        },
+        {
+          "Name": "Gamepad",
+          "ClassName": "InputBinding",
+          "Properties": {
+            "KeyCode": "DPadUp"
+          }
+        }
+      ]
     }
   ]
 }

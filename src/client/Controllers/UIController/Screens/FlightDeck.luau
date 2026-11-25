@@ -15,11 +15,13 @@ local function command(
 	width: number,
 	primary: boolean,
 	order: number,
-	press: () -> ()
+	press: () -> (),
+	shown: (() -> boolean)?
 ): GuiObject
 	return create("TextButton")({
 		Name = name,
 		Text = title,
+		Visible = shown or true,
 		LayoutOrder = order,
 		Size = UDim2.fromOffset(width, 60),
 		FontFace = Theme.Fonts.Bold,
@@ -128,6 +130,9 @@ local FlightDeck: Types.Screen = {
 			local _, _, value = flight:GetReadout()
 			return value .. "   ›"
 		end
+		local function aloft(): boolean
+			return not flight:IsWalking()
+		end
 		local function route(): string
 			local _, _, _, active = flight:GetReadout()
 			return if active then "Cancel" else "Set course"
@@ -172,8 +177,14 @@ local FlightDeck: Types.Screen = {
 				}),
 				create("Frame")({
 					Name = "Navigation",
-					AnchorPoint = Vector2.new(0, 1),
-					Position = UDim2.new(0, 20, 1, -18),
+					AnchorPoint = function()
+						return Vector2.new(if touch and not aloft() then 0.5 else 0, 1)
+					end,
+					Position = function()
+						return if touch and not aloft()
+							then UDim2.new(0.5, 0, 1, -18)
+							else UDim2.new(0, 20, 1, -18)
+					end,
 					Size = UDim2.fromOffset(500, 0),
 					AutomaticSize = Enum.AutomaticSize.Y,
 					BackgroundTransparency = 1,
@@ -185,7 +196,9 @@ local FlightDeck: Types.Screen = {
 						}),
 						create("ScrollingFrame")({
 							Name = "FlightChart",
-							Visible = chart,
+							Visible = function()
+								return chart() and aloft()
+							end,
 							LayoutOrder = 0,
 							Size = UDim2.fromOffset(194, 154),
 							AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -197,7 +210,16 @@ local FlightDeck: Types.Screen = {
 						}),
 						Label({
 							Name = "Controls",
+							Visible = function()
+								return aloft() or not touch
+							end,
 							Text = function()
+								if not aloft() then
+									return if UserInputService.PreferredInput
+											== Enum.PreferredInput.Gamepad
+										then "Stick  Walk     A  Jump     RT  Sprint     D-pad up  Fly"
+										else "WASD  Walk    Space  Jump    Hold Shift  Sprint    E  Fly"
+								end
 								if status() == "TUMBLING" then
 									return if touch
 										then "Tap Tumble to recover"
@@ -213,8 +235,8 @@ local FlightDeck: Types.Screen = {
 									return "Sticks  Fly / aim     RT  Boost     LT  Shockwave"
 								end
 								return if context.Size().X < 780
-									then "Mouse  Look    Q  Cursor    Hold Shift  Boost"
-									else "WASD  Fly    Mouse  Look    Q  Cursor    F  Ragdoll    Hold Shift  Boost"
+									then "Mouse  Look    Q  Cursor    Hold Shift  Boost    E  Walk"
+									else "WASD  Fly    Mouse  Look    Q  Cursor    F  Ragdoll    Hold Shift  Boost    E  Walk"
 							end,
 							TextSize = Theme.TextSize.Caption,
 							Outlined = true,
@@ -222,7 +244,8 @@ local FlightDeck: Types.Screen = {
 						}),
 						create("Frame")({
 							Name = "Destinations",
-							Size = UDim2.fromOffset(390, 60),
+							Size = UDim2.fromOffset(0, 60),
+							AutomaticSize = Enum.AutomaticSize.X,
 							BackgroundTransparency = 1,
 							LayoutOrder = 2,
 							[1] = {
@@ -245,16 +268,30 @@ local FlightDeck: Types.Screen = {
 								),
 								command("Destination", target, 139, false, 1, function()
 									chart(not chart())
-								end),
+								end, aloft),
 								command("Navigate", route, 108, false, 2, function()
 									flight:Route()
-								end),
+								end, aloft),
+								command(
+									"Mode",
+									function()
+										return if aloft() then "Walk" else "Fly"
+									end,
+									76,
+									false,
+									4,
+									function()
+										flight:Switch()
+									end
+								),
 							},
 						}),
 						create("Frame")({
 							Name = "TouchFlight",
 							Size = UDim2.fromOffset(330, 60),
-							Visible = touch,
+							Visible = function()
+								return touch and aloft()
+							end,
 							BackgroundTransparency = 1,
 							LayoutOrder = 3,
 							[1] = {

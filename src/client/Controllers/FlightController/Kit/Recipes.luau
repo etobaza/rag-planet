@@ -18,6 +18,9 @@ export type Plan = {
 	Palette: Palette,
 	Escape: boolean,
 	Seed: number,
+	Blind: number,
+	Shops: number,
+	District: number,
 }
 
 local sash, pier, wide, balcony = 0, 1, 2, 3
@@ -71,6 +74,32 @@ local palettes: { Palette } = {
 		Dark = dark,
 		Masonry = "Brick",
 	},
+	{
+		Wall = { 86, 96, 108 },
+		Trim = { 150, 158, 164 },
+		Glass = { 52, 88, 116 },
+		Metal = { 40, 44, 48 },
+		Dark = dark,
+		Masonry = "Limestone",
+	},
+	{
+		Wall = { 212, 208, 198 },
+		Trim = { 178, 174, 166 },
+		Glass = { 38, 54, 68 },
+		Metal = { 70, 72, 76 },
+		Dark = dark,
+		Masonry = "Brick",
+	},
+}
+local zoning: { { { number } } } = {
+	{ { pier, wide, wide, pier }, { 7, 4, 5, 7, 8 } },
+	{ { pier, wide, pier, sash }, { 5, 4, 7, 3, 8 } },
+	{ { sash, balcony, sash, balcony }, { 1, 2, 3, 5, 8 } },
+	{ { sash, sash, balcony, sash }, { 2, 6, 1, 6 } },
+	{ { balcony, sash }, { 2 } },
+	{ { wide, pier, wide, sash }, { 3, 4, 6, 8 } },
+	{ { wide, pier, wide, wide }, { 6, 2, 4 } },
+	{ { sash, sash, wide, balcony }, { 1, 3, 8, 2, 5 } },
 }
 
 Recipes.Palettes = palettes
@@ -91,29 +120,67 @@ local function hash(a: number, b: number, c: number): number
 	return bit32.bxor(bits, bit32.rshift(bits, 13)) / 4294967296
 end
 
-function Recipes.Plan(x: number, z: number, seed: number): Plan
+function Recipes.Plan(
+	x: number,
+	z: number,
+	seed: number,
+	front: number?,
+	blind: number?,
+	shops: number?,
+	district: number?
+): Plan
 	local style = math.floor(hash(x, z, seed + 101) * 4)
 	local tone = math.floor(hash(x, z, seed + 401) * #palettes) + 1
+	local zone = if district then zoning[district] else nil
+	if zone then
+		style = zone[1][math.floor(hash(x, z, seed + 101) * #zone[1]) + 1]
+		tone = zone[2][math.floor(hash(x, z, seed + 401) * #zone[2]) + 1]
+	end
 	return {
 		Style = style,
-		Front = math.floor(hash(z, x, seed + 211) * 4),
+		Front = front or math.floor(hash(z, x, seed + 211) * 4),
 		Phase = math.floor(hash(x, z, seed + 307) * 3),
 		Tone = tone,
 		Palette = palettes[tone],
 		Escape = (style == sash or style == balcony) and hash(z, x, seed + 503) < 0.6,
 		Seed = math.floor(hash(x, z, seed + 601) * 65536),
+		Blind = blind or 0,
+		Shops = shops or 15,
+		District = district or 0,
 	}
+end
+
+local function shop(plan: Plan, side: number, u: number): string
+	local roll = hash(u, side, plan.Seed + 23)
+	local district = plan.District
+	if district == 4 then
+		return if roll < 0.55 then "ShutterFront" elseif roll < 0.8 then "BodegaFront" else "Storefront"
+	elseif district == 6 or district == 7 then
+		return if roll < 0.5 then "ShutterFront" else "Storefront"
+	elseif district == 3 or district == 5 or district == 8 then
+		if plan.Seed % 10 < 7 then
+			return "StoopBay"
+		end
+		return if roll < 0.4 then "BodegaFront" elseif roll < 0.55 then "ShutterFront" else "Storefront"
+	end
+	return if roll < 0.12 then "BodegaFront" else "Storefront"
 end
 
 local function ground(plan: Plan, side: number, u: number, across: number): string
 	local facing = (side - plan.Front) % 4
+	if facing ~= 0 and not bit32.btest(plan.Shops, bit32.lshift(1, side)) then
+		if u == 0 then
+			return "ServiceBay"
+		end
+		return if plan.Style == 1 then "PierBay" elseif plan.Style == 2 then "WideBay" else "SashBay"
+	end
 	if facing == 0 then
-		return if u == across // 2 then "Entrance" else "Storefront"
+		return if u == across // 2 then "Entrance" else shop(plan, side, u)
 	end
 	if facing == 2 then
 		return if u == 0 then "ServiceBay" else "BlankBay"
 	end
-	return if u == across - 1 then "ServiceBay" else "Storefront"
+	return if u == across - 1 then "ServiceBay" else shop(plan, side, u)
 end
 
 Recipes.Noise = hash
@@ -142,6 +209,9 @@ function Recipes.Tile(
 	across: number,
 	layers: number
 ): string
+	if volume == 1 and bit32.btest(plan.Blind, bit32.lshift(1, side)) then
+		return "BlankBay"
+	end
 	if volume == 1 and v == 0 then
 		return ground(plan, side, u, across)
 	end
@@ -171,6 +241,9 @@ function Recipes.Overlay(
 	layers: number
 ): string?
 	if not plan.Escape or volume ~= 1 or layers > 14 or v == 0 or v >= layers - 1 then
+		return nil
+	end
+	if bit32.btest(plan.Blind, bit32.lshift(1, side)) then
 		return nil
 	end
 	if (side - plan.Front) % 4 ~= 1 or across < 2 then

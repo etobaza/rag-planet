@@ -1,28 +1,25 @@
 --!strict
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Pilot = {}
 local neutral = CFrame.identity
 
 local skeleton = {
-	{ "Root", "HumanoidRootPart", "LowerTorso" },
-	{ "Waist", "LowerTorso", "UpperTorso" },
-	{ "Neck", "UpperTorso", "Head" },
-	{ "LeftShoulder", "UpperTorso", "LeftUpperArm" },
-	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm" },
-	{ "LeftWrist", "LeftLowerArm", "LeftHand" },
-	{ "RightShoulder", "UpperTorso", "RightUpperArm" },
-	{ "RightElbow", "RightUpperArm", "RightLowerArm" },
-	{ "RightWrist", "RightLowerArm", "RightHand" },
-	{ "LeftHip", "LowerTorso", "LeftUpperLeg" },
-	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg" },
-	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot" },
-	{ "RightHip", "LowerTorso", "RightUpperLeg" },
-	{ "RightKnee", "RightUpperLeg", "RightLowerLeg" },
-	{ "RightAnkle", "RightLowerLeg", "RightFoot" },
+	{ "Waist", "UpperTorso" },
+	{ "Neck", "Head" },
+	{ "LeftShoulder", "LeftUpperArm" },
+	{ "LeftElbow", "LeftLowerArm" },
+	{ "LeftWrist", "LeftHand" },
+	{ "RightShoulder", "RightUpperArm" },
+	{ "RightElbow", "RightLowerArm" },
+	{ "RightWrist", "RightHand" },
+	{ "LeftHip", "LeftUpperLeg" },
+	{ "LeftKnee", "LeftLowerLeg" },
+	{ "LeftAnkle", "LeftFoot" },
+	{ "RightHip", "RightUpperLeg" },
+	{ "RightKnee", "RightLowerLeg" },
+	{ "RightAnkle", "RightFoot" },
 }
 local angles = {
-	Vector3.zero,
 	Vector3.new(-0.08, 0.05, 0),
 	Vector3.new(0.65, -0.04, 0),
 	Vector3.new(-0.22, 0, -0.15),
@@ -38,12 +35,11 @@ local angles = {
 	Vector3.new(-0.08, 0, 0),
 	Vector3.new(-0.12, 0, 0),
 }
-local swing = { 0, 0.25, 0.35, 1.15, 0.85, 0.35, 1.15, 0.85, 0.35, 0.82, 0.78, 0.36, 0.82, 0.78, 0.36 }
-type Joint = { Parent: number, From: CFrame, To: CFrame, Angle: CFrame, Flight: CFrame }
+local swing = { 0.25, 0.35, 1.15, 0.85, 0.35, 1.15, 0.85, 0.35, 0.82, 0.78, 0.36, 0.82, 0.78, 0.36 }
+type Joint = { Motor: Motor6D, Angle: CFrame, Flight: CFrame, Swing: number }
 export type Rig = {
 	Model: Model,
-	Parts: { BasePart },
-	Frames: { CFrame },
+	Root: BasePart,
 	Joints: { Joint },
 	Trails: { Trail },
 	Spin: number,
@@ -55,6 +51,7 @@ local function trail(hand: BasePart): Trail
 	a.Position, b.Position = Vector3.new(-0.18, -0.15, 0), Vector3.new(0.18, -0.15, 0)
 	a.Parent, b.Parent = hand, hand
 	local value = Instance.new("Trail")
+	value.Name = "FlightTrail"
 	value.Attachment0, value.Attachment1 = a, b
 	value.Color = ColorSequence.new(Color3.fromRGB(144, 235, 248), Color3.fromRGB(225, 223, 199))
 	value.Transparency = NumberSequence.new(0.32, 1)
@@ -63,65 +60,62 @@ local function trail(hand: BasePart): Trail
 	return value
 end
 
-local function assemble(rig: Rig): boolean
-	local template = ReplicatedStorage:FindFirstChild("FlightRig")
-	if not template or not template:IsA("Model") then
-		return false
+function Pilot.Bind(model: Model): Rig?
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return nil
 	end
-	for _, spec in skeleton do
-		local a, b = template:FindFirstChild(spec[2]), template:FindFirstChild(spec[3])
-		local name = spec[1] .. "RigAttachment"
-		if not a or not b or not a:FindFirstChild(name) or not b:FindFirstChild(name) then
-			return false
+	local rig: Rig = { Model = model, Root = root, Joints = {}, Trails = {}, Spin = 0, Roll = neutral }
+	for index, spec in skeleton do
+		local part = model:FindFirstChild(spec[2])
+		local motor = part and part:FindFirstChild(spec[1])
+		if motor and motor:IsA("Motor6D") then
+			local angle = angles[index]
+			table.insert(rig.Joints, {
+				Motor = motor,
+				Angle = neutral,
+				Flight = CFrame.Angles(angle.X, angle.Y, angle.Z),
+				Swing = swing[index],
+			})
 		end
 	end
-	local body = template:Clone()
-	local root = body:FindFirstChild("HumanoidRootPart") :: BasePart
-	local indices = { HumanoidRootPart = 1 } :: { [string]: number }
-	rig.Parts[1] = root
-	for i, spec in skeleton do
-		local child = body:FindFirstChild(spec[3]) :: BasePart
-		local parentIndex = indices[spec[2]]
-		local name = spec[1] .. "RigAttachment"
-		local from = rig.Parts[parentIndex]:FindFirstChild(name) :: Attachment
-		local to = child:FindFirstChild(name) :: Attachment
-		local angle = angles[i]
-		rig.Joints[i] = {
-			Parent = parentIndex,
-			From = from.CFrame,
-			To = to.CFrame:Inverse(),
-			Angle = CFrame.identity,
-			Flight = CFrame.Angles(angle.X, angle.Y, angle.Z),
-		}
-		rig.Parts[i + 1], indices[spec[3]] = child, i + 1
+	for _, name in { "LeftHand", "RightHand" } do
+		local hand = model:FindFirstChild(name)
+		if hand and hand:IsA("BasePart") then
+			table.insert(rig.Trails, trail(hand))
+		end
 	end
-	for _, hand in { "LeftHand", "RightHand" } do
-		table.insert(rig.Trails, trail(body:FindFirstChild(hand) :: BasePart))
-	end
-	body.Name = "Rig"
-	body.Parent = rig.Model
-	return true
+	return rig
 end
 
-function Pilot.Create(parent: Instance): Rig
-	local model = Instance.new("Model")
-	model.Name = "FlightSuit"
+function Pilot.Copy(character: Model, parent: Instance): Rig?
+	character.Archivable = true
+	local model = character:Clone()
+	character.Archivable = false
+	if not model then
+		return nil
+	end
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") or item:IsA("Trail") or item:IsA("ForceField") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.CanCollide, item.CanTouch, item.CanQuery = false, false, false
+			item.Anchored = item.Name == "HumanoidRootPart"
+		elseif item:IsA("Humanoid") then
+			item.EvaluateStateMachine = false
+			item.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		end
+	end
+	local rig = Pilot.Bind(model)
+	if not rig then
+		model:Destroy()
+		return nil
+	end
 	model.Parent = parent
-	return {
-		Model = model,
-		Parts = {},
-		Frames = {},
-		Joints = {},
-		Trails = {},
-		Spin = 0,
-		Roll = CFrame.identity,
-	}
+	return rig
 end
 
 function Pilot.Update(rig: Rig, frame: CFrame, tumble: number, speed: number, dt: number)
-	if #rig.Parts == 0 and not assemble(rig) then
-		return
-	end
 	local loose = tumble > 0
 	local blend = 1 - math.exp(-dt * 12)
 	local extended = math.clamp(speed / 55, 0, 1)
@@ -131,24 +125,34 @@ function Pilot.Update(rig: Rig, frame: CFrame, tumble: number, speed: number, dt
 		rig.Spin = 0
 	end
 	local t = rig.Spin
-	local roll = if loose then CFrame.Angles(t, 0.26 * math.sin(t), t * 0.6) else CFrame.identity
+	local roll = if loose then CFrame.Angles(t, 0.26 * math.sin(t), t * 0.6) else neutral
 	rig.Roll = rig.Roll:Lerp(roll, blend)
-	rig.Frames[1] = frame * rig.Roll
-	for i, joint in rig.Joints do
-		local amplitude = swing[i]
+	rig.Root.CFrame = frame * rig.Roll
+	for index, joint in rig.Joints do
+		local amplitude = joint.Swing
 		local goal = if loose
 			then CFrame.Angles(
-				math.sin(t * 1.8 + i) * amplitude,
-				math.sin(t + i) * amplitude * 0.32,
-				math.cos(t * 1.4 + i) * amplitude * 0.58
+				math.sin(t * 1.8 + index) * amplitude,
+				math.sin(t + index) * amplitude * 0.32,
+				math.cos(t * 1.4 + index) * amplitude * 0.58
 			)
 			else neutral:Lerp(joint.Flight, extended)
 		joint.Angle = joint.Angle:Lerp(goal, blend)
-		rig.Frames[i + 1] = rig.Frames[joint.Parent] * joint.From * joint.Angle * joint.To
+		joint.Motor.Transform = joint.Angle
 	end
-	workspace:BulkMoveTo(rig.Parts, rig.Frames, Enum.BulkMoveMode.FireCFrameChanged)
 	for _, plume in rig.Trails do
 		plume.Enabled = speed > 75
+	end
+end
+
+function Pilot.Rest(rig: Rig)
+	rig.Spin, rig.Roll = 0, neutral
+	for _, joint in rig.Joints do
+		joint.Angle = neutral
+		joint.Motor.Transform = neutral
+	end
+	for _, plume in rig.Trails do
+		plume.Enabled = false
 	end
 end
 

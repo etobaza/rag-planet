@@ -53,6 +53,11 @@ function Motion.Receive(
 		Planet.Radius + visual.Altitude
 	)
 	track.Error = Vector3.new(east, target.Altitude - visual.Altitude, -north)
+	if east * east + north * north > Planet.WrapRadius ^ 2 then
+		visual.Latitude, visual.Longitude, visual.Altitude =
+			target.Latitude, target.Longitude, target.Altitude
+		track.Error = Vector3.zero
+	end
 	if tumble > 0 and visual.Tumble == 0 then
 		visual.Velocity = velocity
 	end

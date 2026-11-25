@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Atlas = require(script.Parent.Atlas)
 local Skyline = require(script.Parent.Skyline)
+local Flight = require(ReplicatedStorage.World.Flight)
 local DistantCity = {}
 
 function DistantCity.Create(parent: Folder, cleanup: any, atlas: Atlas.Atlas)
@@ -48,6 +49,7 @@ function DistantCity.Create(parent: Folder, cleanup: any, atlas: Atlas.Atlas)
 		local visibility = fadeIn
 			* math.clamp((horizon - distance) / 20000, 0, 1)
 			* math.clamp((95000 - alt) / 20000, 0, 1)
+			* math.clamp((Flight.Reach(alt) - 2500 - distance) / 5000, 0, 1)
 		local nextCity = if visibility > 0 and #towers[city] > 0 then city else 0
 		if active ~= nextCity then
 			if active > 0 then

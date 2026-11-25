@@ -4,12 +4,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Structure = require(ReplicatedStorage.World.Structure)
 local ImpactWire = require(ReplicatedStorage.World.ImpactWire)
+local Works = require(ReplicatedStorage.World.Works)
 local CityMesh = require(script.Parent.CityMesh)
 local CityScene = require(script.Parent.CityScene)
 local Collapse = require(script.Parent.Collapse)
 local Dressing = require(script.Parent.Dressing)
 local Wrecks = require(script.Parent.Wrecks)
-local Recipes = require(script.Parent.Kit.Recipes)
+local Lots = require(script.Parent.Lots)
 
 type Scene = typeof(CityScene.Create(Instance.new("Folder"), nil :: any))
 type Item = { City: number, Now: number, Effects: boolean, Change: ImpactWire.Change }
@@ -57,8 +58,9 @@ local function show(
 	before: number
 )
 	local x, z, grid = change.X, change.Z, wreck.Grid
-	local origin = Vector3.new(x * Planet.Cell * s, Planet.RenderHeight, z * Planet.Cell * s)
-	local wall = CityMesh.Wall(Recipes.Plan(x, z, Planet.Cities[city].Seed))
+	local plan, east, south = Lots.Plan(city, x, z)
+	local origin = Vector3.new(east * s, Planet.RenderHeight, south * s)
+	local wall = CityMesh.Wall(plan)
 	local whole = wreck.Alive == 0 and before == grid.Count
 	local dropped = Structure.Count(fallen)
 	local blasted = before - wreck.Alive - dropped
@@ -100,6 +102,73 @@ local function show(
 	})
 end
 
+local concrete = Color3.fromRGB(176, 172, 164)
+
+local function ruin(
+	scene: Scene,
+	debris: Collapse.Pool,
+	city: number,
+	change: ImpactWire.Change,
+	site: Works.Site,
+	fallen: buffer
+)
+	local huge = math.huge
+	local x0, z0, x1, z1, low, high = huge, huge, -huge, -huge, huge, -huge
+	local count = 0
+	local anchor = Vector3.new(site.X * Planet.Cell * s, Planet.RenderHeight, site.Z * Planet.Cell * s)
+	for piece = 1, site.Count do
+		if not Works.Live(site, fallen, piece) then
+			continue
+		end
+		local a, b, c, d, e, f = Works.Box(site, piece)
+		x0, z0, x1, z1 = math.min(x0, a), math.min(z0, b), math.max(x1, c), math.max(z1, d)
+		low, high = math.min(low, e), math.max(high, f)
+		count += 1
+		if count <= 4 then
+			local middle = anchor + Vector3.new((a + c) / 2, (e + f) / 2, (b + d) / 2) * s
+			local size = math.min(c - a, d - b, 24)
+			Collapse.Burst(debris, middle + Vector3.yAxis * size * s, middle, size * s, 6, concrete, false)
+		end
+	end
+	if count == 0 then
+		return
+	end
+	local shape = assert(change.Shape, "A hit needs a shape")
+	local from = Vector3.new(shape[1], shape[2], shape[3])
+	local to = Vector3.new(
+		math.clamp(shape[4], x0, x1),
+		math.clamp(shape[5], low, high),
+		math.clamp(shape[6], z0, z1)
+	)
+	local shock = (Vector3.new(shape[4], shape[5], shape[6]) - from).Magnitude < 0.5
+	Collapse.Burst(
+		debris,
+		anchor + from * s,
+		anchor + to * s,
+		math.min(shape[7], 20) * s,
+		8 * count,
+		concrete,
+		shock
+	)
+	local x, z = change.X, change.Z
+	Collapse.Fall(debris, {
+		Origin = anchor + Vector3.new((x0 + x1) / 2, 0, (z0 + z1) / 2) * s,
+		Width = (x1 - x0) * s,
+		Depth = (z1 - z0) * s,
+		Low = low * s,
+		High = high * s,
+		Rest = 0,
+		Whole = false,
+		Wall = concrete,
+		Carve = function(done)
+			CityScene.Wreckage(scene, city, x, z, fallen, debris.Root, done)
+		end,
+		Fresh = function()
+			return CityScene.Mended(scene, city, x, z)
+		end,
+	})
+end
+
 local function apply(scene: Scene, debris: Collapse.Pool, dressing: Dressing.State, item: Item)
 	local city, change = item.City, item.Change
 	local x, z = change.X, change.Z
@@ -108,6 +177,13 @@ local function apply(scene: Scene, debris: Collapse.Pool, dressing: Dressing.Sta
 	local before = if standing and change.Kind == ImpactWire.Hit then standing.Alive else -1
 	local wreck, fallen = Wrecks.Apply(scene.Wrecks, city, change, item.Now, near)
 	CityScene.Damage(scene, city, x, z)
+	local site = Wrecks.Site(city, x, z)
+	if site then
+		if wreck and fallen and wreck.Alive < (if before < 0 then wreck.Grid.Count else before) then
+			ruin(scene, debris, city, change, site, fallen)
+		end
+		return
+	end
 	Dressing.Touch(dressing, city, x, z)
 	if wreck and fallen and wreck.Alive < (if before < 0 then wreck.Grid.Count else before) then
 		show(

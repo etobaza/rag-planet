@@ -16,6 +16,11 @@ local Images = {
 		SmokeTrail = "rbxassetid://74452813086766",
 		Sparks = "rbxassetid://74264668342294",
 	},
+	Water = {
+		Foam = "rbxassetid://126987512013482",
+		Ripples = "rbxassetid://133552050115381",
+		Swell = "rbxassetid://91311187759123",
+	},
 }
 
 return Images

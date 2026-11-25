@@ -10,9 +10,9 @@ type Target = { Name: string, Id: number, Ray: Vector3, Distance: number }
 export type Pin = { Text: string, X: number, Y: number, Angle: number, Edge: boolean }
 local landmarks = {
 	{ Name = "City center", X = 0, Z = 0 },
-	{ Name = "Riverfront", X = 14, Z = 8 },
-	{ Name = "North district", X = -6, Z = -23 },
-	{ Name = "West district", X = -25, Z = 11 },
+	{ Name = "East borough", X = 22, Z = 0 },
+	{ Name = "North end", X = -6, Z = -30 },
+	{ Name = "South point", X = -4, Z = 40 },
 }
 
 local function surface(
@@ -33,27 +33,16 @@ local function destination(state: Flight.State, id: number): Target
 	local city = Planet.Cities[id]
 	if city then
 		return surface(state, city.Latitude, city.Longitude, Planet.SpawnAltitude, name, id)
-	elseif id == Flight.DiveId then
-		return surface(state, math.rad(38), math.rad(-65), -2450, name, id)
 	end
-	local body = Flight.Bodies[id - Flight.OrbitId]
-	local ray = if body
-		then Flight.Relative(state, body)
-		else Vector3.yAxis
-			* ((if id == Flight.OrbitId then Planet.OrbitAltitude else Planet.MaxAltitude) - state.Altitude)
-	return { Name = name, Id = id, Ray = ray, Distance = ray.Magnitude }
+	local ray = Vector3.yAxis * (Planet.OrbitAltitude - state.Altitude)
+	return { Name = name, Id = id, Ray = ray, Distance = math.abs(ray.Y) }
 end
 
-function Waypoints.Nearest(
-	state: Flight.State,
-	cityId: number,
-	distance: number,
-	selected: number
-): { Target }
+function Waypoints.Nearest(state: Flight.State, distance: number, selected: number): { Target }
 	local targets: { Target } = {}
-	local localAreas = distance < Planet.ApproachDistance and state.Altitude < 9500
+	local localAreas = distance < Planet.WrapRadius and state.Altitude < 9500
 	if localAreas then
-		local city = Planet.Cities[cityId]
+		local city = Planet.Cities[1]
 		for _, point in landmarks do
 			local lat, lon = Geodesy.Offset(
 				city.Latitude,
@@ -69,19 +58,10 @@ function Waypoints.Nearest(
 		end
 	end
 	for id = 1, Flight.Destinations do
-		local isSurface = id < Flight.OrbitId or id == Flight.DiveId
-		if
-			id == selected
-			or (isSurface and state.Altitude < Planet.OrbitAltitude * 2 and not (localAreas and id == cityId))
-			or (not isSurface and state.Altitude > 95000)
-		then
+		local isSurface = id < Flight.OrbitId
+		if id == selected or (isSurface and not localAreas) or (not isSurface and state.Altitude > 95000) then
 			local target = destination(state, id)
-			local body = Flight.Bodies[id - Flight.OrbitId]
-			local arrival = if body
-				then body.Radius * 2.8
-				elseif id == Flight.OrbitId then 1000
-				else Planet.Cell * 2
-			if target.Distance > arrival then
+			if target.Distance > (if isSurface then Planet.Cell * 2 else 1000) then
 				table.insert(targets, target)
 			end
 		end
@@ -97,11 +77,7 @@ function Waypoints.Nearest(
 end
 
 local function range(distance: number): string
-	if distance >= 1e12 then
-		return string.format("%.1f AU", distance / 1.496e11)
-	elseif distance >= 1e8 then
-		return string.format("%.1f M km", distance / 1e9)
-	elseif distance >= 100000 then
+	if distance >= 100000 then
 		return string.format("%.0f km", distance / 1000)
 	elseif distance >= 1000 then
 		return string.format("%.1f km", distance / 1000)

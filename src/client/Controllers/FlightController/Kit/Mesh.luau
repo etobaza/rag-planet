@@ -2,9 +2,17 @@
 
 local Mesh = { Slots = table.freeze({ "Wall", "Trim", "Glass", "Metal", "Dark" }) }
 
-export type Socket = "Wall" | "Ground" | "Wound" | "Overlay" | "Corner" | "Roof"
+export type Socket = "Wall" | "Ground" | "Wound" | "Overlay" | "Corner" | "Roof" | "Street"
+export type Finish = { Color: { number }, Material: string }
 export type Surface = { Quads: { number }, Shades: { number } }
-export type Result = { Surfaces: { [string]: Surface }, Low: { number }, High: { number }, Quads: number }
+export type Result = {
+	Surfaces: { [string]: Surface },
+	Low: { number },
+	High: { number },
+	Quads: number,
+	Solids: { number },
+}
+local solids: { [{ any }]: { number } } = setmetatable({}, { __mode = "k" }) :: any
 
 local Face = {}
 Face.__index = Face
@@ -15,6 +23,10 @@ export type Module = {
 	Socket: Socket,
 	Size: { number },
 	Build: (base: Face) -> (),
+	Finish: { [string]: Finish }?,
+	Proxy: { { number } }?,
+	Free: boolean?,
+	Organic: boolean?,
 }
 export type Sides = { Front: Face, Back: Face, Left: Face, Right: Face, Top: Face, Bottom: Face }
 
@@ -190,6 +202,10 @@ function Mesh.Block(anchor: Face, low: { number }, high: { number }, slot: strin
 	local x0, y0, z0, x1, y1, z1 = low[1], low[2], low[3], high[1], high[2], high[3]
 	defect(x1 > x0 and y1 > y0 and z1 > z0, "a block needs its high corner above its low corner")
 	defect(table.find(Mesh.Slots, slot), `unknown slot {slot}`)
+	local list = solids[anchor.Faces]
+	if list then
+		table.move({ x0, y0, z0, x1, y1, z1 }, 1, 6, #list + 1, list)
+	end
 	return {
 		Front = quad(anchor, slot, { x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1 }),
 		Back = quad(anchor, slot, { x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0 }),
@@ -211,6 +227,16 @@ function Mesh.Beam(
 	local ax, ay, az = to[1] - from[1], to[2] - from[2], to[3] - from[3]
 	local length = math.sqrt(ax * ax + ay * ay + az * az)
 	defect(length > 1e-6 and width > 0 and height > 0, "a beam needs a length and a section")
+	local reach = math.max(width, height) / 2
+	local list = solids[anchor.Faces] or {}
+	table.move({
+		math.min(from[1], to[1]) - reach,
+		math.min(from[2], to[2]) - reach,
+		math.min(from[3], to[3]) - reach,
+		math.max(from[1], to[1]) + reach,
+		math.max(from[2], to[2]) + reach,
+		math.max(from[3], to[3]) + reach,
+	}, 1, 6, #list + 1, list)
 	ax, ay, az = ax / length, ay / length, az / length
 	local sx, sy, sz = az, 0, -ax
 	if math.abs(ay) > 0.999 then
@@ -245,14 +271,14 @@ end
 
 local function start(socket: Socket, size: { number }): { number }
 	local w, h, d = size[1], size[2], size[3]
-	if socket == "Corner" or socket == "Roof" then
+	if socket == "Corner" or socket == "Roof" or socket == "Street" then
 		return { 0, 0, d, w, 0, d, w, 0, 0, 0, 0, 0 }
 	end
 	return { 0, 0, 0, w, 0, 0, w, h, 0, 0, h, 0 }
 end
 
 local function onSocket(module: Module, c: { number }): boolean
-	local flat = module.Socket == "Corner" or module.Socket == "Roof"
+	local flat = module.Socket == "Corner" or module.Socket == "Roof" or module.Socket == "Street"
 	local plane, across = if flat then 2 else 3, if flat then 3 else 2
 	for index = 0, 3 do
 		local along, other = c[index * 3 + 1], c[index * 3 + across]
@@ -271,12 +297,14 @@ end
 
 function Mesh.Build(module: Module): Result
 	local faces: { Face } = {}
+	solids[faces] = {}
 	module.Build(make(faces, start(module.Socket, module.Size), "Wall", 1))
 	local result: Result = {
 		Surfaces = {},
 		Low = { math.huge, math.huge, math.huge },
 		High = { -math.huge, -math.huge, -math.huge },
 		Quads = 0,
+		Solids = solids[faces],
 	}
 	for _, face in faces do
 		if face.Used or onSocket(module, face.Corners) then
@@ -307,6 +335,7 @@ local reach: { [Socket]: { number } } = {
 	Overlay = { 0, 0, 1.3 },
 	Corner = { 0.85, 1, 0.85 },
 	Roof = { 0, 7, 0 },
+	Street = { 0, 14, 0 },
 }
 
 function Mesh.Envelope(module: Module): { number }

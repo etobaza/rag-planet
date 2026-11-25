@@ -7,8 +7,8 @@ local module: Mesh.Module = {
 	Socket = "Roof",
 	Size = { 6, 0, 6 },
 	Build = function(base)
-		for index, patch in base:Paint("Trim", 0.7):Extrude(0.1):Grid(3, 3) do
-			patch:Paint("Trim", 0.62 + 0.06 * ((index * 5) % 4))
+		for index, patch in base:Paint("Wall", 0.5):Extrude(0.1):Grid(3, 3) do
+			patch:Paint("Wall", 0.46 + 0.03 * ((index * 5) % 4))
 		end
 		Mesh.Beam(base, { 0.9, 0.5, 1.3 }, { 4.6, 1.5, 2.1 }, 2, 0.22, "Trim")
 		Mesh.Beam(base, { 1.2, 0.45, 4.6 }, { 3.6, 1.05, 4.2 }, 1.5, 0.2, "Trim")

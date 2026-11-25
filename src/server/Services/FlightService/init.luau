@@ -3,9 +3,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerStorage = game:GetService("ServerStorage")
+local PhysicsService = game:GetService("PhysicsService")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Flight = require(ReplicatedStorage.World.Flight)
+local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
@@ -22,6 +23,53 @@ local actionLimit = RateLimit.new(5, 1)
 local services: { [string]: any } = {}
 local trove: typeof(Trove.new())? = nil
 local originalAutoLoads = true
+local crowd = "Pilots"
+
+local function embody(player: Player)
+	local pilot = pilots[player]
+	if not pilot or player.Character then
+		return
+	end
+	local _, east, south = Flight.District(pilot.State)
+	local scale = Planet.SurfaceScale
+	local ok = pcall(player.LoadCharacterAsync, player)
+	local character = player.Character
+	if not ok or not character then
+		task.delay(2, embody, player)
+		return
+	end
+	character:PivotTo(
+		CFrame.new(
+			east * scale,
+			Planet.RenderHeight + math.min(pilot.State.Altitude, Planet.WalkCeiling) * scale,
+			south * scale
+		)
+	)
+end
+
+local function dressed(player: Player, character: Model)
+	local function group(item: Instance)
+		if item:IsA("BasePart") then
+			item.CollisionGroup = crowd
+		end
+	end
+	for _, item in character:GetDescendants() do
+		group(item)
+	end
+	character.DescendantAdded:Connect(group)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and humanoid:IsA("Humanoid") then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid.Died:Once(function()
+			task.wait(2)
+			if player.Character == character then
+				character:Destroy()
+				player.Character = nil
+				embody(player)
+			end
+		end)
+	end
+end
 
 local function loaded(player: Player)
 	pilots[player] = {
@@ -35,6 +83,7 @@ local function loaded(player: Player)
 		LastInput = 0,
 		Ready = false,
 		ShockAt = 0,
+		Walking = false,
 	}
 end
 
@@ -66,6 +115,7 @@ local function input(player: Player, direction: Vector3, boost: boolean, recover
 	if not pilot.Ready then
 		pilot.Ready = true
 		Impacts.Subscribe(ruins, player, pilot.State)
+		task.spawn(embody, player)
 	end
 	pilot.Input, pilot.Boost, pilot.LastInput = direction / math.max(1, length), boost, os.clock()
 	pilot.Recover = recover
@@ -85,10 +135,19 @@ local function action(player: Player, id: number)
 	if not pilot or not services.DataService:GetData(player) or typeof(id) ~= "number" or id % 1 ~= 0 then
 		return
 	end
-	if id == Flight.ShockAction then
+	if id == Flight.WalkAction or id == Flight.FlyAction then
+		local _, _, _, distance = Flight.District(pilot.State)
+		local grounded = pilot.State.Altitude < Planet.WalkCeiling and distance < Planet.WalkRange
+		pilot.Walking = id == Flight.WalkAction and pilot.Ready and grounded
+		pilot.Course, pilot.ManualTumble, pilot.State.Tumble = 0, false, 0
+		pilot.State.Velocity = Vector3.zero
+		player:SetAttribute("Walking", pilot.Walking)
+	elseif id == Flight.ShockAction then
 		if os.clock() >= pilot.ShockAt and pilot.Ready and Impacts.Shock(pilot.State, ruins, 1) then
 			pilot.ShockAt = os.clock() + Planet.ShockCooldown
 		end
+	elseif pilot.Walking then
+		return
 	elseif id == Flight.TumbleAction then
 		pilot.Course = 0
 		pilot.ManualTumble = pilot.State.Tumble <= 0
@@ -131,6 +190,27 @@ local function velocity(pilot: Pilot, dt: number): Vector3
 	return state.Velocity:Lerp(target, 1 - math.exp(-7 * dt))
 end
 
+local function walk(player: Player, pilot: Pilot, dt: number)
+	local state = pilot.State
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	local _, east, south = Flight.District(state)
+	local scale = Planet.SurfaceScale
+	local goal = Vector3.new(root.Position.X, root.Position.Y - Planet.RenderHeight, root.Position.Z) / scale
+	local delta = goal - Vector3.new(east, state.Altitude, south)
+	local limit = Planet.BoostSpeed * dt
+	if delta.Magnitude > limit then
+		delta = delta.Unit * limit
+	end
+	state.Velocity = delta / dt
+	state.Latitude, state.Longitude =
+		Geodesy.Offset(state.Latitude, state.Longitude, delta.X, -delta.Z, Planet.Radius)
+	state.Altitude = math.clamp(state.Altitude + delta.Y, Planet.SeaFloor, Planet.WalkCeiling)
+end
+
 local function step(pilot: Pilot, dt: number)
 	local state = pilot.State
 	state.Velocity = velocity(pilot, dt)
@@ -170,59 +250,11 @@ local function step(pilot: Pilot, dt: number)
 	end
 end
 
-local function publishRig(template: Model, cleanup: typeof(Trove.new()))
-	template.Name = "FlightRig"
-	for _, item in template:GetDescendants() do
-		if item:IsA("BasePart") then
-			item.Anchored, item.CanCollide, item.CanTouch, item.CanQuery = true, false, false, false
-			if item.Name ~= "HumanoidRootPart" then
-				item.Color = Color3.new(1, 1, 1)
-				item.Material = Enum.Material.SmoothPlastic
-				if item.Parent == template then
-					item.Transparency = 0
-				end
-			end
-		elseif
-			item:IsA("LuaSourceContainer")
-			or item:IsA("Humanoid")
-			or item:IsA("Constraint")
-			or item:IsA("JointInstance")
-		then
-			item:Destroy()
-		end
-	end
-	template.Parent = ReplicatedStorage
-	cleanup:Add(template)
-end
-
 function FlightService.Init(_self: any, registry: { [string]: any })
 	services = registry
-	local cleanup = Trove.new()
-	trove = cleanup
-	local authored = workspace:FindFirstChild("Rig")
-	if not (authored and authored:IsA("Model")) then
-		authored = ServerStorage:FindFirstChild("FlightRig")
-	end
-	if authored and authored:IsA("Model") then
-		publishRig(authored:Clone(), cleanup)
-		return
-	end
-	local description = Instance.new("HumanoidDescription")
-	cleanup:Add(description)
-	cleanup:Add(task.defer(function()
-		local delaySeconds = 1
-		while true do
-			local ok, model = pcall(function()
-				return Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
-			end)
-			if ok then
-				publishRig(model, cleanup)
-				return
-			end
-			task.wait(delaySeconds)
-			delaySeconds = math.min(30, delaySeconds * 2)
-		end
-	end))
+	trove = Trove.new()
+	PhysicsService:RegisterCollisionGroup(crowd)
+	PhysicsService:CollisionGroupSetCollidable(crowd, crowd, false)
 end
 
 function FlightService.Start(_self: any)
@@ -234,6 +266,15 @@ function FlightService.Start(_self: any)
 	cleanup:Add(Packets.FlightInput.OnServerEvent:Connect(input))
 	cleanup:Add(Packets.FlightAction.OnServerEvent:Connect(action))
 	cleanup:Add(Players.PlayerRemoving:Connect(releasing))
+	local function joined(player: Player)
+		cleanup:Add(player.CharacterAdded:Connect(function(character)
+			dressed(player, character)
+		end))
+	end
+	cleanup:Add(Players.PlayerAdded:Connect(joined))
+	for _, player in Players:GetPlayers() do
+		joined(player)
+	end
 	local accumulator, publish, expiry, peers = 0, 0, 0, 0
 	cleanup:Add(RunService.Heartbeat:Connect(function(dt: number)
 		accumulator = math.min(accumulator + dt, Planet.PhysicsStep * 5)
@@ -249,7 +290,11 @@ function FlightService.Start(_self: any)
 				pilot.Recover = false
 			end
 			for _ = 1, steps do
-				step(pilot, Planet.PhysicsStep)
+				if pilot.Walking then
+					walk(player, pilot, Planet.PhysicsStep)
+				else
+					step(pilot, Planet.PhysicsStep)
+				end
 			end
 			if pilot.Ready and publish >= Planet.SnapshotStep then
 				local s = pilot.State
@@ -261,7 +306,7 @@ function FlightService.Start(_self: any)
 					s.Altitude,
 					s.Velocity,
 					s.Tumble,
-					pilot.Course,
+					if pilot.Walking then Flight.WalkCourse else pilot.Course,
 					workspace:GetServerTimeNow() - accumulator,
 					pilot.BoostTime
 				)

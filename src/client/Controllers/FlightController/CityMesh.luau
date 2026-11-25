@@ -6,21 +6,34 @@ local Stats = game:GetService("Stats")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Atlas = require(script.Parent.Atlas)
+local Pace = require(script.Parent.Pace)
 local Shell = require(script.Parent.Shell)
 local Wrecks = require(script.Parent.Wrecks)
 local Recipes = require(script.Parent.Kit.Recipes)
+local Ground = require(script.Parent.Kit.Ground)
 local Sheath = require(script.Parent.Kit.Sheath)
+local Street = require(script.Parent.Kit.Street)
 local Swatch = require(script.Parent.Kit.Swatch)
 
 export type Sheet = { Points: { Vector3 }, Coords: { Vector2 }, Sides: { number }, Tints: { Color3 } }
 export type Batch = Sheet & { Mesh: EditableMesh }
+export type Keep = (owner: number, piece: number) -> boolean
 local CityMesh = {}
 local directions =
 	{ -Vector3.xAxis, Vector3.zAxis, Vector3.xAxis, -Vector3.zAxis, Vector3.yAxis, -Vector3.yAxis }
+local headings = 16
+for step = 0, headings - 1 do
+	local angle = step * 2 * math.pi / headings
+	table.insert(directions, Vector3.new(math.cos(angle), 0, math.sin(angle)))
+end
 local outward = { 2, 3, 4, 1 }
 local slice = 1024
 local quota = 9000
 local white = Color3.new(1, 1, 1)
+local simple = {
+	CollisionFidelity = Enum.CollisionFidelity.Box,
+	FluidFidelity = Enum.FluidFidelity.UseCollisionGeometry,
+}
 local gravel = Color3.fromRGB(104, 106, 104)
 local shadow = Color3.fromRGB(52, 50, 50)
 local soot = Color3.fromRGB(20, 20, 22)
@@ -29,6 +42,16 @@ for name, column in Swatch.RuinColumns do
 	wounds[column] = string.sub(name, 1, 5) == "Wound"
 end
 local plain = Vector2.new((Swatch.Blank * Swatch.Width + 12) / Swatch.Sheet, 0.5)
+local glow = Color3.fromRGB(255, 195, 126)
+local paving: { { Color3 } } = {}
+for layer, tones in Ground.Tones do
+	paving[layer] = {}
+	for tone, color in tones do
+		paving[layer][tone] = Color3.fromRGB(color[1], color[2], color[3])
+	end
+end
+CityMesh.Quota = quota
+CityMesh.Patch = 3000
 local slowCall = 0.05
 local reportEvery = 25
 local bakes, slowest = 0, 0
@@ -72,7 +95,7 @@ local function quad(
 end
 
 local function box(
-	batch: Batch,
+	batch: Sheet,
 	pos: Vector3,
 	x0: number,
 	x1: number,
@@ -85,28 +108,27 @@ local function box(
 	spot: Vector2,
 	bare: boolean
 )
+	if bare then
+		local rise = Vector3.new(0, high - low, 0)
+		local a, b = pos + Vector3.new(x0, low, z1), pos + Vector3.new(x1, low, z1)
+		local c, d = pos + Vector3.new(x1, low, z0), pos + Vector3.new(x0, low, z0)
+		local e, f, g, h = a + rise, b + rise, c + rise, d + rise
+		quad(batch, tint, 2, a, b, f, e, spot, spot, spot, spot)
+		quad(batch, tint, 3, b, c, g, f, spot, spot, spot, spot)
+		quad(batch, tint, 4, c, d, h, g, spot, spot, spot, spot)
+		quad(batch, tint, 1, d, a, e, h, spot, spot, spot, spot)
+		quad(batch, roof, 5, h, e, f, g, spot, spot, spot, spot)
+		if low > 0 then
+			quad(batch, shadow, 6, c, b, a, d, spot, spot, spot, spot)
+		end
+		return
+	end
 	local span = Layout.Span
 	local xs, zs = { x0, x1, x1, x0, x0 }, { z1, z1, z0, z0, z1 }
 	local rows = (high - low) / span
 	for side = 1, 4 do
 		local ax, az, bx, bz = xs[side], zs[side], xs[side + 1], zs[side + 1]
 		local across = (math.abs(bx - ax) + math.abs(bz - az)) / span
-		if bare then
-			quad(
-				batch,
-				tint,
-				outward[side],
-				pos + Vector3.new(ax, low, az),
-				pos + Vector3.new(bx, low, bz),
-				pos + Vector3.new(bx, high, bz),
-				pos + Vector3.new(ax, high, az),
-				spot,
-				spot,
-				spot,
-				spot
-			)
-			continue
-		end
 		quad(
 			batch,
 			tint,
@@ -166,6 +188,28 @@ local function distant(plan: Recipes.Plan, atlas: Atlas.Atlas): Color3
 	return Color3.new(math.min(1, tone.R / level), math.min(1, tone.G / level), math.min(1, tone.B / level))
 end
 
+function CityMesh.Crest(
+	sheet: Sheet,
+	pos: Vector3,
+	w: number,
+	h: number,
+	d: number,
+	noise: number,
+	plan: Recipes.Plan,
+	spot: Vector2
+)
+	if noise <= 0.81 or h <= 105 then
+		return
+	end
+	local wall = CityMesh.Wall(plan)
+	local metal = wall:Lerp(gravel, 0.5)
+	local rise = math.clamp(h * 0.09, 7, 18)
+	local x, z = w * 0.13, d * 0.155
+	box(sheet, pos, -x, x, -z, z, h, h + rise, metal, metal:Lerp(shadow, 0.3), spot, true)
+	box(sheet, pos, -0.33, 0.33, -0.33, 0.33, h + rise, h + rise + 10, wall, wall, spot, true)
+	box(sheet, pos, -0.38, 0.38, -0.38, 0.38, h + rise + 10, h + rise + 10.75, glow, glow, spot, true)
+end
+
 function CityMesh.Far(
 	batch: Batch,
 	pos: Vector3,
@@ -183,6 +227,138 @@ function CityMesh.Far(
 		local x, z = w * Layout.Crown / 2, d * Layout.Crown / 2
 		box(batch, pos, -x, x, -z, z, shoulder, h, tint, roof, atlas.FarPlain, false)
 	end
+	CityMesh.Crest(batch, pos, w, h, d, noise, plan, atlas.FarPlain)
+end
+
+function CityMesh.Plain(): Vector2
+	return plain
+end
+
+function CityMesh.Ground(sheets: { Sheet }, pos: Vector3, cell: Ground.Cell, far: boolean)
+	local emit: Ground.Emit = function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+		quad(
+			sheets[if far then 1 else layer],
+			paving[layer][tone],
+			normal,
+			pos + Vector3.new(ax, ay, az),
+			pos + Vector3.new(bx, by, bz),
+			pos + Vector3.new(cx, cy, cz),
+			pos + Vector3.new(dx, dy, dz),
+			plain,
+			plain,
+			plain,
+			plain
+		)
+	end
+	if far then
+		Ground.Far(cell, emit)
+	else
+		Ground.Near(cell, emit)
+	end
+end
+
+function CityMesh.Works(sheets: { Sheet }, pos: Vector3, cell: Ground.Cell, far: boolean, keep: Keep)
+	local merged = #sheets == 1
+	Ground.Works(
+		cell,
+		function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, piece, owner)
+			if piece > 0 and not keep(owner, piece) then
+				return
+			end
+			quad(
+				sheets[if merged then 1 else layer],
+				paving[layer][tone],
+				normal,
+				pos + Vector3.new(ax, ay, az),
+				pos + Vector3.new(bx, by, bz),
+				pos + Vector3.new(cx, cy, cz),
+				pos + Vector3.new(dx, dy, dz),
+				plain,
+				plain,
+				plain,
+				plain
+			)
+		end,
+		not far
+	)
+end
+
+function CityMesh.Rubble(
+	sheet: Sheet,
+	pos: Vector3,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	high: number
+)
+	local dust = gravel:Lerp(white, 0.25)
+	local side = dust:Lerp(shadow, 0.3)
+	local inset = math.min(high * 1.6, (x1 - x0) * 0.35, (z1 - z0) * 0.35)
+	local a, b = pos + Vector3.new(x0, 0, z1), pos + Vector3.new(x1, 0, z1)
+	local c, d = pos + Vector3.new(x1, 0, z0), pos + Vector3.new(x0, 0, z0)
+	local e = pos + Vector3.new(x0 + inset, high, z1 - inset)
+	local f = pos + Vector3.new(x1 - inset, high, z1 - inset)
+	local g = pos + Vector3.new(x1 - inset, high, z0 + inset)
+	local h = pos + Vector3.new(x0 + inset, high, z0 + inset)
+	quad(sheet, side, 2, a, b, f, e, plain, plain, plain, plain)
+	quad(sheet, side, 3, b, c, g, f, plain, plain, plain, plain)
+	quad(sheet, side, 4, c, d, h, g, plain, plain, plain, plain)
+	quad(sheet, side, 1, d, a, e, h, plain, plain, plain, plain)
+	quad(sheet, dust, 5, h, e, f, g, plain, plain, plain, plain)
+end
+
+local shades: { [number]: Color3 } = {}
+
+local function shade(red: number, green: number, blue: number): Color3
+	local key = (math.floor(red) * 256 + math.floor(green)) * 256 + math.floor(blue)
+	local found = shades[key]
+	if not found then
+		found = Color3.fromRGB(red, green, blue)
+		shades[key] = found
+	end
+	return found
+end
+
+local function heading(from: Vector3, to: Vector3): number
+	local step = math.round(math.atan2(to.X - from.X, from.Z - to.Z) * headings / (2 * math.pi))
+	return 7 + step % headings
+end
+
+function CityMesh.Props(
+	sheet: Sheet,
+	pos: Vector3,
+	cell: Ground.Cell,
+	gone: (x: number, z: number) -> boolean
+)
+	Street.Far(cell, function(red, green, blue, low, high, ax, az, bx, bz, cx, cz, dx, dz)
+		local side, top = shade(red * 0.82, green * 0.82, blue * 0.82), shade(red, green, blue)
+		local a, b = pos + Vector3.new(ax, low, az), pos + Vector3.new(bx, low, bz)
+		local c, d = pos + Vector3.new(cx, low, cz), pos + Vector3.new(dx, low, dz)
+		local rise = Vector3.new(0, high - low, 0)
+		local e, f, g, h = a + rise, b + rise, c + rise, d + rise
+		quad(sheet, side, heading(a, b), a, b, f, e, plain, plain, plain, plain)
+		quad(sheet, side, heading(b, c), b, c, g, f, plain, plain, plain, plain)
+		quad(sheet, side, heading(c, d), c, d, h, g, plain, plain, plain, plain)
+		quad(sheet, side, heading(d, a), d, a, e, h, plain, plain, plain, plain)
+		quad(sheet, top, 5, h, e, f, g, plain, plain, plain, plain)
+		if low > 0 then
+			quad(sheet, shadow, 6, c, b, a, d, plain, plain, plain, plain)
+		end
+	end, gone)
+end
+
+function CityMesh.Blank(): Sheet
+	return { Points = {}, Coords = {}, Sides = {}, Tints = {} }
+end
+
+function CityMesh.Slice(sheet: Sheet, first: number, last: number): Sheet
+	return {
+		Points = table.move(sheet.Points, first * 4 - 3, last * 4, 1, {}),
+		Coords = table.move(sheet.Coords, first * 4 - 3, last * 4, 1, {}),
+		Sides = table.move(sheet.Sides, first, last, 1, {}),
+		Tints = table.move(sheet.Tints, first, last, 1, {}),
+	}
 end
 
 function CityMesh.Ruin(
@@ -310,17 +486,8 @@ function CityMesh.New(): Batch?
 	return { Mesh = mesh, Points = {}, Coords = {}, Sides = {}, Tints = {} }
 end
 
-local function pause(deadline: number): number
-	if os.clock() < deadline then
-		return deadline
-	end
-	task.wait()
-	return os.clock() + Planet.SkylineBudget
-end
-
 local function fill(batch: Batch, center: Vector3, importScale: number)
 	local mesh, points, coords = batch.Mesh, batch.Points, batch.Coords
-	local deadline = os.clock() + Planet.SkylineBudget
 	local vertices: { number } = table.create(#points)
 	local wraps: { number } = table.create(#points)
 	for first = 1, #points, slice do
@@ -337,7 +504,7 @@ local function fill(batch: Batch, center: Vector3, importScale: number)
 		local maps = mesh:BatchAdd(Enum.MeshAttribute.UV, table.move(coords, first, last, 1, {}))
 		clocked("UV add", started, #maps)
 		table.move(maps, 1, #maps, first, wraps)
-		deadline = pause(deadline)
+		Pace.Pause(Planet.SkylineBudget)
 	end
 	local normals = mesh:BatchAdd(Enum.MeshAttribute.Normal, directions)
 	local palette, alphas = {}, {}
@@ -373,7 +540,7 @@ local function fill(batch: Batch, center: Vector3, importScale: number)
 		mesh:BatchSetFaceAttributes(ids, shading)
 		mesh:BatchSetFaceAttributes(ids, mapping)
 		clocked("Face add", started, #corners)
-		deadline = pause(deadline)
+		Pace.Pause(Planet.SkylineBudget)
 	end
 end
 
@@ -385,7 +552,9 @@ function CityMesh.Bake(
 	renderScale: number,
 	level: number,
 	texture: Content?,
-	shadows: boolean
+	shadows: boolean,
+	material: Enum.Material?,
+	reflectance: number?
 ): MeshPart?
 	local points = batch.Points
 	if #points == 0 then
@@ -403,7 +572,7 @@ function CityMesh.Bake(
 	local cooked, part = pcall(function()
 		local status, content = AssetService:CreateDataModelContentAsync(Content.fromObject(batch.Mesh))
 		assert(status == Enum.CreateContentResult.Success, "Skyline bake unavailable")
-		return AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+		return AssetService:CreateMeshPartAsync(content, simple)
 	end)
 	if not cooked then
 		return nil
@@ -416,7 +585,8 @@ function CityMesh.Bake(
 	part.Anchored, part.CanTouch, part.CanQuery, part.CanCollide, part.CastShadow =
 		true, false, false, false, shadows
 	part.Color = white
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = material or Enum.Material.SmoothPlastic
+	part.Reflectance = reflectance or 0
 	if texture then
 		part.TextureContent = texture
 	end

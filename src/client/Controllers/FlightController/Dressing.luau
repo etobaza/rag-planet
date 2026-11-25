@@ -2,17 +2,24 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
+local Images = require(ReplicatedStorage.Assets.Images)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Structure = require(ReplicatedStorage.World.Structure)
+local Catalog = require(script.Parent.Kit.Catalog)
 local Dress = require(script.Parent.Kit.Dress)
 local Recipes = require(script.Parent.Kit.Recipes)
 local Sheath = require(script.Parent.Kit.Sheath)
+local Street = require(script.Parent.Kit.Street)
 local Foundry = require(script.Parent.Foundry)
+local Blasts = require(script.Parent.Blasts)
 local Pace = require(script.Parent.Pace)
+local Lots = require(script.Parent.Lots)
 local Wrecks = require(script.Parent.Wrecks)
 
 type Site = {
 	Key: number,
+	East: number,
+	South: number,
 	W: number,
 	H: number,
 	D: number,
@@ -28,6 +35,8 @@ type Site = {
 	ScarMask: buffer?,
 	ScarAlive: number,
 }
+type Anchor = { Origin: CFrame, Colors: { [string]: Color3 }, Masonry: Enum.Material }
+type Block = Anchor & { Names: { string }, Spots: { number } }
 type Flight = { Part: MeshPart, Origin: CFrame, Velocity: Vector3, Axis: Vector3, Rate: number, Age: number }
 export type State = {
 	Kit: Foundry.Kit,
@@ -46,6 +55,10 @@ export type State = {
 	Total: number,
 	Cap: number,
 	Sites: { [number]: Site },
+	Blocks: { [number]: Block },
+	Stored: number,
+	Vents: { Vector3 },
+	Steam: { Attachment },
 	Generation: number,
 	Radius: number,
 	Budget: number,
@@ -55,6 +68,14 @@ export type State = {
 	Dirty: boolean,
 	Settled: boolean,
 	Starved: boolean,
+	Shifted: boolean,
+	Urgent: boolean,
+	Pass: thread?,
+	Deadline: number,
+	Credit: number,
+	Spare: number,
+	MoveRate: number,
+	CloneRate: number,
 	Eye: Vector3,
 	Revision: number,
 	Ready: number,
@@ -63,6 +84,7 @@ export type State = {
 	Flying: { Flight },
 	BlastSite: number,
 	BlastAt: Vector3,
+	Wave: { [number]: Vector3 },
 }
 local Dressing = {}
 local s = Planet.SurfaceScale
@@ -72,7 +94,21 @@ local placements = 262144
 local scarKeys = 150000
 local floorKeys = 175000
 local heapKeys = 185000
+local streetKeys = 200000
+local footprints: { [string]: Vector3 } = {}
+for _, module in Catalog do
+	footprints[module.Name] = Vector3.new(module.Size[1] / 2, 0, module.Size[3] / 2) * Planet.SurfaceScale
+end
+local stored = 96
+local neutral: { [string]: Color3 } = {
+	Wall = Color3.fromRGB(150, 150, 150),
+	Trim = Color3.fromRGB(200, 200, 196),
+	Glass = Color3.fromRGB(60, 80, 96),
+	Metal = Color3.fromRGB(60, 62, 66),
+	Dark = Color3.fromRGB(28, 28, 30),
+}
 local gravity = 185
+local unlimited = 1e9
 local parked = CFrame.new(0, -4000, 0)
 local turns = {
 	CFrame.identity,
@@ -85,10 +121,59 @@ local masonry: { [string]: Enum.Material } = {
 	Limestone = Enum.Material.Limestone,
 }
 
+local function plume(holder: Instance): Attachment
+	local nozzle = Instance.new("Attachment")
+	local steam = Instance.new("ParticleEmitter")
+	steam.Name = "Steam"
+	steam.Texture = Images.Effects.DustPuffs
+	steam.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	steam.FlipbookMode = Enum.ParticleFlipbookMode.Loop
+	steam.FlipbookFramerate = NumberRange.new(0)
+	steam.FlipbookStartRandom = true
+	steam.Rate = 8
+	steam.Lifetime = NumberRange.new(2.5, 4)
+	steam.Speed = NumberRange.new(4, 7)
+	steam.SpreadAngle = Vector2.new(14, 14)
+	steam.EmissionDirection = Enum.NormalId.Top
+	steam.Acceleration = Vector3.new(2.5, 1.5, 1)
+	steam.Drag = 0.6
+	steam.Rotation = NumberRange.new(0, 360)
+	steam.RotSpeed = NumberRange.new(-18, 18)
+	steam.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.2),
+		NumberSequenceKeypoint.new(0.4, 4.5),
+		NumberSequenceKeypoint.new(1, 9),
+	})
+	steam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.12, 0.72),
+		NumberSequenceKeypoint.new(0.6, 0.88),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	steam.Color = ColorSequence.new(Color3.fromRGB(244, 244, 242))
+	steam.LightEmission = 0.15
+	steam.LightInfluence = 0.8
+	steam.Enabled = false
+	steam.Parent = nozzle
+	nozzle.Parent = holder
+	return nozzle
+end
+
 function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 	local root = Instance.new("Folder")
 	root.Name = "Dressing"
 	root.Parent = parent
+	local holder = Instance.new("Part")
+	holder.Name = "Vents"
+	holder.Anchored, holder.CanCollide, holder.CanTouch, holder.CanQuery = true, false, false, false
+	holder.Transparency = 1
+	holder.Size = Vector3.one
+	holder.CFrame = CFrame.new(0, Planet.RenderHeight, 0)
+	holder.Parent = root
+	local steam: { Attachment } = {}
+	for _ = 1, 4 do
+		table.insert(steam, plume(holder))
+	end
 	return {
 		Kit = kit,
 		Root = root,
@@ -106,6 +191,10 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Total = 0,
 		Cap = 0,
 		Sites = {},
+		Blocks = {},
+		Stored = 0,
+		Vents = {},
+		Steam = steam,
 		Generation = 0,
 		Radius = Planet.DressMinRadius,
 		Budget = 0,
@@ -115,6 +204,14 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Dirty = false,
 		Settled = false,
 		Starved = false,
+		Shifted = false,
+		Urgent = false,
+		Pass = nil,
+		Deadline = 0,
+		Credit = 0,
+		Spare = 0,
+		MoveRate = 0,
+		CloneRate = 0,
 		Eye = Vector3.zero,
 		Revision = -1,
 		Ready = 0,
@@ -123,6 +220,7 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Flying = {},
 		BlastSite = -1,
 		BlastAt = Vector3.zero,
+		Wave = {},
 	}
 end
 
@@ -130,25 +228,31 @@ local function tint(color: { number }): Color3
 	return Color3.fromRGB(color[1], color[2], color[3])
 end
 
+local function address(city: number, x: number, z: number): number
+	return ((city - 1) * (2 * limit + 1) + x + limit) * (2 * limit + 1) + z + limit
+end
+
 local function survey(state: State, city: number, x: number, z: number): Site
-	local id = ((city - 1) * (2 * limit + 1) + x + limit) * (2 * limit + 1) + z + limit
+	local id = address(city, x, z)
 	local site = state.Sites[id]
 	if site then
 		return site
 	end
 	local seed = Planet.Cities[city].Seed
-	local w, h, d, noise = Layout.Tower(x, z, seed)
+	local w, h, d, noise = Layout.Tower(x, z, seed, Planet.CityRadius, Planet.Cell)
 	local shoulder = Layout.Shoulder(h, noise)
-	local plan = Recipes.Plan(x, z, seed)
+	local plan, east, south = Lots.Plan(city, x, z)
 	local created: Site = {
 		Key = id,
+		East = east,
+		South = south,
 		W = w,
 		H = h,
 		D = d,
 		Shoulder = shoulder,
 		Plan = plan,
 		Volumes = Dress.Volumes(w, h, d, shoulder, Layout.Crown),
-		Origin = CFrame.new(x * cell * s, Planet.RenderHeight, z * cell * s),
+		Origin = CFrame.new(east * s, Planet.RenderHeight, south * s),
 		Colors = {
 			Wall = tint(plan.Palette.Wall),
 			Trim = tint(plan.Palette.Trim),
@@ -165,6 +269,25 @@ local function survey(state: State, city: number, x: number, z: number): Site
 	}
 	state.Sites[id] = created
 	return created
+end
+
+local function shift(state: State, part: BasePart, frame: CFrame)
+	state.Shifted = true
+	table.insert(state.Moved, part)
+	table.insert(state.Frames, frame)
+end
+
+local function flush(state: State)
+	if #state.Moved > 0 then
+		workspace:BulkMoveTo(state.Moved, state.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+		table.clear(state.Moved)
+		table.clear(state.Frames)
+	end
+end
+
+local function rest(state: State)
+	flush(state)
+	coroutine.yield()
 end
 
 local function detach(state: State, id: number): MeshPart
@@ -227,6 +350,10 @@ local function acquire(state: State, proto: MeshPart): MeshPart?
 	if state.Clones <= 0 or (state.Total >= state.Cap and not reclaim(state, proto)) then
 		return nil
 	end
+	while state.Spare < 1 do
+		rest(state)
+	end
+	state.Spare -= 1
 	state.Clones -= 1
 	state.Total += 1
 	local clone = proto:Clone()
@@ -238,18 +365,22 @@ end
 
 local function place(
 	state: State,
-	site: Site,
+	site: Anchor,
 	key: number,
 	name: string,
 	x: number,
 	y: number,
 	z: number,
 	turn: number,
-	stretch: number
+	stretch: number,
+	sway: number?
 )
 	local pieces = state.Kit.Modules[name]
 	if not pieces then
 		return
+	end
+	if os.clock() >= state.Deadline then
+		rest(state)
 	end
 	local frame: CFrame? = nil
 	for slot, piece in pieces do
@@ -262,13 +393,25 @@ local function place(
 		if state.Count > state.Budget then
 			continue
 		end
-		local part = if state.Moves > 0 then acquire(state, piece.Proto) else nil
+		if state.Moves <= 0 then
+			state.Starved = true
+			continue
+		end
+		while state.Credit < 1 do
+			rest(state)
+		end
+		local part = acquire(state, piece.Proto)
 		if not part then
 			state.Starved = true
 			continue
 		end
 		state.Moves -= 1
+		state.Credit -= 1
 		local anchor = frame or site.Origin * CFrame.new(x * s, y * s, z * s) * turns[turn + 1]
+		if not frame and sway and sway ~= 0 then
+			local middle = footprints[name]
+			anchor = anchor * CFrame.new(middle) * CFrame.Angles(0, sway, 0) * CFrame.new(-middle)
+		end
 		frame = anchor
 		local size = (Vector3.new(piece.Extent.X * stretch, piece.Extent.Y, piece.Extent.Z) * s):Max(
 			Vector3.one * 0.02
@@ -276,13 +419,13 @@ local function place(
 		if part.Size ~= size then
 			part.Size = size
 		end
-		part.Color = site.Colors[piece.Slot]
-		if piece.Slot == "Wall" and part.Material ~= site.Masonry then
+		part.Color = piece.Color or site.Colors[piece.Slot]
+		if piece.Slot == "Wall" and not piece.Color and part.Material ~= site.Masonry then
 			part.Material = site.Masonry
 		end
-		table.insert(state.Moved, part)
-		table.insert(
-			state.Frames,
+		shift(
+			state,
+			part,
 			anchor * CFrame.new(piece.Offset.X * stretch * s, piece.Offset.Y * s, piece.Offset.Z * s)
 		)
 		local order = state.Order[piece.Proto]
@@ -366,8 +509,7 @@ local function litter(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector
 				continue
 			end
 			local x, z = i * grid.SX - grid.W / 2, k * grid.SZ - grid.D / 2
-			local y =
-				math.max(0.36, math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)))
+			local y = math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)) - 0.28
 			if (x + 3 - eye.X) ^ 2 + (y - eye.Y) ^ 2 + (z + 3 - eye.Z) ^ 2 <= reach then
 				local key = site.Key * placements + heapKeys + (i + 1) * 12 + k + 1
 				local turn = (i * 3 + k * 5 + site.Plan.Seed) % 4
@@ -415,6 +557,56 @@ local function wounds(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector
 	end
 end
 
+local function furnish(state: State, city: number, x: number, z: number, eye: Vector3)
+	if math.abs(x) > limit or math.abs(z) > limit then
+		return
+	end
+	local id = address(city, x, z)
+	local block = state.Blocks[id]
+	if not block then
+		if state.Stored >= stored then
+			table.clear(state.Blocks)
+			state.Stored = 0
+		end
+		local names: { string }, spots: { number } = {}, {}
+		local lot = Layout.Describe(x, z, Planet.Cities[city].Seed, limit, cell)
+		Street.Visit(lot, function(name, px, py, pz, turn, sway)
+			table.insert(names, name)
+			table.move({ px, py, pz, turn, sway }, 1, 5, #spots + 1, spots)
+		end)
+		block = {
+			Origin = CFrame.new(x * cell * s, Planet.RenderHeight, z * cell * s),
+			Colors = neutral,
+			Masonry = Enum.Material.Brick,
+			Names = names,
+			Spots = spots,
+		}
+		state.Blocks[id] = block
+		state.Stored += 1
+	end
+	local ex, ey, ez = eye.X - x * cell, eye.Y, eye.Z - z * cell
+	local reach = state.Reach ^ 2
+	local spots = block.Spots
+	for index, name in block.Names do
+		local at = index * 5 - 4
+		local px, py, pz = spots[at], spots[at + 1], spots[at + 2]
+		if
+			(px - ex) ^ 2 + (py - ey) ^ 2 + (pz - ez) ^ 2 <= reach
+			and not Blasts.Hit(x * cell + px, z * cell + pz)
+		then
+			local key = id * placements + streetKeys + index
+			place(state, block, key, name, px, py, pz, spots[at + 3], 1, spots[at + 4])
+			if name == "SteamStack" or (name == "Manhole" and index % 3 == 0) then
+				local rise = if name == "SteamStack" then 1.5 else 0.1
+				table.insert(
+					state.Vents,
+					block.Origin * Vector3.new((px + 0.4) * s, (py + rise) * s, (pz + 0.4) * s)
+				)
+			end
+		end
+	end
+end
+
 local function dress(
 	state: State,
 	city: number,
@@ -430,7 +622,7 @@ local function dress(
 		return
 	end
 	local site = survey(state, city, x, z)
-	local near = Vector3.new(eye.X - x * cell, eye.Y, eye.Z - z * cell)
+	local near = Vector3.new(eye.X - site.East, eye.Y, eye.Z - site.South)
 	local gap = Vector3.new(
 		math.max(0, math.abs(near.X) - site.W / 2),
 		math.max(0, near.Y - site.H),
@@ -489,9 +681,10 @@ local function sweep(state: State)
 		end
 		room -= 1
 		detach(state, id)
-		if state.BlastSite == site and #state.Flying < 64 then
+		local origin = if state.BlastSite == site then state.BlastAt else state.Wave[site]
+		if origin and #state.Flying < 64 then
 			local random = Random.new(id % 65536)
-			local away = part.Position - state.BlastAt
+			local away = part.Position - origin
 			table.insert(state.Flying, {
 				Part = part,
 				Origin = part.CFrame,
@@ -504,16 +697,12 @@ local function sweep(state: State)
 			})
 			continue
 		end
-		table.insert(state.Moved, part)
-		table.insert(state.Frames, parked)
+		shift(state, part, parked)
 		table.insert(state.Free[state.Source[part]], part)
 	end
 	table.clear(state.Touched)
+	table.clear(state.Wave)
 	state.BlastSite = -1
-end
-
-local function address(city: number, x: number, z: number): number
-	return ((city - 1) * (2 * limit + 1) + x + limit) * (2 * limit + 1) + z + limit
 end
 
 function Dressing.Touch(state: State, city: number, x: number, z: number)
@@ -521,10 +710,103 @@ function Dressing.Touch(state: State, city: number, x: number, z: number)
 	state.Dirty = true
 end
 
+function Dressing.Shock(state: State, city: number, east: number, south: number, radius: number, at: Vector3)
+	for x = math.floor((east - radius) / cell + 0.5), math.floor((east + radius) / cell + 0.5) do
+		for z = math.floor((south - radius) / cell + 0.5), math.floor((south + radius) / cell + 0.5) do
+			if math.abs(x) <= limit and math.abs(z) <= limit then
+				state.Wave[address(city, x, z)] = at
+				Dressing.Touch(state, city, x, z)
+			end
+		end
+	end
+end
+
 function Dressing.Blast(state: State, city: number, x: number, z: number, at: Vector3)
 	state.BlastSite = address(city, x, z)
 	state.BlastAt = at
 	Dressing.Touch(state, city, x, z)
+end
+
+local function pass(
+	state: State,
+	city: number,
+	eye: Vector3,
+	registry: Wrecks.Registry,
+	fast: boolean,
+	radius: number
+)
+	if eye.Y < Planet.DressCeiling then
+		local x, z = math.round(eye.X / cell), math.round(eye.Z / cell)
+		for dz = -1, 1 do
+			for dx = -1, 1 do
+				furnish(state, city, x + dx, z + dz, eye)
+				dress(state, city, x + dx, z + dz, eye, registry)
+			end
+		end
+	end
+	if next(state.Touched) and not state.Dirty then
+		sweep(state)
+	end
+	flush(state)
+	if not fast then
+		if state.Count > state.Budget or state.Starved then
+			state.Radius = math.max(Planet.DressMinRadius, radius * 0.95)
+		elseif state.Count < state.Budget * 0.8 then
+			state.Radius = math.min(Planet.DressRadius, radius * 1.06)
+		end
+	end
+	local origin = Vector3.new(eye.X * s, Planet.RenderHeight + eye.Y * s, eye.Z * s)
+	table.sort(state.Vents, function(a, b)
+		return (a - origin).Magnitude < (b - origin).Magnitude
+	end)
+	for index, nozzle in state.Steam do
+		local live = index <= #state.Vents
+		local emitter = nozzle:FindFirstChildOfClass("ParticleEmitter")
+		if live then
+			nozzle.WorldPosition = state.Vents[index]
+		end
+		if emitter then
+			emitter.Enabled = live
+		end
+	end
+	state.Settled = not state.Shifted and not state.Starved and (fast or state.Radius == radius)
+end
+
+local function begin(
+	state: State,
+	city: number,
+	eye: Vector3,
+	speed: number,
+	registry: Wrecks.Registry,
+	revision: number
+): thread?
+	if state.Clock < 0.1 and not state.Dirty then
+		return nil
+	end
+	local changed = state.Dirty
+		or next(state.Touched) ~= nil
+		or revision ~= state.Revision
+		or state.Ready ~= state.Kit.Ready
+	if state.Settled and not changed and (eye - state.Eye).Magnitude < 1.5 then
+		return nil
+	end
+	local tier = Pace.Tier()
+	local fast = speed > Planet.DressSpeed
+	local radius = state.Radius
+	state.Urgent = state.Dirty
+	state.Clock, state.Dirty, state.Starved, state.Shifted = 0, false, false, false
+	state.Eye, state.Revision, state.Ready = eye, revision, state.Kit.Ready
+	state.Generation += 1
+	state.Budget = math.floor(Planet.DressBudgets[tier] * Pace.Scale)
+	state.Cap = math.ceil(Planet.DressBudgets[tier] * 1.2)
+	state.Count, state.Clones = 0, Planet.DressClones[tier]
+	state.Moves = if fast then Planet.DressMoves[tier] // 4 else Planet.DressMoves[tier]
+	state.MoveRate, state.CloneRate = state.Moves * 10, state.Clones * 10
+	state.Reach = if fast then Planet.DressMinRadius else radius
+	table.clear(state.Vents)
+	return coroutine.create(function()
+		pass(state, city, eye, registry, fast, radius)
+	end)
 end
 
 function Dressing.Update(
@@ -539,52 +821,29 @@ function Dressing.Update(
 	dt: number
 )
 	state.Clock += dt
-	if not state.Kit.Supported or (state.Clock < 0.1 and not state.Dirty) then
+	if not state.Kit.Supported then
 		return
 	end
-	local eye = Vector3.new(east, altitude, south)
-	local changed = state.Dirty
-		or next(state.Touched) ~= nil
-		or revision ~= state.Revision
-		or state.Ready ~= state.Kit.Ready
-	if state.Settled and not changed and (eye - state.Eye).Magnitude < 1.5 then
+	local running = state.Pass
+		or begin(state, city, Vector3.new(east, altitude, south), speed, registry, revision)
+	if not running then
 		return
 	end
-	local tier = Pace.Tier()
-	local fast = speed > Planet.DressSpeed
-	local radius = state.Radius
-	state.Clock, state.Dirty, state.Starved = 0, false, false
-	state.Eye, state.Revision, state.Ready = eye, revision, state.Kit.Ready
-	state.Generation += 1
-	state.Budget = math.floor(Planet.DressBudgets[tier] * Pace.Scale)
-	state.Cap = math.ceil(Planet.DressBudgets[tier] * 1.2)
-	state.Count, state.Clones = 0, Planet.DressClones[tier]
-	state.Moves = if fast then Planet.DressMoves[tier] // 4 else Planet.DressMoves[tier]
-	state.Reach = if fast then Planet.DressMinRadius else radius
-	table.clear(state.Moved)
-	table.clear(state.Frames)
-	if altitude < Planet.DressCeiling then
-		local x, z = math.round(east / cell), math.round(south / cell)
-		for dz = -1, 1 do
-			for dx = -1, 1 do
-				dress(state, city, x + dx, z + dz, eye, registry)
-			end
-		end
+	if state.Urgent or state.Dirty then
+		state.Deadline, state.Credit, state.Spare = math.huge, unlimited, unlimited
+	else
+		state.Deadline = os.clock() + Pace.Slice(Planet.DressSlice)
+		state.Credit = state.Credit % 1 + state.MoveRate * dt
+		state.Spare = state.Spare % 1 + state.CloneRate * dt
 	end
-	if next(state.Touched) then
-		sweep(state)
+	state.Pass = running
+	local ok, problem = coroutine.resume(running)
+	if not ok or coroutine.status(running) == "dead" then
+		state.Pass = nil
 	end
-	if #state.Moved > 0 then
-		workspace:BulkMoveTo(state.Moved, state.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+	if not ok then
+		error(debug.traceback(running, tostring(problem)), 0)
 	end
-	if not fast then
-		if state.Count > state.Budget or state.Starved then
-			state.Radius = math.max(Planet.DressMinRadius, radius * 0.95)
-		elseif state.Count < state.Budget * 0.8 then
-			state.Radius = math.min(Planet.DressRadius, radius * 1.06)
-		end
-	end
-	state.Settled = #state.Moved == 0 and not state.Starved and (fast or state.Radius == radius)
 end
 
 function Dressing.Step(state: State, dt: number)

@@ -4,16 +4,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Structure = require(ReplicatedStorage.World.Structure)
+local Works = require(ReplicatedStorage.World.Works)
 local Atlas = require(script.Parent.Atlas)
 local CityMesh = require(script.Parent.CityMesh)
 local Geometry = require(script.Parent.Geometry)
 local Wrecks = require(script.Parent.Wrecks)
+local Lots = require(script.Parent.Lots)
+local Pace = require(script.Parent.Pace)
+local Blasts = require(script.Parent.Blasts)
 local Recipes = require(script.Parent.Kit.Recipes)
+local Ground = require(script.Parent.Kit.Ground)
 local Sheath = require(script.Parent.Kit.Sheath)
 
 type Plot = {
 	X: number,
 	Z: number,
+	East: number,
+	South: number,
 	W: number,
 	H: number,
 	D: number,
@@ -28,7 +35,13 @@ type Plot = {
 	Revision: number,
 	Parts: { Part }?,
 }
-type Section = { Key: string, Fallen: buffer?, Parent: Instance, Done: (part: MeshPart?) -> () }
+type Section = {
+	Key: string,
+	Fallen: buffer?,
+	Parent: Instance,
+	Done: (part: MeshPart?) -> (),
+	Site: Works.Site?,
+}
 type Chunk = {
 	X: number,
 	Z: number,
@@ -41,9 +54,22 @@ type Chunk = {
 	Stamp: { [number]: number },
 	Ruin: MeshPart?,
 	RuinStamp: number,
+	Ground: { MeshPart }?,
+	Paving: { MeshPart },
+	Paved: number,
+	Sheets: { CityMesh.Sheet }?,
+	Props: { MeshPart },
+	PropStamp: number,
+	PropWant: number,
 	Damage: number,
 	Wanted: boolean,
 	Complete: boolean,
+	Sites: { Works.Site },
+	Works: { MeshPart },
+	WorksStamp: number,
+	Built: { MeshPart },
+	BuiltStamp: number,
+	Strain: number,
 }
 export type District = {
 	Active: boolean,
@@ -54,6 +80,7 @@ export type District = {
 	Atlas: Atlas.Atlas,
 	Wrecks: Wrecks.Registry,
 	Sections: { Section },
+	Scrap: { MeshPart },
 	Running: boolean,
 	Meshes: boolean,
 	EyeX: number,
@@ -64,13 +91,21 @@ local width = Planet.SkylineChunk
 local cell = Planet.Cell
 local scale = Planet.SurfaceScale
 local ruinLayer = #Recipes.Palettes + 1
+local materials: { Enum.Material } = {}
+for index, name in Ground.Materials do
+	materials[index] = (Enum.Material :: any)[name]
+end
 
-local function pause(deadline: number): number
-	if os.clock() < deadline then
-		return deadline
+local function rest()
+	Pace.Pause(Planet.SkylineBudget)
+end
+
+local function breathe()
+	if Pace.Rush > 0 then
+		rest()
+	else
+		task.wait()
 	end
-	task.wait()
-	return os.clock() + Planet.SkylineBudget
 end
 
 local function survey(district: District, chunk: Chunk): { Plot }
@@ -82,16 +117,19 @@ local function survey(district: District, chunk: Chunk): { Plot }
 			if Layout.Kind(x, z, seed, Planet.CityRadius) ~= "Tower" then
 				continue
 			end
-			local w, h, d, n = Layout.Tower(x, z, seed)
+			local w, h, d, n = Layout.Tower(x, z, seed, Planet.CityRadius, Planet.Cell)
 			local wreck = Wrecks.Standing(district.Wrecks, district.City, x, z)
+			local plan, east, south = Lots.Plan(district.City, x, z)
 			local plot: Plot = {
 				X = x,
 				Z = z,
+				East = east,
+				South = south,
 				W = w,
 				H = h,
 				D = d,
 				N = n,
-				Plan = Recipes.Plan(x, z, seed),
+				Plan = plan,
 				Wreck = wreck,
 				Alive = if wreck then wreck.Alive else -1,
 				Chunk = chunk,
@@ -112,13 +150,12 @@ local function survey(district: District, chunk: Chunk): { Plot }
 end
 
 local function boxes(district: District, plots: { Plot })
-	local deadline = os.clock() + Planet.SkylineBudget
 	for _, plot in plots do
 		local parts = plot.Parts
 		if not parts then
 			local color = CityMesh.Wall(plot.Plan)
 			local shoulder = Layout.Shoulder(plot.H, plot.N)
-			local frame = CFrame.new(plot.X * cell * scale, Planet.RenderHeight, plot.Z * cell * scale)
+			local frame = CFrame.new(plot.East * scale, Planet.RenderHeight, plot.South * scale)
 			local created = {
 				Geometry.Part(
 					district.Parent,
@@ -141,7 +178,7 @@ local function boxes(district: District, plots: { Plot })
 				)
 			end
 			plot.Parts = created
-			deadline = pause(deadline)
+			rest()
 			if not district.Active then
 				return
 			end
@@ -153,9 +190,116 @@ local function boxes(district: District, plots: { Plot })
 	end
 end
 
+local function terrain(district: District, chunk: Chunk, distant: boolean): { CityMesh.Sheet }?
+	local seed = Planet.Cities[district.City].Seed
+	local sheets: { CityMesh.Sheet } = {}
+	for _ = 1, if distant then 1 else #materials do
+		table.insert(sheets, CityMesh.Blank())
+	end
+	for dz = 0, width - 1 do
+		for dx = 0, width - 1 do
+			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
+			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
+			local pos = Vector3.new(x * cell, 0, z * cell) - chunk.Origin
+			CityMesh.Ground(sheets, pos, site, distant)
+			rest()
+			if not district.Active then
+				return nil
+			end
+		end
+	end
+	return sheets
+end
+
+local function lay(
+	district: District,
+	chunk: Chunk,
+	sheet: CityMesh.Sheet,
+	material: Enum.Material?,
+	shine: number?
+): { MeshPart }?
+	local parts: { MeshPart } = {}
+	local count = #sheet.Sides
+	for first = 1, count, CityMesh.Patch do
+		local batch = CityMesh.New()
+		local part: MeshPart? = nil
+		if batch then
+			local slice = if count <= CityMesh.Patch
+				then sheet
+				else CityMesh.Slice(sheet, first, math.min(count, first + CityMesh.Patch - 1))
+			batch.Points, batch.Coords, batch.Sides, batch.Tints =
+				slice.Points, slice.Coords, slice.Sides, slice.Tints
+			part = CityMesh.Bake(
+				batch,
+				district.Parent,
+				chunk.Origin,
+				district,
+				scale,
+				Planet.RenderHeight,
+				nil,
+				false,
+				material,
+				shine
+			)
+			batch.Mesh:Destroy()
+		end
+		if not part then
+			if district.Active then
+				district.Meshes = false
+			end
+			for _, made in parts do
+				made:Destroy()
+			end
+			return nil
+		end
+		table.insert(parts, part)
+	end
+	return parts
+end
+
+local function pave(district: District, chunk: Chunk, index: number)
+	local sheets = chunk.Sheets or terrain(district, chunk, false)
+	if not sheets then
+		return
+	end
+	chunk.Sheets = sheets
+	local parts = lay(district, chunk, sheets[index], materials[index], Ground.Shine[index])
+	if not parts then
+		return
+	end
+	if not chunk.Wanted then
+		for _, part in parts do
+			part:Destroy()
+		end
+		chunk.Sheets = nil
+		return
+	end
+	for _, part in parts do
+		part.Name = "Paving"
+		table.insert(chunk.Paving, part)
+	end
+	chunk.Paved = index
+	if index == #materials then
+		chunk.Sheets = nil
+	end
+end
+
 local function far(district: District, chunk: Chunk)
 	local plots = chunk.Plots or survey(district, chunk)
 	local stamp = chunk.Damage
+	if district.Meshes and not chunk.Ground then
+		local sheets = terrain(district, chunk, true)
+		local parts = if sheets then lay(district, chunk, sheets[1], nil) else nil
+		if not district.Active then
+			return
+		end
+		if parts then
+			for _, part in parts do
+				part.Name = "Ground"
+			end
+			chunk.Ground = parts
+		end
+	end
 	local batch = if district.Meshes then CityMesh.New() else nil
 	if not batch then
 		district.Meshes = false
@@ -163,16 +307,15 @@ local function far(district: District, chunk: Chunk)
 		chunk.FarStamp = stamp
 		return
 	end
-	local deadline = os.clock() + Planet.SkylineBudget
 	for _, plot in plots do
-		local pos = Vector3.new(plot.X * cell, 0, plot.Z * cell) - chunk.Origin
+		local pos = Vector3.new(plot.East, 0, plot.South) - chunk.Origin
 		local wreck = plot.Wreck
 		if wreck then
 			CityMesh.Ruin(batch, pos, plot.N, plot.Plan, district.Atlas, wreck)
 		else
 			CityMesh.Far(batch, pos, plot.W, plot.H, plot.D, plot.N, plot.Plan, district.Atlas)
 		end
-		deadline = pause(deadline)
+		rest()
 		if not district.Active then
 			batch.Mesh:Destroy()
 			return
@@ -238,12 +381,14 @@ local function sheets(plot: Plot): (CityMesh.Sheet, CityMesh.Sheet, boolean)
 		return sheet, ruin, false
 	end
 	local built, wreckage = CityMesh.Sheath(tower(plot), false)
+	if not plot.Wreck then
+		CityMesh.Crest(built, Vector3.zero, plot.W, plot.H, plot.D, plot.N, plot.Plan, CityMesh.Plain())
+	end
 	plot.Sheet, plot.Ruin, plot.Drawn = built, wreckage, plot.Revision
 	return built, wreckage, true
 end
 
 local function gather(district: District, chunk: Chunk, layer: number, batch: CityMesh.Batch): boolean
-	local deadline = os.clock() + Planet.SkylineBudget
 	local plots: { Plot } = chunk.Plots or {}
 	for _, plot in plots do
 		if if layer == ruinLayer then plot.Alive < 0 else plot.Plan.Tone ~= layer then
@@ -251,11 +396,11 @@ local function gather(district: District, chunk: Chunk, layer: number, batch: Ci
 		end
 		local sheet, ruin, fresh = sheets(plot)
 		if fresh then
-			deadline = pause(deadline)
+			rest()
 		end
 		CityMesh.Append(
 			batch,
-			Vector3.new(plot.X * cell, 0, plot.Z * cell) - chunk.Origin,
+			Vector3.new(plot.East, 0, plot.South) - chunk.Origin,
 			if layer == ruinLayer then ruin else sheet
 		)
 		if not district.Active or not chunk.Wanted then
@@ -366,7 +511,14 @@ local function near(district: District, chunk: Chunk, layer: number): boolean
 	return true
 end
 
+local fell: (district: District, section: Section, site: Works.Site) -> ()
+
 local function carve(district: District, section: Section)
+	local wreckage = section.Site
+	if wreckage then
+		fell(district, section, wreckage)
+		return
+	end
 	local plot = district.Shells[section.Key]
 	local batch = if plot and district.Meshes then CityMesh.New() else nil
 	if not plot or not batch then
@@ -387,7 +539,7 @@ local function carve(district: District, section: Section)
 		then CityMesh.Bake(
 			batch,
 			section.Parent,
-			Vector3.new(plot.X * cell, 0, plot.Z * cell),
+			Vector3.new(plot.East, 0, plot.South),
 			district,
 			scale,
 			Planet.RenderHeight,
@@ -399,18 +551,36 @@ local function carve(district: District, section: Section)
 	section.Done(part)
 end
 
-local function drop(chunk: Chunk)
+local function scrap(district: District, part: MeshPart)
+	part.Transparency = 1
+	table.insert(district.Scrap, part)
+end
+
+local function drop(district: District, chunk: Chunk)
 	for _, part in chunk.Near do
-		part:Destroy()
+		scrap(district, part)
 	end
 	table.clear(chunk.Near)
 	for tone in chunk.NearStamp do
 		chunk.NearStamp[tone] = -1
 	end
 	if chunk.Ruin then
-		chunk.Ruin:Destroy()
+		scrap(district, chunk.Ruin)
 	end
 	chunk.Ruin, chunk.RuinStamp = nil, -1
+	for _, part in chunk.Paving do
+		scrap(district, part)
+	end
+	table.clear(chunk.Paving)
+	chunk.Paved, chunk.Sheets = 0, nil
+	for _, part in chunk.Props do
+		scrap(district, part)
+	end
+	chunk.Props, chunk.PropStamp = {}, -1
+	for _, part in chunk.Built do
+		scrap(district, part)
+	end
+	chunk.Built, chunk.BuiltStamp = {}, -1
 	local plots: { Plot } = chunk.Plots or {}
 	for _, plot in plots do
 		plot.Sheet, plot.Ruin = nil, nil
@@ -421,9 +591,203 @@ local function drop(chunk: Chunk)
 	end
 end
 
+local function scatter(district: District, chunk: Chunk)
+	local seed = Planet.Cities[district.City].Seed
+	local sheet = CityMesh.Blank()
+	local want = chunk.PropWant
+	for dz = 0, width - 1 do
+		for dx = 0, width - 1 do
+			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
+			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
+			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, Blasts.Hit)
+			rest()
+			if not district.Active then
+				return
+			end
+		end
+	end
+	local parts: { MeshPart } = {}
+	if #sheet.Sides > 0 then
+		local laid = lay(district, chunk, sheet, Enum.Material.SmoothPlastic)
+		if not laid then
+			return
+		end
+		parts = laid
+	end
+	for _, part in chunk.Props do
+		scrap(district, part)
+	end
+	if not chunk.Wanted then
+		for _, part in parts do
+			part:Destroy()
+		end
+		chunk.Props, chunk.PropStamp = {}, -1
+		return
+	end
+	for _, part in parts do
+		part.Name = "Furniture"
+	end
+	chunk.Props, chunk.PropStamp = parts, want
+end
+
+local function keeper(district: District, x: number, z: number): CityMesh.Keep
+	local seed = Planet.Cities[district.City].Seed
+	return function(owner, piece)
+		local ax, az = Works.Anchor(x, z, owner)
+		local site = Works.Find(seed, Planet.CityRadius, ax, az)
+		return not site or Wrecks.Alive(district.Wrecks, district.City, site, piece)
+	end
+end
+
+local function rubble(district: District, chunk: Chunk, sheet: CityMesh.Sheet)
+	local reach = cell / 2
+	for _, site in chunk.Sites do
+		local wreck = Wrecks.Standing(district.Wrecks, district.City, site.X, site.Z)
+		if not wreck or site.Kind ~= Works.Landmark then
+			continue
+		end
+		local pos = Vector3.new(site.X * cell, 0, site.Z * cell) - chunk.Origin
+		for piece = 1, site.Count do
+			local x0, z0, x1, z1, y0, y1, support = Works.Box(site, piece)
+			local mx, mz = pos.X + (x0 + x1) / 2, pos.Z + (z0 + z1) / 2
+			local inside = mx >= -reach
+				and mx < width * cell - reach
+				and mz >= -reach
+				and mz < width * cell - reach
+			if support >= 0 and y0 <= 1 and inside and not Works.Live(site, wreck.Mask, piece) then
+				local ix, iz = (x1 - x0) * 0.15, (z1 - z0) * 0.15
+				local high = math.clamp((y1 - y0) * 0.12, 0.6, 4)
+				CityMesh.Rubble(sheet, pos, x0 + ix, z0 + iz, x1 - ix, z1 - iz, high)
+			end
+		end
+	end
+end
+
+local function erect(district: District, chunk: Chunk, distant: boolean)
+	local stamp = chunk.Strain
+	local layers: { CityMesh.Sheet } = {}
+	for _ = 1, if distant then 1 else #materials do
+		table.insert(layers, CityMesh.Blank())
+	end
+	local seed = Planet.Cities[district.City].Seed
+	for dz = 0, width - 1 do
+		for dx = 0, width - 1 do
+			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
+			if #Works.Covering(seed, Planet.CityRadius, x, z) == 0 then
+				continue
+			end
+			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
+			local pos = Vector3.new(x * cell, 0, z * cell) - chunk.Origin
+			CityMesh.Works(layers, pos, site, distant, keeper(district, x, z))
+			rest()
+			if not district.Active then
+				return
+			end
+		end
+	end
+	rubble(district, chunk, layers[if distant then 1 else Ground.Stone])
+	local made: { MeshPart } = {}
+	for layer, sheet in layers do
+		if #sheet.Sides == 0 then
+			continue
+		end
+		local material = if distant then nil else materials[layer]
+		local parts = lay(district, chunk, sheet, material, if distant then nil else Ground.Shine[layer])
+		if not parts then
+			for _, part in made do
+				part:Destroy()
+			end
+			return
+		end
+		for _, part in parts do
+			part.Name, part.CastShadow = "Works", not distant
+			table.insert(made, part)
+		end
+	end
+	local old: { MeshPart } = if distant then chunk.Works else chunk.Built
+	for _, part in old do
+		scrap(district, part)
+	end
+	if distant then
+		chunk.Works, chunk.WorksStamp = made, stamp
+	elseif chunk.Wanted then
+		chunk.Built, chunk.BuiltStamp = made, stamp
+	else
+		for _, part in made do
+			part:Destroy()
+		end
+		chunk.Built, chunk.BuiltStamp = {}, -1
+	end
+end
+
+function fell(district: District, section: Section, site: Works.Site)
+	local batch = if district.Meshes then CityMesh.New() else nil
+	local fallen = section.Fallen
+	if not batch or not fallen then
+		section.Done(nil)
+		return
+	end
+	local seed = Planet.Cities[district.City].Seed
+	local origin = Vector3.new(site.X * cell, 0, site.Z * cell)
+	local huge = math.huge
+	local x0, z0, x1, z1 = huge, huge, -huge, -huge
+	for piece = 1, site.Count do
+		if Works.Live(site, fallen, piece) then
+			local a, b, c, d = Works.Box(site, piece)
+			x0, z0, x1, z1 = math.min(x0, a), math.min(z0, b), math.max(x1, c), math.max(z1, d)
+		end
+	end
+	for at = 1, #site.Cells, 2 do
+		local x, z = site.Cells[at], site.Cells[at + 1]
+		local cx, cz = (x - site.X) * cell, (z - site.Z) * cell
+		if cx + cell / 2 < x0 or cx - cell / 2 > x1 or cz + cell / 2 < z0 or cz - cell / 2 > z1 then
+			continue
+		end
+		local owner = if site.Kind == Works.Landmark then 0 else (at + 1) // 2
+		local lot = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
+		rest()
+		if not district.Active then
+			batch.Mesh:Destroy()
+			section.Done(nil)
+			return
+		end
+		CityMesh.Works(
+			{ batch },
+			Vector3.new(x * cell, 0, z * cell) - origin,
+			lot,
+			false,
+			function(who, piece)
+				return who == owner and Works.Live(site, fallen, piece)
+			end
+		)
+	end
+	local part = if #batch.Sides > 0
+		then CityMesh.Bake(
+			batch,
+			section.Parent,
+			origin,
+			district,
+			scale,
+			Planet.RenderHeight,
+			nil,
+			false,
+			Enum.Material.SmoothPlastic
+		)
+		else nil
+	batch.Mesh:Destroy()
+	section.Done(part)
+end
+
+local worksFar = ruinLayer + #materials + 2
+local worksNear = worksFar + 1
+
 local function job(district: District, chunk: Chunk): number
 	if chunk.FarStamp < 0 then
 		return 0
+	end
+	local hasWorks = #chunk.Sites > 0 and district.Meshes
+	if hasWorks and chunk.WorksStamp ~= chunk.Strain then
+		return worksFar
 	end
 	if chunk.Wanted and district.Meshes then
 		if chunk.RuinStamp ~= chunk.Damage then
@@ -433,6 +797,15 @@ local function job(district: District, chunk: Chunk): number
 			if chunk.NearStamp[tone] ~= stamp then
 				return tone
 			end
+		end
+		if hasWorks and chunk.BuiltStamp ~= chunk.Strain then
+			return worksNear
+		end
+		if chunk.Paved < #materials then
+			return ruinLayer + 1 + chunk.Paved
+		end
+		if chunk.PropStamp ~= chunk.PropWant then
+			return ruinLayer + #materials + 1
 		end
 	end
 	return if chunk.FarStamp ~= chunk.Damage then 0 else -1
@@ -446,30 +819,63 @@ local function work(district: District)
 		end
 		local section = table.remove(district.Sections, 1)
 		if section then
+			Pace.Rush = Planet.SkylineFill
 			carve(district, section)
-			task.wait()
+			rest()
 			continue
 		end
-		local best: Chunk?, kind, range = nil, -1, math.huge
+		local spent = table.remove(district.Scrap)
+		if spent then
+			spent:Destroy()
+			rest()
+			continue
+		end
+		local best: Chunk?, kind, range, urgent = nil, -1, math.huge, false
+		local bare: Chunk?, gap = nil, math.huge
 		for _, chunk in district.Chunks do
 			local distance = (chunk.X - district.EyeX) ^ 2 + (chunk.Z - district.EyeZ) ^ 2
-			if distance < range then
-				local wanted = job(district, chunk)
-				if wanted >= 0 then
-					best, kind, range = chunk, wanted, distance
+			if chunk.FarStamp < 0 then
+				if distance < gap then
+					bare, gap = chunk, distance
 				end
+				continue
+			end
+			local wanted = job(district, chunk)
+			if wanted < 0 then
+				continue
+			end
+			local repair = if wanted == 0
+				then true
+				elseif wanted == worksFar then chunk.WorksStamp >= 0
+				elseif wanted == worksNear then chunk.BuiltStamp >= 0
+				else chunk.Complete and wanted <= ruinLayer
+			if (repair and not urgent) or (repair == urgent and distance < range) then
+				best, kind, range, urgent = chunk, wanted, distance, repair
 			end
 		end
-		if not best then
+		Pace.Rush = if urgent or bare then Planet.SkylineFill else 0
+		if bare and not urgent then
+			far(district, bare)
+			rest()
+		elseif not best then
 			break
-		end
-		if kind == 0 then
+		elseif kind == 0 then
 			far(district, best)
-			task.wait()
+			breathe()
+		elseif kind == worksFar or kind == worksNear then
+			erect(district, best, kind == worksFar)
+			breathe()
+		elseif kind > ruinLayer + #materials then
+			scatter(district, best)
+			breathe()
+		elseif kind > ruinLayer then
+			pave(district, best, kind - ruinLayer)
+			breathe()
 		elseif near(district, best, kind) then
-			task.wait()
+			breathe()
 		end
 	end
+	Pace.Rush = 0
 	district.Running = false
 end
 
@@ -491,6 +897,51 @@ function Skyline.Damage(district: District, key: string, wreck: Wrecks.Wreck?)
 	local chunk = plot.Chunk
 	chunk.Damage += 1
 	chunk.Stamp[plot.Plan.Tone] += 1
+	kick(district)
+end
+
+function Skyline.Works(district: District, site: Works.Site)
+	for _, chunk in district.Chunks do
+		if table.find(chunk.Sites, site) then
+			chunk.Strain += 1
+		end
+	end
+	kick(district)
+end
+
+function Skyline.Mended(district: District, site: Works.Site): boolean
+	for _, chunk in district.Chunks do
+		if table.find(chunk.Sites, site) then
+			local close = not chunk.Wanted or chunk.BuiltStamp == chunk.Strain
+			if chunk.WorksStamp ~= chunk.Strain or not close then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+function Skyline.Wreckage(
+	district: District,
+	site: Works.Site,
+	fallen: buffer,
+	parent: Instance,
+	done: (part: MeshPart?) -> ()
+)
+	table.insert(
+		district.Sections,
+		{ Key = `{site.X}/{site.Z}`, Fallen = fallen, Parent = parent, Done = done, Site = site }
+	)
+	kick(district)
+end
+
+function Skyline.Blast(district: District, x: number, z: number, radius: number)
+	local half = width * cell / 2
+	for _, chunk in district.Chunks do
+		if math.abs(chunk.X * cell - x) < half + radius and math.abs(chunk.Z * cell - z) < half + radius then
+			chunk.PropWant += 1
+		end
+	end
 	kick(district)
 end
 
@@ -535,7 +986,7 @@ function Skyline.Focus(
 		if wanted ~= chunk.Wanted then
 			chunk.Wanted = wanted
 			if not wanted then
-				drop(chunk)
+				drop(district, chunk)
 			end
 		end
 	end
@@ -553,10 +1004,9 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 	local seed = Planet.Cities[city].Seed
 	local mini = scale / Planet.HorizonScale
 	local placements: { { X: number, Z: number, W: number, H: number, D: number, Plan: Recipes.Plan } } = {}
-	local deadline = os.clock() + Planet.SkylineBudget
 	for z = -Planet.CityRadius, Planet.CityRadius, width do
 		for x = -Planet.CityRadius, Planet.CityRadius, width do
-			deadline = pause(deadline)
+			rest()
 			if not lifetime.Active then
 				if batch then
 					batch.Mesh:Destroy()
@@ -569,7 +1019,7 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 					if Layout.Kind(x + dx, z + dz, seed, Planet.CityRadius) ~= "Tower" then
 						continue
 					end
-					local _, h = Layout.Tower(x + dx, z + dz, seed)
+					local _, h = Layout.Tower(x + dx, z + dz, seed, Planet.CityRadius, Planet.Cell)
 					if h > peak then
 						peak, tx, tz = h, x + dx, z + dz
 					end
@@ -578,11 +1028,11 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 			if peak == 0 then
 				continue
 			end
-			local w, h, d, n = Layout.Tower(tx, tz, seed)
-			local plan = Recipes.Plan(tx, tz, seed)
-			table.insert(placements, { X = tx, Z = tz, W = w, H = h, D = d, Plan = plan })
+			local w, h, d, n = Layout.Tower(tx, tz, seed, Planet.CityRadius, Planet.Cell)
+			local plan, east, south = Lots.Plan(city, tx, tz)
+			table.insert(placements, { X = east, Z = south, W = w, H = h, D = d, Plan = plan })
 			if batch then
-				CityMesh.Far(batch, Vector3.new(tx * cell, 0, tz * cell), w, h, d, n, plan, atlas)
+				CityMesh.Far(batch, Vector3.new(east, 0, south), w, h, d, n, plan, atlas)
 			end
 		end
 	end
@@ -603,9 +1053,9 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 			"Landmark",
 			Vector3.new(plot.W, plot.H, plot.D) * mini,
 			CityMesh.Wall(plot.Plan),
-			CFrame.new(Vector3.new(plot.X * cell, plot.H / 2, plot.Z * cell) * mini)
+			CFrame.new(Vector3.new(plot.X, plot.H / 2, plot.Z) * mini)
 		)
-		deadline = pause(deadline)
+		rest()
 	end
 end
 
@@ -626,15 +1076,27 @@ function Skyline.Create(
 		Atlas = atlas,
 		Wrecks = damage,
 		Sections = {},
+		Scrap = {},
 		Running = false,
 		Meshes = true,
 		EyeX = east / cell,
 		EyeZ = south / cell,
 	}
 	local radius = Planet.CityRadius
+	local seed = Planet.Cities[city].Seed
 	for z = -radius, radius, width do
 		for x = -radius, radius, width do
 			local middle = Vector2.new(x + (width - 1) / 2, z + (width - 1) / 2)
+			local sites: { Works.Site } = {}
+			for dz = 0, width - 1 do
+				for dx = 0, width - 1 do
+					for _, site in Works.Covering(seed, radius, x + dx, z + dz) do
+						if not table.find(sites, site) then
+							table.insert(sites, site)
+						end
+					end
+				end
+			end
 			if middle.Magnitude <= radius + width then
 				table.insert(district.Chunks, {
 					X = middle.X,
@@ -648,9 +1110,22 @@ function Skyline.Create(
 					Stamp = {},
 					Ruin = nil,
 					RuinStamp = -1,
+					Ground = nil,
+					Paving = {},
+					Paved = 0,
+					Sheets = nil,
+					Props = {},
+					PropStamp = -1,
+					PropWant = 0,
 					Damage = 0,
 					Wanted = false,
 					Complete = false,
+					Sites = sites,
+					Works = {},
+					WorksStamp = -1,
+					Built = {},
+					BuiltStamp = -1,
+					Strain = 0,
 				})
 			end
 		end

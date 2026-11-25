@@ -11,9 +11,10 @@ local colors = {
 	Color3.fromRGB(201, 205, 196),
 	Color3.fromRGB(88, 115, 100),
 }
-type Actor = { Parts: { Part }, Offset: number, Lane: number, Axis: boolean, Walk: boolean }
-type Traffic = { Actors: { Actor }, Parts: { BasePart }, Frames: { CFrame } }
+type Actor = { Parts: { BasePart }, Offset: number, Lane: number, Axis: boolean, Walk: boolean }
+type Traffic = { Actors: { Actor }, Parts: { BasePart }, Frames: { CFrame }, Cursor: number, Owed: number }
 local Streets = {}
+local rate = 24
 local s = Planet.SurfaceScale
 local floor = Vector3.yAxis * Planet.RenderHeight
 
@@ -22,7 +23,7 @@ function Streets.Create(parent: Instance): Traffic
 	local visuals: { BasePart } = {}
 	for i = 1, 44 do
 		local walk = i > 22
-		local parts = {}
+		local parts: { BasePart } = {}
 		local function piece(name: string, size: Vector3, col: Color3, material: Enum.Material?)
 			table.insert(parts, Geometry.Part(parent, name, size * s, col, CFrame.new(0, -300, 0), material))
 		end
@@ -55,12 +56,7 @@ function Streets.Create(parent: Instance): Traffic
 			Walk = walk,
 		})
 	end
-	for _, actor in actors do
-		for _, piece in actor.Parts do
-			table.insert(visuals, piece)
-		end
-	end
-	return { Actors = actors, Parts = visuals, Frames = table.create(#visuals) }
+	return { Actors = actors, Parts = visuals, Frames = table.create(#visuals), Cursor = 0, Owed = 0 }
 end
 
 function Streets.Update(
@@ -69,11 +65,23 @@ function Streets.Update(
 	south: number,
 	city: number,
 	now: number,
-	panic: boolean
+	panic: boolean,
+	dt: number
 )
 	local cell = Planet.Cell
-	local transforms = traffic.Frames
-	for index, actor in traffic.Actors do
+	local actors = traffic.Actors
+	local moved, transforms = traffic.Parts, traffic.Frames
+	traffic.Owed = math.min(#actors, traffic.Owed + #actors * rate * dt)
+	local due = math.floor(traffic.Owed)
+	if due == 0 then
+		return
+	end
+	traffic.Owed -= due
+	table.clear(moved)
+	table.clear(transforms)
+	for _ = 1, due do
+		traffic.Cursor = traffic.Cursor % #actors + 1
+		local actor = actors[traffic.Cursor]
 		local axis = actor.Axis
 		local cross = if axis then south else east
 		local along = if axis then east else south
@@ -87,16 +95,16 @@ function Streets.Update(
 		local track = along
 			+ (t * travel * sign + actor.Offset * cycle - along + cycle / 2) % cycle
 			- cycle / 2
-		local side = (lane + 0.5) * cell + sign * (if actor.Walk then 10.1 else 3.1)
+		local seed = Planet.Cities[city].Seed
+		local step = math.round(track / cell)
+		local class = if axis
+			then Layout.Parallel(step, lane, seed, Planet.CityRadius)
+			else Layout.Meridian(lane, step, seed, Planet.CityRadius)
+		local half, walk = Layout.Half[class + 1], Layout.Walk[class + 1]
+		local side = (lane + 0.5) * cell + sign * (if actor.Walk then half + walk / 2 else 3.1)
 		local x, z = if axis then track else side, if axis then side else track
-		local kind = Layout.Kind(
-			math.round(x / cell),
-			math.round(z / cell),
-			Planet.Cities[city].Seed,
-			Planet.CityRadius
-		)
-		local here = floor + Vector3.new(x, 0, z) * s
-		if kind == "Water" or kind == "Wild" then
+		local here = floor + Vector3.new(x, if actor.Walk then 0 else -0.15, z) * s
+		if class < Layout.Street then
 			here -= Vector3.yAxis * 1000
 		end
 		local cf = CFrame.new(here)
@@ -106,7 +114,8 @@ function Streets.Update(
 			cf *= CFrame.new(0, 0, -(1 + math.sin(phase * 2)) * 2 * s)
 			gait = math.sin(phase * 14) * 0.8
 		end
-		local base = (index - 1) * 4
+		local base = #moved
+		table.move(actor.Parts, 1, 4, base + 1, moved)
 		if actor.Walk then
 			transforms[base + 1] = cf * CFrame.new(0, 1.34 * s, 0)
 			transforms[base + 2] = cf * CFrame.new(0, 1.91 * s, 0)
@@ -119,7 +128,7 @@ function Streets.Update(
 			transforms[base + 4] = cf * CFrame.new(0, 0.78 * s, 2.43 * s)
 		end
 	end
-	workspace:BulkMoveTo(traffic.Parts, transforms, Enum.BulkMoveMode.FireCFrameChanged)
+	workspace:BulkMoveTo(moved, transforms, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 return Streets
