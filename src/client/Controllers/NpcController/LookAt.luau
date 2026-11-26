@@ -47,18 +47,21 @@ function LookAt.Scan(npc: Npc, passers: { BasePart }, now: number)
 		return
 	end
 	look.NextScan = now + 0.25
-	local origin = npc.Root.Position
+	local root = npc.Root.CFrame
 	local best, gap = nil, NpcLook.GlanceDistance
 	for _, part in passers do
 		if part ~= npc.Root then
-			local distance = (part.Position - origin).Magnitude
-			if distance < gap then
+			local offset = root:PointToObjectSpace(part.Position)
+			local distance = offset.Magnitude
+			if distance < gap and math.abs(math.atan2(-offset.X, -offset.Z)) < behind then
 				best, gap = part, distance
 			end
 		end
 	end
 	if best then
-		look.Glance, look.Point = best, nil
+		local head = best.Parent and best.Parent:FindFirstChild("Head")
+		look.Glance = if head and head:IsA("BasePart") then head else best
+		look.Point = nil
 		look.Until = now + random:NextNumber(NpcLook.GlanceSeconds[1], NpcLook.GlanceSeconds[2])
 		look.Rest = random:NextNumber(NpcLook.GlanceRest[1], NpcLook.GlanceRest[2])
 	end
@@ -90,11 +93,12 @@ function LookAt.Apply(npc: Npc, now: number, dt: number): boolean
 	local position, glancing = goal(look, now)
 	local wantYaw, wantPitch = 0, 0
 	local head = npc.Head
-	if position and head then
+	local performing = npc.Gesture ~= "" or npc.ActionTrack ~= nil or npc.PoseTrack ~= nil
+	if position and head and npc.Rise == 0 and not (glancing and performing) then
 		local offset = npc.Root.CFrame:VectorToObjectSpace(position - head.Position)
 		local flat = math.sqrt(offset.X * offset.X + offset.Z * offset.Z)
 		local yaw = math.atan2(-offset.X, -offset.Z)
-		if flat + math.abs(offset.Y) <= NpcLook.LookDistance and math.abs(yaw) < behind then
+		if offset.Magnitude <= NpcLook.LookDistance and math.abs(yaw) < behind then
 			local yawLimit = if glancing then glanceYaw else lookYaw
 			local pitchLimit = if glancing then glancePitch else lookPitch
 			wantYaw = math.clamp(yaw, -yawLimit, yawLimit)

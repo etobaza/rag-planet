@@ -97,7 +97,9 @@ function Speech.Say(
 		return
 	end
 	if not pressing(key) then
-		if now - world.Chatter < NpcConfig.ChatterGap or now - npc.Said < NpcConfig.CasualGap then
+		local turn = npc.State == "Chat" and (key == "Chat" or key == "ChatReply" or key == "Gossip")
+		local gap = if turn then NpcConfig.ChatterGap else NpcConfig.CasualGap
+		if now - world.Chatter < NpcConfig.ChatterGap or now - npc.Said < gap then
 			return
 		end
 		world.Chatter = now

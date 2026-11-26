@@ -1,5 +1,11 @@
 --!strict
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local NpcConfig = require(ReplicatedStorage.Config.Npc)
+
+local Benches = require(script.Parent.Benches)
+local Brain = require(script.Parent.Brain)
+local Move = require(script.Parent.Move)
 local Types = require(script.Parent.Types)
 
 type Npc = Types.Npc
@@ -16,8 +22,7 @@ type Walk = {
 	Index: number,
 	Seat: CFrame?,
 	Rest: number,
-	Until: number,
-	Sitting: boolean,
+	Active: boolean,
 	Best: number,
 	Since: number,
 	Owner: Player?,
@@ -60,17 +65,23 @@ local function own(walk: Walk, npc: Npc, at: Vector3, now: number)
 	end
 end
 
-local function stand(walk: Walk, humanoid: Humanoid)
-	humanoid.Sit = false
-	walk.Sitting, walk.Until = false, 0
-end
-
-local function sit(walk: Walk, npc: Npc, seat: CFrame, now: number)
-	npc.Rig.Model:PivotTo(seat * CFrame.new(0, 2.4, 0))
-	npc.Rig.Humanoid.Sit = true
-	npc.Mode, npc.Goal, npc.Stuck = "Idle", nil, 0
-	walk.Sitting, walk.Until = true, now + walk.Rest
+local function sit(world: Types.World, walk: Walk, npc: Npc, frame: CFrame, now: number)
+	local duration = walk.Rest
 	walk.Seat, walk.Rest = nil, 0
+	local rig = npc.Rig
+	if
+		world.Seats[frame.Position]
+		or rig.Root.Anchored
+		or rig.Ragdolled
+		or math.abs(rig.Root.Position.Y - frame.Position.Y) > rig.Humanoid.HipHeight + rig.Root.Size.Y
+	then
+		return
+	end
+	local seat: Types.BenchSeat = { Index = frame.Position, Frame = frame, Leaving = false }
+	npc.Seat, world.Seats[seat.Index] = seat, npc
+	Benches.Sit(npc, seat)
+	Brain.Look(world, npc, 0)
+	Brain.Enter(world, npc, "Bench", "Idle", now, duration, "Sit")
 end
 
 local function begin(walk: Walk, leg: Leg, now: number)
@@ -78,51 +89,27 @@ local function begin(walk: Walk, leg: Leg, now: number)
 	walk.Best, walk.Since = math.huge, now
 end
 
-local function flee(walk: Walk, npc: Npc, at: Vector3)
-	local humanoid = npc.Rig.Humanoid
-	if walk.Sitting then
-		stand(walk, humanoid)
-	end
-	walk.Points, walk.Index, walk.Seat, walk.Rest, walk.Until = {}, 1, nil, 0, 0
-	local threat = npc.Threat
-	local character = threat and threat.Character
-	local root = character and character.PrimaryPart
-	local goal = walk.Home.Away(at, if root then root.Position else nil)
-	if goal then
-		npc.Goal = goal
-		humanoid:MoveTo(goal)
-	end
-end
-
-local function rest(walk: Walk, npc: Npc, at: Vector3, now: number): boolean
-	if walk.Sitting then
-		if now < walk.Until then
-			npc.Mode, npc.Goal, npc.Stuck = "Idle", nil, 0
-			return true
-		end
-		stand(walk, npc.Rig.Humanoid)
-	elseif now < walk.Until then
-		npc.Mode, npc.Goal, npc.Stuck = "Idle", nil, 0
-		npc.Rig.Humanoid:MoveTo(at)
-		return true
-	end
-	return false
-end
-
-local function steer(walk: Walk, npc: Npc, now: number)
+local function steer(world: Types.World, walk: Walk, npc: Npc, now: number, route: boolean)
 	local rig = npc.Rig
 	local at = rig.Root.Position
 	own(walk, npc, at, now)
-	if npc.Mode == "Flee" then
-		flee(walk, npc, at)
+	if not route then
+		walk.Active = false
 		return
-	elseif (npc.Mode ~= "Wander" and npc.Mode ~= "Idle") or rest(walk, npc, at, now) then
+	elseif npc.Seat then
+		if not npc.Seat.Leaving then
+			Brain.Enter(world, npc, "Idle", "Idle", now, 0, nil)
+		end
 		return
+	end
+	if not walk.Active then
+		walk.Active, walk.Best, walk.Since = true, math.huge, now
 	end
 	local point: Vector3? = walk.Points[walk.Index]
 	if point then
 		local gap = Vector2.new(point.X - at.X, point.Z - at.Z).Magnitude
-		if gap < arrive then
+		local threshold = if walk.Seat and walk.Index == #walk.Points then 1.2 else arrive
+		if gap < threshold then
 			walk.Index += 1
 			point = walk.Points[walk.Index]
 			walk.Best, walk.Since = math.huge, now
@@ -136,46 +123,65 @@ local function steer(walk: Walk, npc: Npc, now: number)
 	if not point then
 		local seat = walk.Seat
 		if seat and walk.Index > #walk.Points then
-			sit(walk, npc, seat, now)
+			sit(world, walk, npc, seat, now)
 			return
 		elseif walk.Rest > 0 and walk.Index > #walk.Points then
-			walk.Until, walk.Rest = now + walk.Rest, 0
-			rest(walk, npc, at, now)
+			Brain.Idle(world, npc, now, walk.Rest)
+			walk.Rest = 0
 			return
 		end
 		local leg = walk.Home.Leg(at)
 		if not leg or #leg.Points == 0 then
-			walk.Until = now + 2
-			rest(walk, npc, at, now)
+			Brain.Idle(world, npc, now, 2)
 			return
 		end
 		begin(walk, leg, now)
 		point = leg.Points[1]
 	end
 	if point then
-		npc.Mode, npc.Goal, npc.Stuck = "Wander", point, 0
-		rig.Humanoid:MoveTo(point)
+		if npc.State ~= "Wander" then
+			Brain.Enter(world, npc, "Wander", "Wander", now, nil, nil)
+		end
+		npc.Home, npc.Path = nil, nil
+		local humanoid = rig.Humanoid
+		local speed = Move.Speed(npc, NpcConfig.WalkSpeed)
+		if math.abs(humanoid.WalkSpeed - speed) > 0.05 then
+			humanoid.WalkSpeed = speed
+		end
+		if humanoid.WalkToPoint ~= point or now - npc.Moved > 4 then
+			npc.Moved = now
+			humanoid:MoveTo(point)
+		end
+		npc.Goal, npc.Stuck = point, 0
 	end
 end
 
-function City.Extend(service: any, byModel: { [Model]: Npc }): (npc: Npc, now: number) -> ()
+function City.Extend(
+	service: any,
+	byModel: { [Model]: Npc },
+	world: Types.World
+): (npc: Npc, now: number, route: boolean) -> ()
 	local walks: { [Npc]: Walk } = setmetatable({}, { __mode = "k" }) :: any
 	function service.Home(_self: any, model: Model, home: Home?)
 		local npc = byModel[model]
 		if not npc then
 			return
-		elseif not home then
+		end
+		if walks[npc] and npc.Seat then
+			Brain.Enter(world, npc, "Idle", "Idle", os.clock(), 0, nil)
+		end
+		npc.CityAway = nil
+		if not home then
 			walks[npc] = nil
 			return
 		end
-		walks[npc] = {
+		local walk: Walk = {
 			Home = home,
 			Points = {},
 			Index = 1,
 			Seat = nil,
 			Rest = 0,
-			Until = 0,
-			Sitting = false,
+			Active = false,
 			Best = math.huge,
 			Since = 0,
 			Owner = nil,
@@ -183,11 +189,16 @@ function City.Extend(service: any, byModel: { [Model]: Npc }): (npc: Npc, now: n
 			Rose = 0,
 			Hold = 0,
 		}
+		walks[npc] = walk
+		npc.CityAway = function(at: Vector3, threat: Vector3?): Vector3?
+			walk.Points, walk.Index, walk.Seat, walk.Rest = {}, 1, nil, 0
+			return home.Away(at, threat)
+		end
 	end
-	return function(npc: Npc, now: number)
+	return function(npc: Npc, now: number, route: boolean)
 		local walk = walks[npc]
 		if walk then
-			steer(walk, npc, now)
+			steer(world, walk, npc, now, route)
 		end
 	end
 end

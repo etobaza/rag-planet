@@ -33,6 +33,20 @@ function Joints.Add(npc: Npc, motor: Types.Motor?, offset: CFrame)
 	end
 end
 
+function Joints.Current(npc: Npc, motor: Types.Motor): CFrame
+	local current = motor.Transform
+	local base = if Joints.Kept(npc, motor, current) then npc.Bases[motor] else current
+	return base * (npc.Offsets[motor] or CFrame.identity)
+end
+
+function Joints.Pose(npc: Npc, motor: Types.Motor?, target: CFrame, weight: number)
+	if not motor or weight <= 0 then
+		return
+	end
+	local pose = Joints.Current(npc, motor)
+	Joints.Add(npc, motor, pose:ToObjectSpace(pose:Lerp(target, weight)))
+end
+
 function Joints.Commit(npc: Npc)
 	for motor in npc.Written do
 		if not npc.Offsets[motor] then
@@ -71,7 +85,9 @@ end
 function Joints.Snapshot(npc: Npc)
 	for _, motor in npc.MotorList do
 		local link = npc.Links[motor]
-		if link and motor.Name ~= "Root" then
+		if link and motor == npc.Motors.Root then
+			npc.PelvisWorld = link.Part1.CFrame
+		elseif link then
 			npc.Snapshot[motor] = link.C0:Inverse()
 				* link.Part0.CFrame:Inverse()
 				* link.Part1.CFrame

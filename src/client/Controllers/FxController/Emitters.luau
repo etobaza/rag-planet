@@ -272,4 +272,23 @@ function Emitters.Step(bank: Bank, dt: number)
 	end
 end
 
+function Emitters.Reset(bank: Bank)
+	for _, byScale in bank.Sets do
+		for _, set in byScale do
+			for _, slot in set.Slots do
+				slot.Emitter:Clear()
+			end
+		end
+	end
+	for _, list in bank.Streams do
+		for _, slot in list do
+			slot.Emitter:Clear()
+		end
+	end
+	for i = 1, #bank.Expiry do
+		bank.Expiry[i] = 0
+	end
+	bank.Live = 0
+end
+
 return table.freeze(Emitters)

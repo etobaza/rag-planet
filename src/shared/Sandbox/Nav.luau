@@ -147,6 +147,53 @@ local function roomy(c: number, r: number): boolean
 	return true
 end
 
+type Direction = { X: number, Z: number, Cost: number, Offset: number, Bit: number }
+local directions: { Direction } = {}
+local edges = buffer.create(total)
+local byMask: { [number]: { Direction } } = {}
+
+local function canStep(c: number, r: number, direction: Direction, pass: number): boolean
+	local x, z = direction.X, direction.Z
+	return free(c + x, r + z, pass) and (x == 0 or z == 0 or (free(c + x, r, pass) and free(c, r + z, pass)))
+end
+
+local function connect()
+	for z = -1, 1 do
+		for x = -1, 1 do
+			if x ~= 0 or z ~= 0 then
+				table.insert(directions, {
+					X = x,
+					Z = z,
+					Cost = if x == 0 or z == 0 then 10 else 14,
+					Offset = z * cols + x,
+					Bit = bit32.lshift(1, #directions),
+				})
+			end
+		end
+	end
+	for mask = 0, 255 do
+		local options = {}
+		for _, direction in directions do
+			if bit32.btest(mask, direction.Bit) then
+				table.insert(options, direction)
+			end
+		end
+		byMask[mask] = options
+	end
+	for id, obstacle in owner do
+		if obstacle == 0 then
+			local c, r = (id - 1) % cols, (id - 1) // cols
+			local mask = 0
+			for _, direction in directions do
+				if canStep(c, r, direction, 0) then
+					mask += direction.Bit
+				end
+			end
+			buffer.writeu8(edges, id - 1, mask)
+		end
+	end
+end
+
 local function survey()
 	local stride = math.max(1, math.floor(Nav.OpenSpacing / cell))
 	local anchors: { { number } } = {}
@@ -173,6 +220,7 @@ local function survey()
 end
 
 build()
+connect()
 survey()
 
 local function allowed(name: string?): number
@@ -240,12 +288,18 @@ local function nearest(c: number, r: number, allow: number, reach: number): (num
 end
 
 local function clear(x0: number, z0: number, x1: number, z1: number, allow: number): boolean
+	if not inside(column(x0), row(z0)) or not inside(column(x1), row(z1)) then
+		return false
+	end
 	local dx, dz = x1 - x0, z1 - z0
 	local length = math.sqrt(dx * dx + dz * dz)
 	local steps = math.max(1, math.ceil(length / (cell * 0.45)))
 	for step = 0, steps do
 		local t = step / steps
-		if not free(column(x0 + dx * t), row(z0 + dz * t), allow) then
+		local c = math.floor((x0 + dx * t - left) / cell)
+		local r = math.floor((z0 + dz * t - top) / cell)
+		local obstacle = owner[r * cols + c + 1]
+		if obstacle ~= 0 and obstacle ~= allow then
 			return false
 		end
 	end
@@ -254,6 +308,16 @@ end
 
 function Nav.Free(x: number, z: number, allow: string?): boolean
 	return free(column(x), row(z), allowed(allow))
+end
+
+function Nav.SeatApproach(frame: CFrame, standDistance: number): Vector3?
+	for _, gap in { 3, 5 } do
+		local point = frame.Position + frame.LookVector * (standDistance + gap)
+		if Nav.Free(point.X, point.Z) then
+			return point
+		end
+	end
+	return nil
 end
 
 function Nav.Zone(x: number, z: number): Layout.Zone?
@@ -309,21 +373,20 @@ function Nav.Path(x0: number, z0: number, x1: number, z1: number, allow: string?
 			end
 			local c, r = (id - 1) % cols, (id - 1) // cols
 			local base = cost[id]
-			for dr = -1, 1 do
-				for dc = -1, 1 do
-					local nc, nr = c + dc, r + dr
-					local next = nr * cols + nc + 1
-					local diagonal = dc ~= 0 and dr ~= 0
-					local reached = base + (if diagonal then 14 else 10)
-					if stamp[next] == search and reached >= cost[next] then
-						continue
-					end
-					if free(nc, nr, pass) and (not diagonal or (free(nc, r, pass) and free(c, nr, pass))) then
-						stamp[next], cost[next], parent[next] = search, reached, id
-						local ax, az = math.abs(nc - goalC), math.abs(nr - goalR)
-						local remaining = 10 * math.max(ax, az) + 4 * math.min(ax, az)
-						push(next, reached + remaining + remaining / total)
-					end
+			local options: { Direction } = if pass == 0
+				then byMask[buffer.readu8(edges, id - 1)]
+				else directions
+			for _, direction in options do
+				local next = id + direction.Offset
+				local reached = base + direction.Cost
+				if stamp[next] == search and reached >= cost[next] then
+					continue
+				end
+				if pass == 0 or canStep(c, r, direction, pass) then
+					stamp[next], cost[next], parent[next] = search, reached, id
+					local ax, az = math.abs(c + direction.X - goalC), math.abs(r + direction.Z - goalR)
+					local remaining = 10 * math.max(ax, az) + 4 * math.min(ax, az)
+					push(next, reached + remaining + remaining / total)
 				end
 			end
 		end

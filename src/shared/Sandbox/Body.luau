@@ -1611,7 +1611,7 @@ function Body.Revive(state: State, now: number, full: boolean): boolean
 	if not full then
 		return Body.Restart(state)
 	end
-	if state.Zombie then
+	if state.Zombie or state.Final or state.Gibbed or state.Limbs.Head.Severed then
 		return false
 	end
 	local fresh = Body.New(state.Seed, state.Size)

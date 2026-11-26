@@ -14,11 +14,13 @@ export type Info = {
 	Mode: string,
 	State: string,
 	Pose: string,
-	Tone: string,
+	Line: string,
 	Pain: number,
 	Blood: number,
 	Oxygen: number,
 	Hit: boolean,
+	RightHit: boolean,
+	Restrained: boolean,
 	Zombie: boolean,
 	Frozen: boolean,
 	Burning: boolean,
@@ -72,8 +74,27 @@ end
 
 local normal = { 2.5, 6 }
 
+local function wince(left: number, right: number): Preset
+	return preset(22, nil, 0, 0, {
+		LeftEyeClosed = left,
+		RightEyeClosed = right,
+		NoseWrinkler = 0.8,
+		LipStretcher = 0.5,
+		BrowLowerer = 0.9,
+	})
+end
+
 Faces.Presets = table.freeze({
 	Calm = preset(6, normal, 0, 0, {}),
+	Warm = preset(6, normal, 0, 0, { LipCornerPuller = 0.36, CheekRaiser = 0.22, InnerBrowRaiser = 0.12 }),
+	Relief = preset(5, normal, 0, 0, { EyeClosed = 0.25, InnerBrowRaiser = 0.25, LipCornerPuller = 0.28 }),
+	Gasp = preset(
+		12,
+		{ 3, 6 },
+		0,
+		0,
+		{ JawDrop = 0.46, Funneler = 0.54, EyeUpperLidRaiser = 0.62, InnerBrowRaiser = 0.72 }
+	),
 	Happy = preset(7, normal, 0, 0, { LipCornerPuller = 0.7, CheekRaiser = 0.5, Dimpler = 0.2 }),
 	Laugh = preset(
 		9,
@@ -131,13 +152,8 @@ Faces.Presets = table.freeze({
 		JawDrop = 0.8,
 		UpperLipRaiser = 0.7,
 	}),
-	Wince = preset(22, nil, 0, 0, {
-		LeftEyeClosed = 1,
-		RightEyeClosed = 0.8,
-		NoseWrinkler = 0.8,
-		LipStretcher = 0.5,
-		BrowLowerer = 0.9,
-	}),
+	Wince = wince(1, 0.8),
+	WinceRight = wince(0.8, 1),
 	Scared = preset(12, { 4, 8 }, 0.05, 0, {
 		InnerBrowRaiser = 1,
 		OuterBrowRaiser = 0.5,
@@ -205,6 +221,41 @@ local tones: { [string]: string } = {
 	Party = "Happy",
 }
 
+local lines: { [string]: string } = {
+	GreetWarm = "Warm",
+	GreetWary = "Wary",
+	Thanks = "Warm",
+	Curious = "Curious",
+	Relief = "Relief",
+	Revived = "Relief",
+	Startle = "Shock",
+	Shock = "Shock",
+	Wow = "Shock",
+	Agony = "Agony",
+	Dizzy = "Dazed",
+	Sick = "Sick",
+	Poisoned = "Sick",
+	Infected = "Sick",
+	Winded = "Gasp",
+	Choke = "Gasp",
+	Drown = "Gasp",
+	Yawn = "Yawn",
+	Sleepy = "Drowsy",
+	Laugh = "Laugh",
+}
+
+function Faces.Line(mood: string, tone: string): string
+	return lines[mood] or tones[tone] or ""
+end
+
+local states: { [string]: string } = {
+	Dazed = "Dazed",
+	SwimStruggle = "Gasp",
+	Drowning = "Gasp",
+	GetUp = "Effort",
+	Mourn = "Sad",
+}
+
 local modes: { [string]: string } = {
 	Flee = "Scared",
 	Chase = "Angry",
@@ -220,6 +271,8 @@ local poses: { [string]: string } = {
 	Cheer = "Happy",
 	Clap = "Happy",
 	Dance = "Happy",
+	Dance2 = "Happy",
+	Dance3 = "Happy",
 	Wave = "Happy",
 	Yawn = "Yawn",
 	Cry = "Sad",
@@ -235,6 +288,11 @@ local poses: { [string]: string } = {
 	Writhe = "Agony",
 	FireRoll = "Terror",
 	Shake = "Agony",
+	SwimStruggle = "Gasp",
+	Drown = "Gasp",
+	HoldHead = "Dazed",
+	HoldGut = "Pain",
+	HoldChest = "Pain",
 }
 
 local function hurting(pain: number): string?
@@ -251,28 +309,22 @@ function Faces.Pick(info: Info): string
 	elseif info.Zombie then
 		return "Zombie"
 	elseif info.Hit then
-		return "Wince"
+		return if info.RightHit then "WinceRight" else "Wince"
 	elseif info.Burning then
 		return "Terror"
 	elseif info.Shocked then
 		return "Agony"
 	end
-	local posed = poses[info.Pose]
-	if posed then
-		return posed
-	end
 	if info.Mode == "Held" then
 		return "Scared"
-	elseif info.Mode == "Down" then
+	elseif info.Mode == "Down" and info.Pose ~= "Writhe" then
 		return hurting(info.Pain) or "Ache"
 	end
-	local toned = tones[info.Tone]
-	if toned then
-		return toned
-	end
-	local moded = modes[info.Mode]
-	if moded then
-		return moded
+	local expression = poses[info.Pose] or states[info.State] or modes[info.Mode] or info.Line
+	if info.Restrained and (expression == "Happy" or expression == "Laugh" or expression == "Warm") then
+		return "Wary"
+	elseif expression ~= "" then
+		return expression
 	end
 	local pained = hurting(info.Pain)
 	if pained then
@@ -281,10 +333,8 @@ function Faces.Pick(info: Info): string
 		return "Sick"
 	elseif info.Blood < 60 or info.Oxygen < 45 then
 		return "Drowsy"
-	elseif info.Mode == "Hurt" then
+	elseif info.Mode == "Hurt" or info.Pain > 0 then
 		return "Ache"
-	elseif info.State == "Dazed" then
-		return "Dazed"
 	end
 	return "Calm"
 end

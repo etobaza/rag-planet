@@ -21,6 +21,7 @@ local random = Random.new()
 local order = { "Adrenaline", "Bandage", "BloodBag", "Antidote", "BurnGel", "Splint", "StitchKit" }
 local seekers: { [Npc]: boolean } = {}
 local playerHelpers: { [Player]: { Npc } } = {}
+local sides = { Vector3.xAxis, Vector3.new(-0.5, 0, 0.866), Vector3.new(-0.5, 0, -0.866) }
 
 local function count(world: World, patient: Npc, task: string): number
 	local total = 0
@@ -108,7 +109,7 @@ local function eligible(helper: Npc, patient: Npc, range: number): boolean
 end
 
 local function assign(world: World, helper: Npc, patient: Npc, task: string, now: number)
-	helper.Task, helper.Patient = task, patient
+	helper.Task, helper.Patient, helper.CareSlot = task, patient, nil
 	helper.Treated, helper.Rounds, helper.Shocks = 0, 0, 0
 	Brain.Enter(world, helper, task, "Help", now, nil, nil)
 	if task == "Help" or task == "Revive" then
@@ -116,7 +117,7 @@ local function assign(world: World, helper: Npc, patient: Npc, task: string, now
 	end
 end
 
-function Care.Release(world: World, helper: Npc)
+local function releaseHaul(world: World, helper: Npc)
 	local constraint = helper.Constraint
 	if constraint then
 		constraint:Destroy()
@@ -126,11 +127,6 @@ function Care.Release(world: World, helper: Npc)
 	if carried then
 		helper.Carried = nil
 		carried.Holder = nil
-		for _, part in carried.Rig.Model:GetChildren() do
-			if part:IsA("BasePart") then
-				part.Massless = false
-			end
-		end
 		if carried.Mode == "Held" and carried.HeldBy == nil then
 			carried.Mode = if carried.Body.Alive then "Down" else "Dead"
 			world.Set(carried, "Mode", carried.Mode)
@@ -138,7 +134,14 @@ function Care.Release(world: World, helper: Npc)
 			carried.Body.Down = math.max(carried.Body.Down, NpcConfig.LaidRest)
 		end
 	end
-	helper.Task, helper.Patient, helper.Hauling = "", nil, false
+end
+
+function Care.Release(world: World, helper: Npc)
+	if helper.Task ~= "" then
+		Move.Stop(helper)
+	end
+	releaseHaul(world, helper)
+	helper.Task, helper.Patient, helper.Hauling, helper.CareSlot = "", nil, false, nil
 	Brain.Pose(world, helper, nil)
 end
 
@@ -165,6 +168,7 @@ function Care.Assign(world: World, now: number)
 			local since = patient.Since
 			if
 				now - since >= NpcConfig.BuryAfter
+				and not patient.CityAway
 				and count(world, patient, "Bury") < NpcConfig.BuryHaulers
 			then
 				for _, helper in world.Npcs do
@@ -185,17 +189,56 @@ function Care.Assign(world: World, now: number)
 	end
 end
 
-local function kneelBy(world: World, helper: Npc, patient: Npc, now: number): boolean
-	local torso = Ragdoll.Torso(patient.Rig)
+local function careSlot(world: World, helper: Npc, target: Npc | Player, center: Vector3): number
+	local taken = table.create(#sides, 0)
+	for _, other in world.Npcs do
+		if
+			other.CareSlot
+			and (other.Patient == target or (other.Task == "HelpPlayer" and other.Target == target))
+		then
+			taken[other.CareSlot] += 1
+		end
+	end
+	local best, distance = 1, math.huge
+	for index, side in sides do
+		local gap = Move.Distance(center + side * 3, helper.Rig.Root.Position)
+		if taken[index] < taken[best] or (taken[index] == taken[best] and gap < distance) then
+			best, distance = index, gap
+		end
+	end
+	return best
+end
+
+local function beside(
+	world: World,
+	helper: Npc,
+	target: Npc | Player,
+	center: Vector3,
+	scale: number,
+	now: number
+): boolean
+	local slot = helper.CareSlot or careSlot(world, helper, target, center)
+	helper.CareSlot = slot
 	local at = helper.Rig.Root.Position
-	if Move.Distance(at, torso.Position) > 3.2 then
-		local side = (at - torso.Position) * Vector3.new(1, 0, 1)
-		side = if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis
-		Move.To(helper, torso.Position + side * 2.15, NpcConfig.JogSpeed, now)
+	local spacing = 1.45 * (scale + helper.Scale)
+	local spot = center + sides[slot] * spacing
+	local radius = math.max(1.1, 1.2 * helper.Scale)
+	if Move.Distance(at, spot) > radius then
+		Move.To(helper, spot, NpcConfig.JogSpeed, now, nil, radius)
 		return false
 	end
 	Move.Stop(helper)
-	Move.Face(helper, torso.Position)
+	if math.abs(at.Y - center.Y) > spacing + helper.Rig.Root.Size.Y then
+		return false
+	end
+	Move.Face(helper, center)
+	return true
+end
+
+local function kneelBy(world: World, helper: Npc, patient: Npc, now: number): boolean
+	if not beside(world, helper, patient, Ragdoll.Torso(patient.Rig).Position, patient.Scale, now) then
+		return false
+	end
 	world.Set(helper, "Look", -patient.Id)
 	return true
 end
@@ -284,59 +327,61 @@ local function treat(world: World, helper: Npc, patient: Npc, now: number): bool
 	return true
 end
 
-local function carryable(helper: Npc, patient: Npc): boolean
-	return patient.Scale <= helper.Scale * NpcConfig.CarryScale and patient.Holder == nil
-end
-
-local function startCarry(world: World, helper: Npc, patient: Npc, now: number)
-	local torso = Ragdoll.Torso(patient.Rig)
-	local shoulder = helper.Rig.Parts.UpperTorso or helper.Rig.Root
-	world.Wake(patient)
-	patient.Holder, helper.Carried = helper, patient
-	patient.Mode = "Held"
-	world.Set(patient, "Mode", "Held")
-	for _, part in patient.Rig.Model:GetChildren() do
-		if part:IsA("BasePart") then
-			part.Massless = true
-		end
+local function startHaul(world: World, helper: Npc, patient: Npc, now: number, carry: boolean): boolean
+	if patient.Holder or patient.HeldBy or Move.Held(patient) then
+		return false
 	end
-	torso.CFrame = shoulder.CFrame * CFrame.new(0, 1.1 * helper.Scale, 0.2) * CFrame.Angles(math.pi / 2, 0, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Name = "NpcCarry"
-	weld.Part0, weld.Part1 = shoulder, torso
-	weld.Parent = torso
-	helper.Constraint = weld
-	helper.Step, helper.StepAt = 2, now + NpcConfig.CarrySeconds
-	Brain.Pose(world, helper, "ShoulderCarry")
-	Speech.Say(world, helper, "Rescue", now, true)
-end
-
-local function startDrag(world: World, helper: Npc, patient: Npc, now: number)
-	local torso = Ragdoll.Torso(patient.Rig)
-	local hand = helper.Rig.Parts.RightHand or helper.Rig.Root
+	if not patient.Rig.Ragdolled then
+		world.Ragdoll(patient, now)
+	end
 	world.Wake(patient)
+	local torso = Ragdoll.Torso(patient.Rig)
+	if torso.Anchored then
+		return false
+	end
+	patient.Holder, helper.Carried = helper, patient
+	if patient.Body.Alive then
+		patient.Mode = "Held"
+		world.Set(patient, "Mode", "Held")
+	end
 	local from = Instance.new("Attachment")
-	from.Name = "NpcDragFrom"
+	from.Name = "NpcHaulFrom"
 	from.Parent = torso
 	local to = Instance.new("Attachment")
-	to.Name = "NpcDragTo"
-	to.Parent = hand
+	to.Name = "NpcHaulTo"
+	if carry then
+		to.CFrame = CFrame.new(0, 1.1 * helper.Scale, 0.2 * helper.Scale) * CFrame.Angles(math.pi / 2, 0, 0)
+		to.Parent = helper.Rig.Parts.UpperTorso or helper.Rig.Root
+	else
+		to.Parent = helper.Rig.Parts.RightHand or helper.Rig.Root
+	end
 	local align = Instance.new("AlignPosition")
-	align.Name = "NpcDrag"
+	align.Name = if carry then "NpcCarry" else "NpcDrag"
 	align.Attachment0, align.Attachment1 = from, to
+	align.ApplyAtCenterOfMass = true
 	align.MaxForce = 3000 * patient.Scale ^ 3
 	align.MaxVelocity = 14
 	align.Responsiveness = 18
+	if carry then
+		local turn = Instance.new("AlignOrientation")
+		turn.Attachment0, turn.Attachment1 = from, to
+		turn.MaxTorque = 1500 * patient.Scale ^ 4
+		turn.MaxAngularVelocity = 5
+		turn.Responsiveness = 10
+		turn.Parent = align
+	end
 	align.Parent = torso
-	from:SetAttribute("Owner", helper.Id)
 	align.Destroying:Once(function()
 		from:Destroy()
 		to:Destroy()
 	end)
 	helper.Constraint = align
-	helper.Step, helper.StepAt = 3, now + NpcConfig.DragSeconds
-	Brain.Pose(world, helper, "Drag")
+	helper.Home = nil
+	helper.Step = if carry then 2 else 3
+	helper.StepAt = now + (if carry then NpcConfig.CarrySeconds else NpcConfig.DragSeconds)
+	Brain.Pose(world, helper, if carry then "ShoulderCarry" else "Drag")
 	Speech.Say(world, helper, "Rescue", now, true)
+	return true
 end
 
 local function haul(helper: Npc, goal: Vector3, now: number): boolean
@@ -352,12 +397,15 @@ local function safety(world: World, helper: Npc, patient: Npc, now: number): Vec
 	local at = patient.Rig.Root.Position
 	local fear = Hazards.Inside(patient, now) or Hazards.Inside(helper, now)
 	if fear then
-		return Move.Away(at, fear.Position, fear.Radius + 8)
+		return Move.Away(helper, at, fear.Position, fear.Radius + 8)
 	end
 	for _, viewer in world.Viewers do
 		if viewer.Medic and (viewer.Position - at).Magnitude < 120 then
 			return viewer.Position + (at - viewer.Position).Unit * 4
 		end
+	end
+	if helper.CityAway then
+		return helper.CityAway(at, nil) or at
 	end
 	return Move.Near(at, 10)
 end
@@ -369,8 +417,8 @@ local function help(world: World, helper: Npc, patient: Npc, now: number)
 		helper.Home = goal
 		if haul(helper, goal, now) then
 			helper.Home = nil
-			Care.Release(world, helper)
-			helper.Task, helper.Patient = "Help", patient
+			releaseHaul(world, helper)
+			Brain.Pose(world, helper, nil)
 			helper.Step = 4
 		end
 		return
@@ -388,12 +436,10 @@ local function help(world: World, helper: Npc, patient: Npc, now: number)
 	end
 	local inDanger = Hazards.Inside(patient, now) ~= nil or body.Burning > 0
 	if helper.Step == 0 and patientDown(patient) and (inDanger or patient.Mode == "Crawl") then
-		if carryable(helper, patient) and random:NextNumber() < 0.5 then
-			startCarry(world, helper, patient, now)
-		else
-			startDrag(world, helper, patient, now)
+		local carry = patient.Scale <= helper.Scale * NpcConfig.CarryScale and random:NextNumber() < 0.5
+		if startHaul(world, helper, patient, now, carry) then
+			return
 		end
-		return
 	end
 	if patient.Mode == "Down" and body.Alive and body.Conscious and helper.Step ~= 5 then
 		if random:NextNumber() < NpcConfig.HandUpChance then
@@ -436,8 +482,11 @@ local function bury(world: World, helper: Npc, patient: Npc, now: number)
 				return
 			end
 		end
+		if not startHaul(world, helper, patient, now, false) then
+			finish(world, helper, now, nil)
+			return
+		end
 		helper.Hauling = true
-		startDrag(world, helper, patient, now)
 		helper.Step, helper.StepAt = 3, now + NpcConfig.BuryDrag
 		helper.Home = Graves.Spot(world.Graveyard)
 		Speech.Say(world, helper, "Bury", now, true)
@@ -459,11 +508,7 @@ local function bury(world: World, helper: Npc, patient: Npc, now: number)
 	end
 	if helper.Step == 3 then
 		if haul(helper, helper.Home or patient.Rig.Root.Position, now) then
-			local constraint = helper.Constraint
-			if constraint then
-				constraint:Destroy()
-				helper.Constraint = nil
-			end
+			releaseHaul(world, helper)
 			helper.Step, helper.StepAt = 6, now + NpcConfig.BuryDig
 			Brain.Pose(world, helper, "Dig")
 		end
@@ -500,6 +545,7 @@ function Care.Step(world: World, helper: Npc, now: number): boolean
 		or not patient.Rig.Model.Parent
 		or patient.HeldBy
 		or patient.Zombie
+		or (patient.Holder and patient.Holder ~= helper and helper.Task ~= "Bury")
 		or helper.Fear > 40
 	then
 		Care.Release(world, helper)
@@ -545,8 +591,8 @@ function Care.SelfCare(world: World, npc: Npc, now: number): boolean
 	end
 	if Body.Lodged(body, nil) then
 		Move.Stop(npc)
-		npc.Step = 1
 		Brain.Enter(world, npc, "SelfCare", "Hurt", now, 8, "PullOut")
+		npc.Step = 1
 		Speech.Say(world, npc, "PullOut", now, true)
 		return true
 	end
@@ -614,7 +660,7 @@ end
 function Care.HelpPlayer(world: World, now: number)
 	for player, list in playerHelpers do
 		for index = #list, 1, -1 do
-			if list[index].Task ~= "HelpPlayer" then
+			if list[index].Task ~= "HelpPlayer" or list[index].Target ~= player then
 				table.remove(list, index)
 			end
 		end
@@ -623,7 +669,16 @@ function Care.HelpPlayer(world: World, now: number)
 		end
 	end
 	for _, viewer in world.Viewers do
-		if viewer.Down then
+		local player = viewer.Player
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if
+			humanoid
+			and humanoid.Health > 0
+			and (viewer.Down or humanoid.Health < humanoid.MaxHealth)
+			and player:GetAttribute("Walking") == true
+			and not viewer.Armed
+		then
 			local list = playerHelpers[viewer.Player] or {}
 			playerHelpers[viewer.Player] = list
 			for _, npc in world.Npcs do
@@ -636,6 +691,8 @@ function Care.HelpPlayer(world: World, now: number)
 				local ok = npc.Task == ""
 					and Brain.Calm(npc)
 					and not npc.Zombie
+					and Body.Standing(npc.Body)
+					and Body.Arms(npc.Body) > 0
 					and not grudge
 					and not Memory.Wary(npc, viewer.Player)
 				if
@@ -643,7 +700,7 @@ function Care.HelpPlayer(world: World, now: number)
 					and npc.Body.Burning <= 0
 					and (npc.Rig.Root.Position - viewer.Position).Magnitude < range
 				then
-					npc.Task, npc.Target, npc.Step = "HelpPlayer", viewer.Player, 0
+					npc.Task, npc.Target, npc.Step, npc.CareSlot = "HelpPlayer", viewer.Player, 0, nil
 					Brain.Enter(world, npc, "HelpPlayer", "Help", now, 30, nil)
 					Speech.Say(world, npc, "HelpPlayer", now, true)
 					table.insert(list, npc)
@@ -653,40 +710,86 @@ function Care.HelpPlayer(world: World, now: number)
 	end
 end
 
+local function finishPlayer(world: World, npc: Npc, now: number)
+	Move.Stop(npc)
+	npc.Task, npc.Target, npc.CareSlot = "", nil, nil
+	world.Set(npc, "Look", 0)
+	Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
+end
+
+local function attending(player: Player, npc: Npc): boolean
+	local list = playerHelpers[player]
+	if list then
+		for _, other in list do
+			if other ~= npc and other.Task == "HelpPlayer" and other.Target == player and other.Step > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function Care.StepPlayer(world: World, npc: Npc, now: number): boolean
 	if npc.Task ~= "HelpPlayer" then
 		return false
 	end
+	if npc.State ~= "HelpPlayer" then
+		npc.Task, npc.Target, npc.CareSlot = "", nil, nil
+		return false
+	end
 	local player = npc.Target
-	local root = player and player.Character and player.Character.PrimaryPart
-	if not player or not root or now >= npc.Until then
-		npc.Task, npc.Target = "", nil
-		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
+	local character = player and player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character.PrimaryPart
+	local down = character and character:GetAttribute("Ragdoll") == true
+	if
+		not player
+		or not character
+		or not root
+		or not humanoid
+		or humanoid.Health <= 0
+		or now >= npc.Until
+		or player:GetAttribute("Walking") ~= true
+		or (not down and humanoid.Health >= humanoid.MaxHealth)
+		or npc.Body.Burning > 0
+		or Memory.Wary(npc, player)
+	then
+		finishPlayer(world, npc, now)
 		return true
 	end
-	if Move.Distance(npc.Rig.Root.Position, root.Position) > 3.5 then
-		Move.To(npc, root.Position, NpcConfig.JogSpeed, now)
+	if not beside(world, npc, player, root.Position, character:GetScale(), now) then
+		npc.Step = 0
+		Brain.Pose(world, npc, nil)
 		return true
 	end
-	Move.Stop(npc)
-	Move.Face(npc, root.Position)
+	world.Set(npc, "Look", player.UserId)
 	if npc.Step == 0 then
-		npc.Step, npc.StepAt = 1, now + 0.8 + NpcConfig.HelpPlayerTreat
+		if attending(player, npc) then
+			Brain.Pose(world, npc, "Kneel")
+			return true
+		end
+		npc.Step, npc.StepAt = 1, now + 0.8
 		Brain.Pose(world, npc, "ClaspHands")
-		world.Set(npc, "Look", player.UserId)
 	elseif now >= npc.StepAt then
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid and humanoid.Health > 0 then
+		if npc.Step == 1 and humanoid.Health < humanoid.MaxHealth then
+			npc.Step, npc.StepAt = 2, now + NpcConfig.HelpPlayerTreat
+			Brain.Pose(world, npc, "Treat")
+			return true
+		end
+		if npc.Step == 2 then
 			humanoid.Health = humanoid.MaxHealth
 		end
-		local combat = world.Services.CombatService
-		if combat and combat.Topple then
-			combat:Topple(player, 0)
+		if down then
+			if npc.Step ~= 3 then
+				npc.Step, npc.StepAt = 3, now + 0.8
+				Brain.Pose(world, npc, "HandUp")
+				Speech.Say(world, npc, "HandUp", now, true)
+				return true
+			end
+			world.Services.CombatService:Topple(player, 0)
 		end
 		Memory.Helped(world, npc, player, now)
-		Speech.Say(world, npc, "HandUp", now, true)
-		npc.Task, npc.Target = "", nil
-		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
+		finishPlayer(world, npc, now)
 	end
 	return true
 end

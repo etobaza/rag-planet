@@ -21,6 +21,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local Innards = require(ReplicatedStorage.Sandbox.Innards)
 local AnatomyModels = require(script.AnatomyModels)
+local Benches = require(script.Benches)
 local Brain = require(script.Brain)
 local Care = require(script.Care)
 local City = require(script.City)
@@ -33,27 +34,33 @@ local Hazards = require(script.Hazards)
 local Memory = require(script.Memory)
 local Move = require(script.Move)
 local Orders = require(script.Orders)
+local Restock = require(script.Restock)
 local Speech = require(script.Speech)
 local Types = require(script.Types)
 
 type Npc = Types.Npc
 type World = Types.World
+type Summon = { Id: number, SpawnSpot: Vector3, Scale: number, Defib: boolean, Traits: Types.Traits }
+type LostSummon = Summon & { LostAt: number, LostSpot: Vector3 }
 
 local NpcService = {
 	Name = "NpcService",
 	Knocked = Signal.new(),
 	Killed = Signal.new(),
 	Saved = Signal.new(),
+	Respawned = Signal.new(),
 	Treated = Signal.new(),
 	Struck = Signal.new(),
 }
 local byModel: { [Model]: Npc } = {}
 local ordered: { Npc } = {}
+local missing: { [Player]: { LostSummon } } = {}
 local random = Random.new()
 local template: Model? = nil
 local folder: Folder? = nil
 local rules: { [Player]: { HurtMe: boolean, FightBack: boolean } } = {}
 local rulesAt = 0
+local alwaysRevive = false
 local standParams = RaycastParams.new()
 standParams.RespectCanCollide = true
 local sweepParams = RaycastParams.new()
@@ -117,7 +124,7 @@ local function wake(npc: Npc)
 	end
 	npc.Asleep, npc.Still = false, 0
 	for _, part in npc.Rig.Model:GetChildren() do
-		if part:IsA("BasePart") and not part:GetAttribute("Severed") then
+		if part:IsA("BasePart") and not part:GetAttribute("Dissolved") and not part:GetAttribute("Burst") then
 			part.Anchored = false
 		end
 	end
@@ -192,9 +199,18 @@ end
 local function standUp(npc: Npc)
 	local hip = npc.Attrs.HipHeight
 	if type(hip) == "number" then
+		Ragdoll.Crawl(npc.Rig, false)
 		npc.Rig.Humanoid.HipHeight = hip
 		npc.Attrs.HipHeight = nil
 	end
+end
+
+local function hurtLegs(body: Body.State): boolean
+	local left, right = body.Limbs.LeftLeg, body.Limbs.RightLeg
+	return left.Severed
+		or right.Severed
+		or (left.Broken and not left.Splinted)
+		or (right.Broken and not right.Splinted)
 end
 
 local function posture(npc: Npc)
@@ -222,6 +238,9 @@ local function posture(npc: Npc)
 			tone = tones.Rest
 		end
 	end
+	if npc.Mode ~= "Held" and hurtLegs(body) then
+		legs = 0
+	end
 	Ragdoll.Tone(rig, tone, legs)
 	setAttribute(npc, "Pose", pose)
 end
@@ -240,15 +259,15 @@ local function ragdoll(npc: Npc, now: number, seconds: number?)
 		npc.Errand = nil
 		task.spawn(finish, false)
 	end
-	npc.Partner = nil
+	Brain.LeaveChat(world, npc)
 	standUp(npc)
 	npc.Mode, npc.State, npc.DownSince, npc.Settled = "Down", "Down", now, 0
 	Move.Stop(npc)
 	local rig = npc.Rig
 	local grounded = rig.Humanoid.FloorMaterial ~= Enum.Material.Air
-	Brain.Unseat(world, npc, true)
+	Benches.Leave(world, npc, true)
 	Ragdoll.Set(rig, true)
-	if grounded then
+	if grounded and not hurtLegs(npc.Body) then
 		Ragdoll.Buckle(rig, true)
 		task.delay(Ragdoll.BuckleSeconds, function()
 			if byModel[rig.Model] == npc then
@@ -262,7 +281,7 @@ local function ragdoll(npc: Npc, now: number, seconds: number?)
 	posture(npc)
 end
 
-local function standFrame(npc: Npc): CFrame?
+local function standFrame(npc: Npc, hipHeight: number?): CFrame?
 	local rig = npc.Rig
 	local torso = Ragdoll.Torso(rig)
 	local toHead = torso.CFrame.UpVector
@@ -275,8 +294,20 @@ local function standFrame(npc: Npc): CFrame?
 	local facing = if Ragdoll.FaceUp(rig) then -head else head
 	local from = torso.Position - head * (Ragdoll.RiseOffset * rig.Model:GetScale())
 	local hip = npc.Attrs.HipHeight
-	local spot = Ragdoll.StandSpot(rig, from, standParams, if type(hip) == "number" then hip else nil)
+	local spot =
+		Ragdoll.StandSpot(rig, from, standParams, hipHeight or (if type(hip) == "number" then hip else nil))
 	return if spot then CFrame.lookAt(spot, spot + facing) else nil
+end
+
+local function placeRoot(rig: Ragdoll.Rig, frame: CFrame)
+	rig.Root.CFrame = frame
+	for _, limb in rig.Limbs do
+		if limb.Parent and not rig.Loose[limb] then
+			limb.AssemblyLinearVelocity = Vector3.zero
+			limb.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+	rig.Root.AssemblyLinearVelocity, rig.Root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
 end
 
 local function getUp(npc: Npc, now: number): boolean
@@ -294,12 +325,7 @@ local function getUp(npc: Npc, now: number): boolean
 	Ragdoll.Set(rig, false)
 	standUp(npc)
 	if stand then
-		rig.Root.CFrame = stand
-		for _, limb in rig.Limbs do
-			limb.AssemblyLinearVelocity = Vector3.zero
-			limb.AssemblyAngularVelocity = Vector3.zero
-		end
-		rig.Root.AssemblyLinearVelocity, rig.Root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+		placeRoot(rig, stand)
 		rig.Root.Anchored = true
 	end
 	setAttribute(npc, "Pose", nil)
@@ -333,12 +359,22 @@ end
 
 local function crawl(npc: Npc, now: number)
 	local rig = npc.Rig
+	local hipHeight = NpcConfig.CrawlHipHeight * npc.Scale
+	local stand = standFrame(npc, hipHeight)
+	if not stand then
+		ragdoll(npc, now, NpcConfig.GetUpRetry)
+		return
+	end
 	wake(npc)
 	Ragdoll.Set(rig, false)
 	if npc.Attrs.HipHeight == nil then
 		npc.Attrs.HipHeight = rig.Humanoid.HipHeight
-		rig.Humanoid.HipHeight = NpcConfig.CrawlHipHeight * npc.Scale
 	end
+	rig.Humanoid.HipHeight = hipHeight
+	Ragdoll.Crawl(rig, true)
+	placeRoot(rig, stand)
+	npc.LastVelocity = Vector3.zero
+	Move.Stop(npc)
 	local worm = Body.Gait(npc.Body) == "Worm"
 	Brain.Enter(world, npc, "Crawl", "Crawl", now, nil, if worm then "Worm" else "Crawl")
 	Speech.Ambient(npc, "Crawl", now)
@@ -351,13 +387,11 @@ local function despawn(model: Model)
 	end)
 end
 
-local function detach(npc: Npc)
+local function detach(npc: Npc, replacing: boolean?)
+	Brain.LeaveChat(world, npc)
 	for _, other in ordered do
-		if other.Patient == npc and other.Task ~= "Bury" then
+		if other.Patient == npc and (replacing or other.Task ~= "Bury") then
 			Care.Release(world, other)
-		end
-		if other.Partner == npc then
-			other.Partner = nil
 		end
 		if other.Grudge == npc then
 			other.Grudge = nil
@@ -365,11 +399,27 @@ local function detach(npc: Npc)
 	end
 end
 
-local function remove(npc: Npc)
+local function remove(npc: Npc, reason: ("Replace" | "Lost")?)
 	local model = npc.Rig.Model
 	if byModel[model] ~= npc then
 		return
 	end
+	local spawner = npc.Spawner
+	if reason == "Lost" and spawner and spawner.Parent == Players then
+		local slots = missing[spawner] or {}
+		missing[spawner] = slots
+		table.insert(slots, {
+			LostAt = os.clock(),
+			LostSpot = Ragdoll.Torso(npc.Rig).Position,
+			Id = npc.Id,
+			SpawnSpot = npc.SpawnSpot,
+			Scale = npc.Scale,
+			Defib = npc.Defib,
+			Traits = npc.Traits,
+		})
+	end
+	local replacing = reason == "Replace"
+	Benches.Leave(world, npc, true)
 	Ring.Forget(world, npc)
 	byModel[model] = nil
 	local index = table.find(ordered, npc)
@@ -381,14 +431,18 @@ local function remove(npc: Npc)
 	if holder then
 		Care.Release(world, holder)
 	end
-	detach(npc)
+	detach(npc, replacing)
 	local finish = npc.Errand
 	if finish then
 		npc.Errand = nil
 		task.spawn(finish, false)
 	end
-	despawn(model)
-	if npc.Ambient and alive then
+	if replacing then
+		model:Destroy()
+	else
+		despawn(model)
+	end
+	if npc.Ambient and alive and not replacing then
 		task.delay(Sandbox.NpcRespawnSeconds, function()
 			if alive then
 				NpcService:Spawn(nil, nil, true)
@@ -397,7 +451,7 @@ local function remove(npc: Npc)
 	end
 end
 
-local steer = City.Extend(NpcService, byModel)
+local steer: (npc: Npc, now: number, route: boolean) -> ()
 
 local function stimulus(kind: string, position: Vector3, radius: number, by: Player?, victim: any)
 	local now = os.clock()
@@ -430,6 +484,8 @@ local function killed(npc: Npc, by: Player?, now: number)
 	setAttribute(npc, "Mode", "Dead")
 	setAttribute(npc, "State", "Dead")
 	setAttribute(npc, "Zombie", false)
+	setAttribute(npc, "Pose", nil)
+	Ragdoll.Tone(npc.Rig, 0)
 	setAttribute(npc, "DiedAt", workspace:GetServerTimeNow())
 	npc.Since = now
 	Speech.Ambient(npc, "", now)
@@ -531,11 +587,7 @@ local function react(npc: Npc, outcome: Body.Outcome, point: Vector3, impulse: V
 		Speech.Say(world, npc, "LimbLost", now, true, nil, Lines.Icon.Scream)
 	end
 	if not physical[npc.Mode] and npc.Mode ~= "Crawl" and npc.Body.Alive and not Body.Standing(npc.Body) then
-		if npc.Body.Conscious and npc.Body.Frozen <= 0 then
-			crawl(npc, now)
-		else
-			ragdoll(npc, now)
-		end
+		ragdoll(npc, now, NpcConfig.TripDown)
 	end
 end
 
@@ -638,7 +690,7 @@ local function damage(
 	marks(npc, part, kind, amount, point, impulse, outcome)
 	react(npc, outcome, point, impulse, now)
 	if outcome.Reaction ~= "" and not physical[npc.Mode] and npc.Body.Conscious and not outcome.Knocked then
-		Brain.React(world, npc, outcome.Reaction, amount, now)
+		Brain.React(world, npc, outcome.Reaction, part.Name, amount, now)
 	elseif outcome.Line ~= "" and npc.Body.Alive and npc.Body.Conscious then
 		Speech.Say(world, npc, outcome.Line, now)
 	end
@@ -673,6 +725,8 @@ local function freeze(npc: Npc, on: boolean, now: number)
 	end
 	wake(npc)
 	if on then
+		Benches.Leave(world, npc, true)
+		Brain.LeaveChat(world, npc)
 		Care.Release(world, npc)
 		if npc.Rig.Ragdolled then
 			Ragdoll.Set(npc.Rig, false)
@@ -697,8 +751,8 @@ local function settle(npc: Npc, dt: number, now: number)
 	end
 	local torso = Ragdoll.Torso(npc.Rig)
 	local speed = torso.AssemblyLinearVelocity.Magnitude
-	npc.Settled = if speed < NpcConfig.SettleSpeed then npc.Settled + dt else 0
 	local spin = torso.AssemblyAngularVelocity.Magnitude
+	npc.Settled = if speed < NpcConfig.SettleSpeed and spin < NpcConfig.SleepSpin then npc.Settled + dt else 0
 	if
 		speed < NpcConfig.SleepSpeed
 		and spin < NpcConfig.SleepSpin
@@ -836,6 +890,7 @@ local function errand(npc: Npc, now: number): boolean
 		and (Move.Distance(npc.Rig.Root.Position, goal) < 5 or (npc.Goal == goal and Move.Arrived(npc, 5)))
 	if not goal or done or now >= npc.Until or not Move.To(npc, goal, NpcConfig.ErrandSpeed, now, zone) then
 		npc.Errand = nil
+		Move.Stop(npc)
 		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
 		task.spawn(finish, done)
 	end
@@ -853,7 +908,7 @@ local function cape(npc: Npc, now: number): boolean
 		return true
 	end
 	local goal = npc.Home or npc.Rig.Root.Position
-	if Move.Arrived(npc, 3) or now >= npc.Until or not Move.To(npc, goal, NpcConfig.JogSpeed, now) then
+	if now >= npc.Until or not Move.To(npc, goal, NpcConfig.JogSpeed, now) or Move.Arrived(npc, 3) then
 		npc.Rig.Humanoid.Jump = true
 		npc.Air = -2
 		npc.Home = Move.Near(npc.Rig.Root.Position, 20)
@@ -921,10 +976,11 @@ local function sleepwalk(npc: Npc, now: number): boolean
 		Speech.Ambient(npc, "Sleepwalk", now)
 	end
 	if
-		Move.Arrived(npc, 3)
-		or not Move.To(npc, npc.Home or npc.Rig.Root.Position, NpcConfig.SleepwalkSpeed, now)
+		not Move.To(npc, npc.Home or npc.Rig.Root.Position, NpcConfig.SleepwalkSpeed, now)
+		or Move.Arrived(npc, 3)
 	then
 		npc.Sleepwalk = 0
+		Move.Stop(npc)
 		if random:NextNumber() < 0.5 then
 			ragdoll(npc, now, 3)
 		end
@@ -939,59 +995,59 @@ local function external(npc: Npc): boolean
 		or model:GetAttribute("Task") ~= nil
 end
 
-local function mind(npc: Npc, now: number)
+local function mind(npc: Npc, now: number): boolean
 	Speech.Step(world, npc, now)
-	if external(npc) then
-		return
+	if external(npc) or (npc.CityAway and npc.Seat and npc.Seat.Leaving) then
+		return false
 	end
 	order(npc, now)
 	kickMe(npc, now)
+	if npc.Task ~= "" and npc.Rig.Model:GetAttribute("Hazard") == "Water" then
+		Care.Release(world, npc)
+	end
+	if errand(npc, now) or Brain.Swim(world, npc, now) then
+		return false
+	end
 	if npc.Zombie then
 		if npc.State ~= "Rise" or now >= npc.Until then
 			Fight.Zombie(world, npc, now)
 		end
-		return
+		return false
 	end
-	if errand(npc, now) or struggle(npc, now) or burning(npc, now) then
-		return
+	if struggle(npc, now) or burning(npc, now) then
+		return false
 	end
 	if npc.Mode == "Crawl" then
 		crawlStep(npc, now)
-		return
+		return false
 	end
 	if npc.Body.Shocked > 0 then
 		Move.Stop(npc)
-		return
+		return false
 	end
 	if (npc.State == "GetUp" or npc.State == "Prank") and now < npc.Until then
-		return
+		return false
 	end
 	if Ring.Think(world, npc, now) then
-		return
+		return false
 	end
 	if Care.StepPlayer(world, npc, now) or Care.Step(world, npc, now) then
-		return
+		return false
 	end
 	if Fight.Step(world, npc, now) or Orders.Step(world, npc, now) or sleepwalk(npc, now) then
-		return
+		return false
 	end
 	if cape(npc, now) or Care.SelfCare(world, npc, now) or Care.Seek(world, npc, now) then
-		return
+		return false
 	end
 	if npc.State == "WalkHome" and npc.Home and now < npc.Until then
-		if Move.Arrived(npc, 4) or not Move.To(npc, npc.Home, NpcConfig.ShameSpeed, now) then
+		if not Move.To(npc, npc.Home, NpcConfig.ShameSpeed, now) or Move.Arrived(npc, 4) then
+			Move.Stop(npc)
 			Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
 		end
-		return
+		return false
 	end
-	if npc.Rig.Model:GetAttribute("City") then
-		npc.Fear *= 0.5 ^ ((now - npc.Last) / NpcConfig.FearHalfLife)
-		if npc.Mode ~= "Flee" and npc.Mode ~= "Wander" and npc.Mode ~= "Idle" then
-			Brain.Enter(world, npc, "Idle", "Wander", now, nil, nil)
-		end
-		return
-	end
-	Brain.Think(world, npc, now)
+	return Brain.Think(world, npc, now)
 end
 
 local function lod(npc: Npc): number
@@ -1041,8 +1097,8 @@ local function think(npc: Npc, now: number)
 	elseif mode == "Dead" then
 		settle(npc, dt, now)
 	elseif mode ~= "Held" and mode ~= "Frozen" and body.Alive then
-		mind(npc, now)
-		steer(npc, now)
+		local route = mind(npc, now)
+		steer(npc, now, route)
 	end
 	if npc.Attrs.HipHeight ~= nil and npc.Mode ~= "Crawl" and not physical[npc.Mode] then
 		if Body.Standing(body) then
@@ -1062,9 +1118,12 @@ local function refreshRules(now: number)
 	rulesAt = now + 1
 	local progress = world.Services.ProgressService
 	local fighters, brawl = false, false
+	local players = Players:GetPlayers()
+	alwaysRevive = #players >= 2
 	table.clear(rules)
 	if progress then
-		for _, player in Players:GetPlayers() do
+		for _, player in players do
+			alwaysRevive = alwaysRevive or progress:Setting(player, "AlwaysRevive") == true
 			fighters = fighters or progress:Setting(player, "Fighters") == true
 			brawl = brawl or progress:Setting(player, "Brawl") == true
 			rules[player] = {
@@ -1109,6 +1168,16 @@ local function refreshViewers(now: number)
 	end
 end
 
+local function watched(point: Vector3, automatic: boolean): boolean
+	for _, viewer in world.Viewers do
+		local offset = point - viewer.Position
+		if Restock.Watched(offset.Magnitude, offset:Dot(viewer.Look), automatic) then
+			return true
+		end
+	end
+	return false
+end
+
 local function recycle(npc: Npc, now: number): boolean
 	if npc.Mode ~= "Dead" or npc.HeldBy or npc.Holder or npc.Rig.Model:GetAttribute("City") then
 		return false
@@ -1118,21 +1187,14 @@ local function recycle(npc: Npc, now: number): boolean
 			return false
 		end
 	end
-	local at = Ragdoll.Torso(npc.Rig).Position
-	local watched = false
-	for _, viewer in world.Viewers do
-		if (viewer.Position - at).Magnitude < NpcConfig.CorpseWatch then
-			watched = true
-		end
-	end
-	local deadFor = now - npc.Since
-	local body = npc.Body
-	if #world.Viewers >= 2 and deadFor > Sandbox.CorpseSeconds and not body.Final and not body.Gibbed then
-		NpcService:Treat(npc.Rig.Model, "Revive", nil, nil)
-		return false
-	end
-	local untouched = now - npc.TouchedAt > NpcConfig.CorpseRecycle
-	return (untouched and not watched and deadFor > NpcConfig.CorpseRecycle) or deadFor > 180
+	local torso = Ragdoll.Torso(npc.Rig)
+	return Restock.Eligible(
+		alwaysRevive,
+		now - npc.Since,
+		now - npc.TouchedAt,
+		torso.AssemblyLinearVelocity.Magnitude,
+		watched(torso.Position, alwaysRevive)
+	)
 end
 
 local function roam(npc: Npc, now: number)
@@ -1259,12 +1321,28 @@ local function jobs(now: number)
 	Care.Assign(world, now)
 	Care.HelpPlayer(world, now)
 	tour(now)
+	local oldest: Npc? = nil
 	for index = #ordered, 1, -1 do
 		local npc = ordered[index]
 		if npc and recycle(npc, now) then
-			remove(npc)
+			if alwaysRevive then
+				if not oldest or npc.Since < oldest.Since then
+					oldest = npc
+				end
+			else
+				remove(npc, "Lost")
+			end
 		elseif npc then
 			roam(npc, now)
+		end
+	end
+	if oldest then
+		NpcService:Respawn(oldest.Rig.Model)
+	elseif alwaysRevive then
+		for player in missing do
+			if NpcService:RespawnMissing(player, now) then
+				break
+			end
 		end
 	end
 	local stimuli = world.Stimuli
@@ -1310,13 +1388,11 @@ local function physics(dt: number, now: number)
 				rescue(npc, now)
 				continue
 			end
-			if npc.Rig.Ragdolled and npc.Owner == nil then
+			if npc.Rig.Ragdolled and torso.ReceiveAge == 0 then
 				if Ragdoll.Calm(npc.Rig.Limbs) then
 					velocity = torso.AssemblyLinearVelocity
 				end
-				if velocity.Magnitude * dt >= Ragdoll.SweepStep * 0.5 then
-					Ragdoll.Sweep(npc.Rig.Limbs, dt, sweepParams)
-				end
+				Ragdoll.Sweep(npc.Rig.Limbs, dt, sweepParams)
 			end
 			local change = (velocity - npc.LastVelocity).Magnitude
 			npc.LastVelocity = velocity
@@ -1329,7 +1405,15 @@ local function physics(dt: number, now: number)
 				and not npc.Zombie
 				and not npc.Rig.Root.Anchored
 			then
-				local airborne = npc.Rig.Humanoid.FloorMaterial == Enum.Material.Air
+				local humanoid = npc.Rig.Humanoid
+				if
+					humanoid:GetState() == Enum.HumanoidStateType.Swimming
+					or npc.Rig.Model:GetAttribute("Hazard") == "Water"
+				then
+					npc.Air = 0
+					continue
+				end
+				local airborne = humanoid.FloorMaterial == Enum.Material.Air
 				if npc.Air < 0 then
 					npc.Air = math.min(0, npc.Air + dt)
 				else
@@ -1477,6 +1561,7 @@ local function create(rig: Ragdoll.Rig, id: number, by: Player?, ambient: boolea
 		Progress = now,
 		PathAsked = 0,
 		LastSpot = spot,
+		SpawnSpot = spot,
 		Threat = nil,
 		Fear = 0,
 		Anger = 0,
@@ -1616,7 +1701,9 @@ function NpcService.Init(_self: any, registry: { [string]: any })
 		GetUp = function(npc: Npc, now: number)
 			getUp(npc, now)
 		end,
-		Remove = remove,
+		Remove = function(npc: Npc)
+			remove(npc, "Lost")
+		end,
 		Hit = function(_npc: Npc, part: BasePart, kind: number, power: number, impulse: Vector3, by: Player?)
 			NpcService:Hit(part, kind, power, part.Position, impulse, by)
 		end,
@@ -1635,6 +1722,7 @@ function NpcService.Init(_self: any, registry: { [string]: any })
 		end,
 		Seats = {},
 	}
+	steer = City.Extend(NpcService, byModel, world)
 end
 
 function NpcService.Start(_self: any)
@@ -1643,7 +1731,16 @@ function NpcService.Start(_self: any)
 	standParams.FilterDescendantsInstances = { folder :: Folder }
 	sweepParams.FilterDescendantsInstances = { folder :: Folder }
 	Folders.Get("Graves")
-	for _, name in { Ragdoll.DownGroup, Ragdoll.WalkGroup, "Pilots", "SandboxDebris" } do
+	for _, name in
+		{
+			Ragdoll.DownGroup,
+			Ragdoll.WalkGroup,
+			Ragdoll.LooseGroup,
+			Ragdoll.CrawlGroup,
+			"Pilots",
+			"SandboxDebris",
+		}
+	do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end
@@ -1651,6 +1748,13 @@ function NpcService.Start(_self: any)
 	PhysicsService:CollisionGroupSetCollidable(Ragdoll.DownGroup, "Pilots", false)
 	PhysicsService:CollisionGroupSetCollidable(Ragdoll.DownGroup, "SandboxDebris", false)
 	PhysicsService:CollisionGroupSetCollidable(Ragdoll.WalkGroup, Ragdoll.DownGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(Ragdoll.WalkGroup, Ragdoll.WalkGroup, false)
+	for _, name in { Ragdoll.WalkGroup, Ragdoll.DownGroup, "Pilots", "SandboxDebris" } do
+		PhysicsService:CollisionGroupSetCollidable(Ragdoll.LooseGroup, name, false)
+	end
+	for _, group in PhysicsService:GetRegisteredCollisionGroups() do
+		PhysicsService:CollisionGroupSetCollidable(Ragdoll.CrawlGroup, group.name, false)
+	end
 	task.spawn(AnatomyModels.Preload)
 	table.insert(connections, RunService.Heartbeat:Connect(frame))
 	table.insert(
@@ -1665,6 +1769,7 @@ function NpcService.Start(_self: any)
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
 			talkLimit:Remove(player)
+			missing[player] = nil
 		end)
 	)
 	task.spawn(function()
@@ -1692,43 +1797,40 @@ function NpcService.Destroy(_self: any)
 	end
 	table.clear(connections)
 	for _, npc in table.clone(ordered) do
+		Benches.Leave(world, npc, true)
 		npc.Rig.Model:Destroy()
 	end
 	table.clear(ordered)
 	table.clear(byModel)
+	table.clear(missing)
 	Grid.Clear()
 	Graves.Clear()
 end
 
-function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?): Model?
+local function spawnAt(
+	spot: Vector3,
+	by: Player?,
+	ambient: boolean,
+	quiet: boolean?,
+	slot: Summon?,
+	previous: Npc?
+): Model?
 	local source, parent = template, folder
 	if not source or not parent then
 		return nil
 	end
-	if by then
-		local mine: { Npc } = {}
-		for _, npc in ordered do
-			if npc.Spawner == by then
-				table.insert(mine, npc)
-			end
-		end
-		if #mine >= Sandbox.NpcPerPlayer then
-			remove(mine[1])
-		end
-	end
-	if #ordered >= math.min(Sandbox.NpcLimit, NpcConfig.Cap) and not makeRoom() then
-		return nil
-	end
-	local spot = at or place()
 	local model = source:Clone()
-	nextId += 1
-	model.Name = "Npc" .. nextId
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local rig = Ragdoll.Build(model)
 	if not rig then
 		model:Destroy()
 		return nil
 	end
+	if not slot then
+		nextId += 1
+	end
+	local id = if slot then slot.Id else nextId
+	model.Name = "Npc" .. id
 	local humanoid = rig.Humanoid
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
@@ -1742,15 +1844,25 @@ function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?
 	rig.Root.CollisionGroup = Ragdoll.WalkGroup
 	rig.Root.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 1, 1)
 	for _, part in rig.Limbs do
-		part.CanTouch = false
+		part.CollisionGroup = Ragdoll.WalkGroup
+		part.CanTouch = part == rig.Parts.UpperTorso
+			or part == rig.Parts.LeftFoot
+			or part == rig.Parts.RightFoot
 		local density = part.CurrentPhysicalProperties.Density
 		part.CustomPhysicalProperties = PhysicalProperties.new(density, 0.45, 0, 20, 20)
 	end
 	model:PivotTo(
 		CFrame.new(spot + Vector3.new(0, 3.2, 0)) * CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
 	)
-	local npc = create(rig, nextId, by, by == nil and at == nil, spot)
-	model:SetAttribute("Npc", nextId)
+	local npc = create(rig, id, by, ambient, spot)
+	if slot then
+		npc.Traits, npc.Defib = slot.Traits, slot.Defib
+	end
+	if previous then
+		model:SetAttribute("City", previous.Rig.Model:GetAttribute("City"))
+		remove(previous, "Replace")
+	end
+	model:SetAttribute("Npc", id)
 	model:SetAttribute("Line", 0)
 	model:SetAttribute("Look", 0)
 	model:SetAttribute("Nickname", npc.Name)
@@ -1764,13 +1876,98 @@ function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?
 	table.insert(ordered, npc)
 	summary(npc)
 	model.Parent = parent
-	if npc.Role == "Brute" then
-		NpcService:Resize(model, NpcConfig.BruteScale)
+	local scale = if slot then slot.Scale elseif npc.Role == "Brute" then NpcConfig.BruteScale else 1
+	if scale ~= 1 then
+		NpcService:Resize(model, scale)
 	end
 	if not quiet then
 		fx():Emit(Wire.Pop, spot + Vector3.new(0, 3, 0), Vector3.yAxis, 1)
 	end
 	return model
+end
+
+function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?): Model?
+	local available = if by then missing[by] else nil
+	local useMissing = false
+	if by then
+		local mine: { Npc } = {}
+		for _, npc in ordered do
+			if npc.Spawner == by then
+				table.insert(mine, npc)
+			end
+		end
+		if available and #available > 0 and #mine + #available >= Sandbox.NpcPerPlayer then
+			useMissing = true
+		elseif #mine >= Sandbox.NpcPerPlayer then
+			remove(mine[1])
+		end
+	end
+	if #ordered >= math.min(Sandbox.NpcLimit, NpcConfig.Cap) and not makeRoom() then
+		return nil
+	end
+	local model = spawnAt(at or place(), by, by == nil and at == nil, quiet, nil, nil)
+	if model and useMissing and available then
+		table.remove(available, 1)
+	end
+	return model
+end
+
+local function safeGround(spot: Vector3): Vector3
+	local playground = world.Services.PlaygroundService
+	if Site.Inside(spot) and playground:HazardAt(spot, 2) then
+		local at = Site.Local(spot)
+		local x, z = Nav.Nearest(at.X, at.Z)
+		local nearbySpot = if x and z then Site.World(x, z) else nil
+		return if nearbySpot and not playground:HazardAt(nearbySpot, 2) then nearbySpot else place()
+	end
+	return spot
+end
+
+function NpcService.RespawnMissing(_self: any, by: Player, now: number?): Model?
+	local slots = missing[by]
+	if not slots or #slots == 0 or #ordered >= math.min(Sandbox.NpcLimit, NpcConfig.Cap) then
+		return nil
+	end
+	for index, slot in slots do
+		if now and (now - slot.LostAt <= Restock.Delay or watched(slot.LostSpot, true)) then
+			continue
+		end
+		local spot = safeGround(slot.SpawnSpot)
+		if now and watched(spot, true) then
+			continue
+		end
+		local model = spawnAt(spot, by, false, true, slot, nil)
+		if model then
+			table.remove(slots, index)
+			if #slots == 0 then
+				missing[by] = nil
+			end
+			fx():Emit(Wire.Revive, spot, Vector3.yAxis, 1)
+		end
+		return model
+	end
+	return nil
+end
+
+function NpcService.Respawn(_self: any, model: Model): Model?
+	local npc = byModel[model]
+	if not npc then
+		return nil
+	end
+	local rig = npc.Rig
+	local spot = npc.SpawnSpot
+	local hip = npc.Attrs.HipHeight or rig.Humanoid.HipHeight
+	local stand = standFrame(npc, hip)
+	if stand then
+		spot = stand.Position - Vector3.yAxis * (hip + rig.Root.Size.Y / 2)
+	end
+	spot = safeGround(spot)
+	local fresh = spawnAt(spot, npc.Spawner, npc.Ambient, true, npc, npc)
+	if fresh then
+		NpcService.Respawned:Fire(model, fresh)
+		fx():Emit(Wire.Revive, spot, Vector3.yAxis, 1)
+	end
+	return fresh
 end
 
 function NpcService.Find(_self: any, item: Instance?): Model?
@@ -1810,6 +2007,10 @@ function NpcService.Hit(
 	local npc = model and byModel[model]
 	if not npc or not model then
 		return false
+	end
+	if npc.Rig.Loose[part] then
+		NpcService:Push(model, part, impulse * Sandbox.ImpulseScale * part.Mass, by, predicted)
+		return true
 	end
 	local now = os.clock()
 	wake(npc)
@@ -1861,7 +2062,7 @@ function NpcService.Push(
 	predicted: boolean?
 )
 	local npc = byModel[model]
-	if npc then
+	if npc and not npc.Rig.Loose[part] then
 		wake(npc)
 		npc.TouchedAt = os.clock()
 	end
@@ -1941,9 +2142,10 @@ function NpcService.Body(_self: any, model: Model): Body.State?
 end
 
 local function revived(npc: Npc, by: Player?, now: number)
-	npc.Mode, npc.State, npc.DownSince, npc.Settled = "Down", "Down", now, 0
+	local state = if npc.HeldBy then "Held" else "Down"
+	Brain.Enter(world, npc, state, state, now, nil, nil)
+	npc.DownSince, npc.Settled = now, 0
 	npc.Zombie = false
-	setAttribute(npc, "Mode", "Down")
 	setAttribute(npc, "DiedAt", nil)
 	setAttribute(npc, "Gibbed", nil)
 	fx():Emit(Wire.Revive, Ragdoll.Torso(npc.Rig).Position, Vector3.yAxis, 1)
@@ -1955,13 +2157,39 @@ local function revived(npc: Npc, by: Player?, now: number)
 	NpcService.Saved:Fire(npc.Rig.Model, by)
 end
 
+local function restore(npc: Npc, now: number)
+	if npc.Holder then
+		Care.Release(world, npc.Holder)
+	end
+	local rig = npc.Rig
+	for _, joint in rig.Joints do
+		if joint.Detached then
+			ragdoll(npc, now)
+			break
+		end
+	end
+	Ragdoll.Repair(rig)
+	for _, limb in rig.Limbs do
+		npc.Attrs["Bruise" .. limb.Name] = nil
+		npc.Attrs["ShownBruise" .. limb.Name] = nil
+	end
+	for _, entry in tintKinds do
+		npc.Attrs["Tint" .. entry[1]] = nil
+	end
+	npc.Hits.Limp, npc.Hits.ThighLimp = nil, nil
+	rig.Model:SetAttribute("Char", nil)
+	rig.Model:SetAttribute("Acid", nil)
+	setAttribute(npc, "Restored", (npc.Attrs.Restored or 0) + 1)
+end
+
 local function special(npc: Npc, key: string, now: number): (boolean?, string?)
 	local body = npc.Body
 	if key == "Revive" then
 		local was = body.Alive and npc.Mode ~= "Dead"
-		if not Body.Revive(body, now, true) then
+		if not Ragdoll.CanRestore(npc.Rig) or not Body.Revive(body, now, true) then
 			return false, nil
 		end
+		restore(npc, now)
 		npc.Zombie = false
 		return true, if was then "Relief" else "Revived"
 	elseif key == "Revived" then
@@ -2080,7 +2308,50 @@ function NpcService.CprCheck(_self: any, model: Model, by: Player?): boolean
 	return true
 end
 
+function NpcService.ReviveAll(_self: any, by: Player)
+	Graves.Clear()
+	local replace: { Npc } = {}
+	local now = os.clock()
+	for _, npc in ordered do
+		if npc.Patient then
+			Care.Release(world, npc)
+		end
+	end
+	for _, npc in ordered do
+		local body, model = npc.Body, npc.Rig.Model
+		local stopped = body.HeartStopped
+		local captive = model:GetAttribute("Busy") == "Strapped" or model:GetAttribute("Cocoon") == true
+		local inHazard = physical[npc.Mode]
+			and world.Services.PlaygroundService:HazardAt(Ragdoll.Torso(npc.Rig).Position, 2)
+		if not body.Alive or body.Zombie or captive or inHazard or not special(npc, "Revive", now) then
+			table.insert(replace, npc)
+			continue
+		end
+		wake(npc)
+		npc.Fear, npc.Sleepwalk = 0, 0
+		if stopped then
+			NpcService.Saved:Fire(model, by)
+		end
+		summary(npc)
+	end
+	for _, npc in replace do
+		if byModel[npc.Rig.Model] == npc then
+			local fresh = NpcService:Respawn(npc.Rig.Model)
+			if fresh then
+				NpcService.Saved:Fire(fresh, by)
+				RunService.Heartbeat:Wait()
+			end
+		end
+	end
+	for _, owner in Players:GetPlayers() do
+		while NpcService:RespawnMissing(owner) do
+			RunService.Heartbeat:Wait()
+		end
+	end
+end
+
 function NpcService.Clear(_self: any, by: Player)
+	missing[by] = nil
 	for _, npc in table.clone(ordered) do
 		if npc.Spawner == by then
 			remove(npc)
@@ -2105,7 +2376,6 @@ function NpcService.Cut(_self: any, part: BasePart, impulse: Vector3, by: Player
 		npc.LastHurtBy = by
 		Memory.Hurt(world, npc, by, now)
 	end
-	table.clear(outcome.Severs)
 	react(npc, outcome, part.Position, impulse, now)
 	summary(npc)
 	if by then
@@ -2135,7 +2405,7 @@ end
 function NpcService.Remove(_self: any, model: Model)
 	local npc = byModel[model]
 	if npc then
-		remove(npc)
+		remove(npc, "Lost")
 	end
 end
 
@@ -2291,7 +2561,7 @@ function NpcService.Bury(_self: any, model: Model, _by: Player?): boolean
 	local spot = CFrame.new(Vector3.new(torso.X, Site.Floor, torso.Z))
 	Graves.Make(Folders.Get("Graves"), spot, npc.Name)
 	fx():Emit(Wire.Dig, torso, Vector3.yAxis, 6)
-	remove(npc)
+	remove(npc, "Lost")
 	for _, other in Grid.Near(torso, NpcConfig.MournRange, nearby) do
 		if Brain.Calm(other) and other.Task == "" then
 			Speech.Say(world, other, "Bury", os.clock())

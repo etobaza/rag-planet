@@ -47,7 +47,10 @@ function Move.Clamp(point: Vector3, margin: number?): Vector3
 	return Site.World(math.clamp(inside.X, -half.X, half.X), math.clamp(inside.Z, -half.Y, half.Y), 0)
 end
 
-function Move.Away(from: Vector3, threat: Vector3, distance: number): Vector3
+function Move.Away(npc: Npc, from: Vector3, threat: Vector3, distance: number): Vector3
+	if npc.CityAway then
+		return npc.CityAway(from, threat) or from
+	end
 	if not Site.Inside(from, 0) then
 		local direction = (from - threat) * flat
 		direction = if direction.Magnitude > 0.1 then direction.Unit else Vector3.xAxis
@@ -102,7 +105,14 @@ function Move.Held(npc: Npc): boolean
 	return type(busy) == "string" and not mobile[busy]
 end
 
-function Move.To(npc: Npc, goal: Vector3, speed: number, now: number, allow: string?): boolean
+function Move.To(
+	npc: Npc,
+	goal: Vector3,
+	speed: number,
+	now: number,
+	allow: string?,
+	goalRadius: number?
+): boolean
 	if Move.Held(npc) then
 		return false
 	end
@@ -128,13 +138,17 @@ function Move.To(npc: Npc, goal: Vector3, speed: number, now: number, allow: str
 	local target = goal
 	if points then
 		local waypoint = points[npc.Waypoint]
-		while waypoint and ((waypoint - at) * flat).Magnitude < 2.2 do
+		while
+			waypoint
+			and ((waypoint - at) * flat).Magnitude
+				< (if npc.Waypoint == #points then goalRadius or 2.2 else 2.2)
+		do
 			npc.Waypoint += 1
 			waypoint = points[npc.Waypoint]
 		end
 		if not waypoint then
 			humanoid:Move(Vector3.zero)
-			return true
+			return #points > 0
 		end
 		target = waypoint
 	end
@@ -173,13 +187,13 @@ end
 function Move.Arrived(npc: Npc, radius: number): boolean
 	local goal = npc.Goal
 	if not goal then
-		return true
+		return false
 	end
 	if ((goal - npc.Rig.Root.Position) * flat).Magnitude <= radius then
 		return true
 	end
 	local points = npc.Path
-	return points ~= nil and npc.Waypoint > #points
+	return points ~= nil and #points > 0 and npc.Waypoint > #points
 end
 
 function Move.Distance(a: Vector3, b: Vector3): number

@@ -10,22 +10,21 @@ type Npc = Types.Npc
 
 local Gait = {}
 local random = Random.new()
-local idles = { "Idle", "Idle2", "Idle", "Idle2" }
-local idleStyles = { "", "", "Scan", "Shift" }
+local idles = { "Idle", "Idle2", "Idle3", "Idle4" }
 local natives: { [string]: number } = {
 	Walk = NpcLook.WalkSpeed,
+	Walk2 = NpcLook.StrollSpeed,
 	Run = NpcLook.RunSpeed,
+	Run2 = NpcLook.JogSpeed,
 	Panic = NpcLook.PanicSpeed,
+	PanicRun2 = NpcLook.PanicSpeed,
 	Burning = NpcLook.PanicSpeed,
 	Limp = NpcLook.LimpSpeed,
+	LegDrag = NpcLook.LimpSpeed,
+	Hunch = NpcLook.HunchSpeed,
 	Hop = NpcLook.LimpSpeed,
 	ZombieWalk = NpcLook.ZombieSpeed,
 	Swim = 12,
-}
-local styleNatives: { [string]: number } = {
-	Stroll = 0.85,
-	Jog = 0.82,
-	Drag = 0.7,
 }
 
 local function airborne(npc: Npc, vertical: number): (string?, string)
@@ -61,39 +60,43 @@ local function idle(npc: Npc, now: number): (string, string)
 		npc.IdleIndex = random:NextInteger(1, #idles)
 		npc.IdleUntil = now + random:NextNumber(NpcLook.IdleSeconds[1], NpcLook.IdleSeconds[2])
 	end
-	return idles[npc.IdleIndex], idleStyles[npc.IdleIndex]
+	return idles[npc.IdleIndex], ""
 end
 
 local function moving(npc: Npc): (string, string)
 	local status = npc.Status
 	if status.Zombie then
-		return "ZombieWalk", "Hunch"
+		return "ZombieWalk", ""
 	elseif status.Burning then
 		return "Burning", ""
 	elseif npc.Legs == "Hop" then
 		return "Hop", ""
 	elseif npc.Legs == "Drag" then
-		return "Limp", "Drag"
+		return "LegDrag", ""
 	elseif npc.Legs == "Limp" then
 		return "Limp", ""
+	elseif npc.Model:GetAttribute("Gait") == "Hunch" then
+		return "Hunch", ""
 	end
-	local fast = npc.Speed > NpcLook.RunAbove
+	local wasFast = npc.Gait == "Run" or npc.Gait == "Run2" or npc.Gait == "Panic" or npc.Gait == "PanicRun2"
+	local threshold = if wasFast then NpcLook.WalkBelow else NpcLook.RunAbove
+	local fast = npc.Speed > threshold * math.sqrt(npc.Scale)
 	if fast and (npc.Mode == "Flee" or npc.Mode == "Chase") then
-		return if npc.Variant == 0 then "Panic" else "Run", if npc.Variant == 0 then "" else "Scream"
+		return if npc.Variant == 0 then "Panic" else "PanicRun2", ""
 	elseif fast then
-		return "Run", if npc.Variant == 0 then "" else "Jog"
+		return if npc.Variant == 0 then "Run" else "Run2", ""
 	end
-	return "Walk", if npc.Variant == 0 then "" else "Stroll"
+	return if npc.Variant == 0 then "Walk" else "Walk2", ""
 end
 
 function Gait.Choose(npc: Npc, now: number, vertical: number): (string, string)
-	local air, airStyle = airborne(npc, vertical)
-	if air then
-		return air, airStyle
-	end
 	local other = special(npc)
 	if other then
 		return other, ""
+	end
+	local air, airStyle = airborne(npc, vertical)
+	if air then
+		return air, airStyle
 	end
 	if npc.Speed <= NpcLook.MoveAbove then
 		return idle(npc, now)
@@ -101,20 +104,19 @@ function Gait.Choose(npc: Npc, now: number, vertical: number): (string, string)
 	return moving(npc)
 end
 
-local function rate(npc: Npc, clip: string, style: string): number
+local function rate(npc: Npc, clip: string): number
 	local native = natives[clip]
 	if not native then
 		return 1
 	end
 	local scale = math.max(npc.Scale, 0.2)
-	local styled = native * (styleNatives[style] or 1)
-	return math.clamp(npc.Speed / (styled * scale), 0.4, 2.2)
+	return math.clamp(npc.Speed / (native * scale), 0.3, 2.2)
 end
 
 local function priorityOf(clip: string): Enum.AnimationPriority
 	if clip == "Flail" or clip == "Fall" or clip == "Jump" then
 		return Enum.AnimationPriority.Action
-	elseif clip == "Idle" or clip == "Idle2" or clip == "SwimIdle" then
+	elseif string.sub(clip, 1, 4) == "Idle" or clip == "SwimIdle" then
 		return Enum.AnimationPriority.Idle
 	end
 	return Enum.AnimationPriority.Movement
@@ -126,7 +128,7 @@ function Gait.Apply(npc: Npc, wanted: string, style: string)
 	if not clip then
 		return
 	end
-	local speed = rate(npc, wanted, style)
+	local speed = rate(npc, clip)
 	local track = npc.GaitTrack
 	if clip == npc.Gait and track and track.IsPlaying then
 		if math.abs(track.Speed - speed) > 0.05 and not npc.Paused then
@@ -143,7 +145,7 @@ function Gait.Apply(npc: Npc, wanted: string, style: string)
 	end
 	local looped = clip ~= "Jump"
 	npc.Gait = clip
-	npc.GaitTrack = Clips.Play(npc, clip, priorityOf(clip), looped, fade, speed)
+	npc.GaitTrack = Clips.Play(npc, clip, priorityOf(clip), looped, fade, speed, "Gait")
 end
 
 function Gait.Update(npc: Npc, now: number, dt: number): boolean
@@ -154,11 +156,13 @@ function Gait.Update(npc: Npc, now: number, dt: number): boolean
 		return false
 	end
 	local moved = math.sqrt(delta.X * delta.X + delta.Z * delta.Z)
-	local teleported = moved > NpcLook.TeleportStuds
+	local teleported = delta.Magnitude > NpcLook.TeleportStuds
 	local flat = if teleported then 0 else moved / dt
 	local vertical = if teleported then 0 else delta.Y / dt
-	npc.Speed += (flat - npc.Speed) * math.min(1, dt * 8)
-	npc.Airborne = if math.abs(vertical) > NpcLook.FallSpeed then npc.Airborne + dt else 0
+	npc.Speed = if teleported then 0 else npc.Speed + (flat - npc.Speed) * (1 - math.exp(-dt * 10))
+	local state = npc.Humanoid:GetState()
+	local inAir = state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping
+	npc.Airborne = if inAir and not teleported then npc.Airborne + dt else 0
 	local clip, style = Gait.Choose(npc, now, vertical)
 	Gait.Apply(npc, clip, style)
 	return teleported
@@ -166,6 +170,28 @@ end
 
 local function wave(now: number, hertz: number, phase: number): number
 	return math.sin((now * hertz + phase) * math.pi * 2)
+end
+
+function Gait.Turn(npc: Npc, now: number)
+	local root = npc.Motors.Root
+	if not root or npc.Speed > NpcLook.MoveAbove or npc.Root.Anchored or npc.Airborne > 0 or npc.Rise > 0 then
+		npc.Facing, npc.TurnAngle = nil, 0
+		return
+	end
+	local facing = npc.Root.CFrame.LookVector
+	local before = npc.Facing
+	npc.Facing = facing
+	local t = math.clamp((now - npc.TurnAt) / NpcLook.TurnSeconds, 0, 1)
+	local offset = npc.TurnAngle * (1 - t * t * (3 - 2 * t))
+	if before and before:Dot(facing) < NpcLook.TurnCosine then
+		local yaw = math.atan2(facing:Cross(before).Y, facing:Dot(before)) + offset
+		offset = math.atan2(math.sin(yaw), math.cos(yaw))
+		npc.TurnAngle, npc.TurnAt = offset, now
+	end
+	if math.abs(offset) > 0.002 then
+		local pose = Joints.Current(npc, root)
+		Joints.Pose(npc, root, CFrame.Angles(0, offset, 0) * pose.Rotation + pose.Position, 1)
+	end
 end
 
 function Gait.Procedural(npc: Npc, now: number)
@@ -180,28 +206,10 @@ function Gait.Procedural(npc: Npc, now: number)
 		Joints.Add(npc, motors.Waist, CFrame.Angles(-hunch, 0, 0))
 		Joints.Add(npc, motors.Neck, CFrame.Angles(hunch * 0.6, 0, 0))
 	end
-	if npc.Blood < 56 or style == "Drag" then
+	if npc.Blood < 56 then
 		local sway = wave(now, 0.8, phase)
 		Joints.Add(npc, motors.Root, CFrame.Angles(0, 0, sway * math.rad(6)))
 		Joints.Add(npc, motors.Waist, CFrame.Angles(0, 0, -sway * math.rad(4)))
-	end
-	if style == "Jog" then
-		Joints.Add(npc, motors.Waist, CFrame.Angles(-math.rad(7), 0, 0))
-	elseif style == "Scream" then
-		local flap = wave(now, 3.2, phase) * math.rad(18)
-		Joints.Add(npc, motors.LeftShoulder, CFrame.Angles(math.rad(125) + flap, 0, -math.rad(10)))
-		Joints.Add(npc, motors.RightShoulder, CFrame.Angles(math.rad(125) - flap, 0, math.rad(10)))
-	elseif style == "Stroll" then
-		Joints.Add(npc, motors.Waist, CFrame.Angles(math.rad(3), wave(now, 0.8, phase) * math.rad(4), 0))
-	elseif style == "Scan" and npc.Look.Yaw == 0 then
-		Joints.Add(npc, motors.Neck, CFrame.Angles(0, wave(now, 0.18, phase) * math.rad(35), 0))
-	elseif style == "Shift" then
-		local shift = wave(now, 0.22, phase)
-		Joints.Add(
-			npc,
-			motors.Root,
-			CFrame.new(shift * 0.08, 0, 0) * CFrame.Angles(0, 0, shift * math.rad(3))
-		)
 	end
 end
 

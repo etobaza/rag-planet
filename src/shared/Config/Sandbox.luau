@@ -11,7 +11,6 @@ return table.freeze({
 	HeldScale = 1.35,
 	NpcPerPlayer = 8,
 	NpcRespawnSeconds = 6,
-	CorpseSeconds = 45,
 	OwnershipSeconds = 4,
 	RagdollSpeed = 46,
 	ImpulseScale = 1 / 40,

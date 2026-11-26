@@ -24,16 +24,23 @@ Server simulation of the sandbox dummies: the medical body model, the brain, the
 ## Invariants
 
 - One Heartbeat runs everything: viewer snapshot every 0.1 s, spatial grid every 0.2 s, jobs (care assignment, help the player, tour group, recycling, walk home) every 1 s, pilot wake every 0.33 s, and at most 6 thinks per frame by distance LOD (0.1, 0.33 or 1 s).
+- Park benches stay reserved through the front approach, sit and stand. A grab, freeze or removal releases the seat immediately.
+- Conversations alternate speakers and admit up to two nearby listeners. Interrupting either speaker releases the pair's slot.
+- One helper at a time treats a wounded player in reach. Nearby helpers kneel, and an interrupted treatment must regain contact before it can finish.
+- The torso and feet wake playground touch sensors. Pool hazards own buoyancy and drowning damage, and their stage drives the swimmer's pose until exit.
 - Every attribute write goes through a per-dummy cache, so unchanged values never replicate; vitals are rounded first.
 - Settled limp bodies anchor every part (sleep) and wake on any hit, push, grab, treatment or rescue.
 - A ragdolled humanoid sits in the Physics state with its state machine off; `Ragdoll.Set` turns both back. Climbing is disabled on every dummy, or walkers mount downed bodies and fly off. Disabled states do not replicate and a nearby client simulates walkers, so both sides apply `Ragdoll.QuietStates`.
-- A walking dummy's root is in the `SandboxWalk` collision group, which does not collide with downed bodies (`SandboxDown`).
+- Upright dummies use `SandboxWalk`, downed bodies use `SandboxDown`, and detached limbs use `SandboxLoose`. Detached limbs keep world collision and their own physics during body recovery.
+- Walking dummies pass one another. Helpers take separate positions around a patient. One helper at a time can haul the body, with the lift or drag applying force only to the patient.
 - Getting up needs a floor and headroom from `Ragdoll.StandSpot`, or the dummy stays down and retries; the root is anchored for the whole rise.
-- A crawling dummy runs at a lowered hip height; any dummy that leaves `Crawl` mode is stood up or put back to crawling in the same think, never left low.
+- A dummy that loses leg support falls first. It enters the lower crawl stance only after it settles and finds floor clearance. The root carries world collision during a crawl so the moving limbs cannot lever the body off the ground.
 - Fast ragdoll limbs are swept ahead each step (`Ragdoll.Sweep`) on whichever side simulates them, so they cannot tunnel through anchored geometry.
 - The player settings `Fighters`, `Brawl`, `FightBack` and `HurtMe` gate fighter roles, free brawling, one-hit retaliation and shoves on the player; all default off.
 - At most 57 dummies; a new spawn first recycles the farthest downed body away from players, dead before downed, or is refused.
 - A death opens a 60 s revive window; brain, head-off, head wound, halved, shattered, dissolved, burns and gibbed are final.
+- Revive All heals living dummies, replaces corpses and ruined rigs on safe ground, and clears graves and goo for everyone. Replacements keep their identity, size, spawner and city route. Buried or consumed summons return within the population cap. Deliberately deleted summons stay gone.
+- Individual full treatment repairs recoverable bodies in place. CPR and defibrillation keep injuries and use the medical recovery period.
 - The server never damages players from dummy fights or bites; they only shove or knock down.
 - Talk orders arrive as a parsed intent; the server checks range (24 studs times scale) and rate (3 per 2 s) and replies through `Line`.
 
@@ -48,4 +55,3 @@ Server simulation of the sandbox dummies: the medical body model, the brain, the
 
 - Slipstream wakes need `FlightService:Pilots()` (render-space `Position` and `Velocity`); until it exists only `NpcService:Wake` calls make wakes.
 - The armed crowd role, sewing a held limb back on, superhero fans, the insurance adjuster, repair crews and queues are not built yet.
-- Bodies cannot swim or drown on their own; water hazards send `Drown` hits.

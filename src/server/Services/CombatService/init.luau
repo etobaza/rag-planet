@@ -22,6 +22,7 @@ local CombatService = {
 }
 local context: Types.Context = { Services = {}, Fighters = {} }
 local fighters = context.Fighters
+local reviving = false
 local connections: { any } = {}
 local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
 	Equip = RateLimit.new(12, 1),
@@ -335,6 +336,20 @@ local function release(player: Player, velocity: Vector3)
 	end
 end
 
+local function reviveAll(player: Player)
+	if reviving or not context.Services.PlaygroundService:Reset() then
+		return
+	end
+	reviving = true
+	local npcs = context.Services.NpcService
+	local ok, reason = xpcall(npcs.ReviveAll, debug.traceback, npcs, player)
+	reviving = false
+	if not ok then
+		error(reason)
+	end
+	context.Services.FxService:Reset()
+end
+
 local function action(player: Player, id: number, point: Vector3)
 	if not limits.Action:Allow(player) or typeof(id) ~= "number" or typeof(point) ~= "Vector3" then
 		return
@@ -351,10 +366,7 @@ local function action(player: Player, id: number, point: Vector3)
 	elseif id == actions.GetUp then
 		CombatService:Topple(player, 0)
 	elseif id == actions.Revive then
-		for _, model in npcs:Each() do
-			npcs:Treat(model, "Revive", nil, player)
-		end
-		context.Services.PlaygroundService:Reset()
+		reviveAll(player)
 	elseif id == actions.Spawn then
 		if (point - origin.Position).Magnitude < 90 and Site.Inside(point, -6) then
 			npcs:Spawn(point, player)

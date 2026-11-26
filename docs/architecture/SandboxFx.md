@@ -17,6 +17,8 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 - `AudioController:Play` takes `"Category/Key", at, volume, pitch` or the older `category, key, at, options`.
 - Gibs and debris use the `SandboxDebris` collision group when the server has registered it.
 - Status effects read the NPC attributes `Burning`, `Frozen`, `Shocked`, `Zombie`, `Poison` and `Scald` on models in `workspace.Sandbox.Npcs`.
+- A full revive increments `Restored` to clear the body's marks, drips, tints and stuck items on clients.
+- Revive All sends `Wire.Reset` to every client, clearing accumulated world stains, debris and lodged items before new effects arrive.
 - `Status` also reads the playground's `Char` and `Acid` (0-100 tint levels), `Paint` (a Color3 that becomes the tint base), and `HazardStage` with `Hazard` (a burst and cue per stage; acid stages clear marks and stuck items from parts flagged `Dissolved`).
 - Each client makes a local `workspace.SandboxFx` folder and a `Lighting.SandboxFlash` colour correction for blast flashes.
 

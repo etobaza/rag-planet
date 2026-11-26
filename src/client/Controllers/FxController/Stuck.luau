@@ -94,6 +94,18 @@ function Stuck.Unstick(context: Context, part: BasePart, near: Vector3?): number
 	return removed
 end
 
+function Stuck.Restore(context: Context, model: Model)
+	local hosts = context.Stuck.Hosts
+	for _, live in context.Stuck.Live do
+		for index = #live, 1, -1 do
+			local host = hosts[live[index]]
+			if host and host.Parent == model then
+				release(context, table.remove(live, index) :: Shape)
+			end
+		end
+	end
+end
+
 function Stuck.Step(context: Context, dt: number)
 	local state = context.Stuck
 	state.Clock += dt
@@ -115,6 +127,9 @@ end
 
 function Stuck.Clear(context: Context)
 	for _, live in context.Stuck.Live do
+		for _, shape in live do
+			release(context, shape)
+		end
 		table.clear(live)
 	end
 	table.clear(context.Stuck.Hosts)

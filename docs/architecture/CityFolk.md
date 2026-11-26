@@ -3,7 +3,7 @@
 ## Owns
 
 - `src/server/Services/CityFolkService`: real dummies around every walking player outside the park, the server collision they stand on, and long throws. `Floor.luau` builds and pools the collision cells, `Routes.luau` plans walking legs, `Arcs.luau` flies, splats and smashes thrown bodies.
-- `src/server/Services/NpcService/City.luau`: the city extension of `NpcService`: `NpcService:Home(model, home)` gives a dummy a home provider (`Leg`, `Away`, `Owner`) that replaces the park's wander, flee and auto ownership; `NpcService:Remove(model)` removes one silently.
+- `src/server/Services/NpcService/City.luau`: the city extension of `NpcService`: `NpcService:Home(model, home)` supplies sidewalk legs, escape points and physics ownership; `NpcService:Remove(model)` removes one silently.
 - `src/client/Controllers/FlightController/Footpaths.luau`: the walk network of a cell (sidewalk lanes, corners, crossings, park and plaza paths, bench seats), built from the street plan and furniture placements. Tested by `tests/Footpaths.luau`.
 - `src/client/Controllers/FlightController/Solids.luau`: the collision boxes of a cell (slabs, tower, works, furniture), shared by the player's colliders and the server floor.
 - `src/client/Controllers/FlightController/Streets.luau`: far walkers (instanced copies of the dummy rig's meshes) and traffic.
@@ -19,10 +19,11 @@
 
 ## Invariants
 
-- Near players the dummies are ordinary `NpcService` dummies with the same rig, brain, body, ragdoll, gore and tools as the park. Only their home provider differs.
+- Near players the city shares the park's greetings, conversations, injury reactions, witnessing, surrender and care. Those behaviors take priority over sidewalk routes. Playground errands and burials stay in the park.
 - City dummies count against `NpcLimit`; the service keeps `Reserve` slots free for players' own spawns and fades the farthest out when the park needs them.
 - Each walking player gets up to `PerPlayer` dummies, spawned on walkable nodes 120 to 230 studs away, hidden behind a tower when possible, and faded out beyond `Keep` from every walking player.
 - Dummies walk only between nodes of built cells and within reach of a player. They cross at drawn crossings, enter parks and plazas by their gates, pause at corners and hubs, and sit 30 to 45 s on benches.
+- A city bench admits one sitter. It uses the park's seated pose, anchored root and stand-up transition even when its street furniture is streamed out.
 - The physics owner of a calm city dummy is the nearest walking player within `OwnerReach`, whose own colliders cover it, or the server. A grab lease or a get-up is never overridden.
 - The server builds collision only for cells near walking players, around every NPC outside the park, and in pockets where a body lands. Cells and furniture expire after `Linger` seconds without demand; parts are pooled and capped at `Parts`, and furniture stops first.
 - The server floor uses the same boxes as the walking player's colliders, damaged towers included, so a body behaves the same whichever side simulates it.
@@ -41,5 +42,4 @@
 
 - The server floor does not see blast footprints, so a body can hit furniture that a shockwave hid on clients.
 - Smashing through a facade does not carve the window cell.
-- Sitting is a humanoid sit on the bench box, not a seat weld.
 - Far walkers use seven stretched meshes of the dummy rig and only the walk gait; real dummies replace them near players.

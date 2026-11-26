@@ -57,6 +57,5 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 ## Known limitations
 
 - One map (our park); the reference's other maps become districts of the city later.
-- NPC faces are the static Man face decal: moods show through bubbles, poses and voice.
 - Only the grabber sees the rope; others see the body move.
 - The gamepad opens the free camera with Select, because D-pad up switches flight.

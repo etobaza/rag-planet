@@ -465,4 +465,14 @@ function Pieces.Clear(context: Context)
 	end
 end
 
+function Pieces.Reset(context: Context)
+	local state = context.Pieces
+	for _, live in state.Live do
+		for _, piece in live do
+			park(state, piece)
+		end
+		table.clear(live)
+	end
+end
+
 return table.freeze(Pieces)

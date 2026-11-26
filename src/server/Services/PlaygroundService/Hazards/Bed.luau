@@ -216,7 +216,7 @@ local function catch(bed: Bed, model: Model, now: number)
 	model:SetAttribute("Hazard", bed.Config.Name)
 	model:SetAttribute("HazardStage", 0)
 	local npcs = bed.Context.Services.NpcService
-	if npcs.Stray and model:GetAttribute("Alive") == true then
+	if npcs.Stray and bed.Config.Name ~= "Water" and model:GetAttribute("Alive") == true then
 		npcs:Stray(model, 30)
 	end
 	bed.Config.Enter(bed, victim, now)

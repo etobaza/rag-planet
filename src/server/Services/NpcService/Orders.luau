@@ -73,14 +73,14 @@ local poses: { [string]: { any } } = {
 	Wave = { "Wave", 2.2, "Hello" },
 	Clap = { "Clap", 4, "Cheer" },
 	Point = { "Point", 3, "Obey" },
-	Stretch = { "CheckWatch", 4, "Stretch" },
+	Stretch = { "", 2.6, "Stretch" },
 	Scream = { "Scream", 2, "Scream" },
 	Laugh = { "Laugh", 3, "Laugh" },
 	Cry = { "Cry", 4, "Cry" },
 	Cheer = { "Cheer", 4, "Cheer" },
-	Salute = { "Wave", 3, "Obey" },
-	Bow = { "Kneel", 2.5, "Obey" },
-	Flex = { "HandsOnHips", 3, "Brave" },
+	Salute = { "", 2.2, "Obey" },
+	Bow = { "", 2.3, "Obey" },
+	Flex = { "", 2.4, "Brave" },
 	Pray = { "ClaspHands", 6, "Obey" },
 	Crawl = { "Crawl", 8, "Crawl" },
 	Sing = { "Talk2", 6, "Sing" },
@@ -228,19 +228,19 @@ local actions: { [string]: (World, Npc, Player, number, number) -> string? } = {
 	Go = function(world, npc, player, now)
 		local root = viewerRoot(player)
 		local from = if root then root.Position else npc.Rig.Root.Position
-		travel(world, npc, "Go", Move.Away(npc.Rig.Root.Position, from, 30), 12, now)
+		travel(world, npc, "Go", Move.Away(npc, npc.Rig.Root.Position, from, 30), 12, now)
 		return "Obey"
 	end,
 	Run = function(world, npc, player, now)
 		local root = viewerRoot(player)
 		local from = if root then root.Position else npc.Rig.Root.Position
-		travel(world, npc, "Run", Move.Away(npc.Rig.Root.Position, from, 40), 10, now)
+		travel(world, npc, "Run", Move.Away(npc, npc.Rig.Root.Position, from, 40), 10, now)
 		return "Obey"
 	end,
 	Hide = function(world, npc, player, now)
 		local root = viewerRoot(player)
 		local from = if root then root.Position else npc.Rig.Root.Position
-		travel(world, npc, "Hide", Move.Away(npc.Rig.Root.Position, from, 40), 10, now)
+		travel(world, npc, "Hide", Move.Away(npc, npc.Rig.Root.Position, from, 40), 10, now)
 		return "Hide"
 	end,
 	Jump = function(_world, npc)
@@ -384,13 +384,13 @@ local actions: { [string]: (World, Npc, Player, number, number) -> string? } = {
 	GetOut = function(world, npc, player, now)
 		local root = viewerRoot(player)
 		local from = if root then root.Position else npc.Rig.Root.Position
-		travel(world, npc, "Go", Move.Away(npc.Rig.Root.Position, from, 35), 12, now)
+		travel(world, npc, "Go", Move.Away(npc, npc.Rig.Root.Position, from, 35), 12, now)
 		return "Obey"
 	end,
 	Scatter = function(world, npc, player, now)
 		local root = viewerRoot(player)
 		local from = if root then root.Position else npc.Rig.Root.Position
-		travel(world, npc, "Run", Move.Away(npc.Rig.Root.Position, from, 25), 8, now)
+		travel(world, npc, "Run", Move.Away(npc, npc.Rig.Root.Position, from, 25), 8, now)
 		return "Scream"
 	end,
 	LineUp = function(world, npc, player, now)
@@ -419,8 +419,14 @@ local actions: { [string]: (World, Npc, Player, number, number) -> string? } = {
 
 local function perform(world: World, npc: Npc, player: Player, order: string, now: number): string
 	local pose = poses[order]
+	if npc.Carried and (pose or actions[order]) then
+		Care.Release(world, npc)
+	end
 	if pose then
 		emote(world, npc, pose[1] :: string, pose[2] :: number, now)
+		if pose[1] == "" then
+			world.Act(npc, order)
+		end
 		return pose[3] :: string
 	end
 	local action = actions[order]

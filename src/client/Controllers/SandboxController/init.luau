@@ -556,7 +556,7 @@ local function revive()
 	if avatarState.Ragdolled then
 		Avatar.Up(avatarState, true)
 	end
-	notice("Everyone is back up")
+	notice("Reviving dummies")
 	sound("UI", "Revive", nil)
 end
 

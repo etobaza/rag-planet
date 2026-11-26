@@ -229,6 +229,18 @@ handlers[Wire.Break] = Impacts.Break
 handlers[Wire.Dig] = Impacts.Dig
 handlers[Wire.Shot] = shot
 handlers[Wire.Shake] = shake
+handlers[Wire.Reset] = function(state)
+	Marks.Clear(state)
+	Pools.Clear(state)
+	Splats.Clear(state)
+	Stuck.Clear(state)
+	Blasts.Clear(state)
+	Flats.Reset(state.Flats)
+	Pieces.Reset(state)
+	Emitters.Reset(state.Bank)
+	state.Tokens = 6
+	flashLevel = 0
+end
 
 function FxController.Play(_self: any, kind: number, position: Vector3, direction: Vector3, amount: number)
 	visit(kind, position, direction, amount)
@@ -469,10 +481,10 @@ function FxController.Destroy(_self: any)
 	local state = context
 	context = nil
 	if state then
+		Stuck.Clear(state)
 		Shots.Clear(state)
 		Status.Clear(state)
 		Marks.Clear(state)
-		Stuck.Clear(state)
 		Blasts.Clear(state)
 		Pools.Clear(state)
 		Splats.Clear(state)

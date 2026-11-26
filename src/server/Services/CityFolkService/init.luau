@@ -9,6 +9,7 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Config = require(ReplicatedStorage.Config.CityFolk)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Layout = require(ReplicatedStorage.World.CityLayout)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Toss = require(ReplicatedStorage.Sandbox.Toss)
 local Signal = require(ReplicatedStorage.Packages.Signal)
@@ -275,6 +276,7 @@ function CityFolkService.Start(_self: any)
 	PhysicsService:CollisionGroupSetCollidable(Floor.Group, Floor.Group, false)
 	if PhysicsService:IsCollisionGroupRegistered("Pilots") then
 		PhysicsService:CollisionGroupSetCollidable(Floor.Group, "Pilots", false)
+		PhysicsService:CollisionGroupSetCollidable(Floor.Group, Ragdoll.CrawlGroup, false)
 	end
 	local land = Floor.New(Folders.Get("CityFloor"), function(x: number, z: number)
 		return services.FlightService:Ruin(1, x, z)
@@ -301,6 +303,20 @@ function CityFolkService.Start(_self: any)
 		Random = random,
 	}
 	table.insert(connections, RunService.Heartbeat:Connect(heartbeat))
+	table.insert(
+		connections,
+		services.NpcService.Respawned:Connect(function(old: Model, fresh: Model)
+			local entry = folk[old]
+			if entry then
+				folk[old], folk[fresh] = nil, entry
+				entry.Model = fresh
+				services.NpcService:Home(fresh, home(entry))
+				if entry.Leaving then
+					leave(entry)
+				end
+			end
+		end)
+	)
 	table.insert(
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)

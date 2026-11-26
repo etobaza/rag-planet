@@ -12,6 +12,7 @@ export type Joint = {
 	C1: CFrame,
 	Class: string,
 	Weak: number,
+	Detached: boolean?,
 }
 
 export type Rig = {
@@ -23,6 +24,8 @@ export type Rig = {
 	Parts: { [string]: BasePart },
 	Collides: { [BasePart]: boolean },
 	Groups: { [BasePart]: string },
+	Loose: { [BasePart]: string },
+	LooseParts: Folder?,
 	Group: string?,
 	Ragdolled: boolean,
 	Tone: number,
@@ -32,6 +35,8 @@ export type Rig = {
 local Ragdoll = {
 	DownGroup = "SandboxDown",
 	WalkGroup = "SandboxWalk",
+	LooseGroup = "SandboxLoose",
+	CrawlGroup = "SandboxCrawl",
 	TorqueScale = 0.2,
 	RiseOffset = 1.1,
 	BuckleKnee = 38,
@@ -221,6 +226,7 @@ function Ragdoll.Build(model: Model): Rig?
 		Parts = parts,
 		Collides = collides,
 		Groups = {},
+		Loose = {},
 		Group = nil,
 		Ragdolled = false,
 		Tone = 0,
@@ -247,6 +253,9 @@ local function drive(joint: Joint, tone: number, legs: number, scale: number)
 end
 
 local function loosen(joint: Joint, on: boolean, tone: number, legs: number, scale: number)
+	if joint.Detached then
+		return
+	end
 	local motor = joint.Motor
 	joint.Socket.Enabled = on
 	if on then
@@ -278,7 +287,7 @@ function Ragdoll.Set(rig: Rig, on: boolean)
 	rig.Root.RootPriority = if on then -1 else 0
 	rig.Root.CanCollide = if on then false else rig.Collides[rig.Root] == true
 	for _, joint in rig.Joints do
-		if joint.Motor.Parent then
+		if joint.Motor.Parent and not rig.Loose[joint.Part1] then
 			loosen(joint, on, rig.Tone, rig.Legs, scale)
 		end
 	end
@@ -286,7 +295,7 @@ function Ragdoll.Set(rig: Rig, on: boolean)
 	local grouped = group ~= nil and PhysicsService:IsCollisionGroupRegistered(group)
 	for _, limb in rig.Limbs do
 		local holder = limb.Parent
-		if holder and not holder:IsA("Accessory") then
+		if holder and not holder:IsA("Accessory") and not rig.Loose[limb] then
 			limb.CanCollide = if on then true else rig.Collides[limb] == true
 			if grouped and group then
 				if on then
@@ -316,8 +325,16 @@ function Ragdoll.Tone(rig: Rig, tone: number, legs: number?)
 	end
 	local scale = rig.Model:GetScale() ^ 4
 	for _, joint in rig.Joints do
-		if joint.Motor.Parent then
+		if joint.Motor.Parent and not rig.Loose[joint.Part1] then
 			drive(joint, tone, share, scale)
+		end
+	end
+end
+
+function Ragdoll.Crawl(rig: Rig, on: boolean)
+	for _, limb in rig.Limbs do
+		if limb.Parent == rig.Model then
+			limb.CollisionGroup = if on then Ragdoll.CrawlGroup else Ragdoll.WalkGroup
 		end
 	end
 end
@@ -351,28 +368,118 @@ function Ragdoll.Limp(humanoid: Humanoid): boolean
 	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
 end
 
+local function loosenBranch(rig: Rig, folder: Folder, part: BasePart, scale: number)
+	local group = rig.Groups[part] or part.CollisionGroup
+	rig.Loose[part] = rig.Loose[part] or (if group == Ragdoll.CrawlGroup then Ragdoll.WalkGroup else group)
+	part.CollisionGroup = Ragdoll.LooseGroup
+	part.Parent = folder
+	part.CanCollide = true
+	for _, joint in rig.Joints do
+		if joint.Part0 == part and not joint.Detached then
+			loosen(joint, true, 0, 0, scale)
+			loosenBranch(rig, folder, joint.Part1, scale)
+		end
+	end
+end
+
 function Ragdoll.Sever(rig: Rig, partName: string): (BasePart?, BasePart?, Vector3, Vector3)
 	local part = rig.Parts[partName]
 	if not part then
 		return nil, nil, Vector3.zero, Vector3.zero
 	end
-	local parent: BasePart? = nil
-	local inner, outer = Vector3.zero, Vector3.zero
-	for index = #rig.Joints, 1, -1 do
-		local joint = rig.Joints[index]
-		if joint.Part1 == part then
-			parent = joint.Part0
-			inner, outer = joint.C0.Position, joint.C1.Position
-			joint.Socket:Destroy()
-			joint.Motor:Destroy()
-			table.remove(rig.Joints, index)
+	for _, joint in rig.Joints do
+		if joint.Part1 == part and not joint.Detached then
+			joint.Detached = true
+			joint.Socket.Enabled = false
+			Joints.Enable(joint.Motor, false)
+			local existing = rig.LooseParts
+			if existing then
+				loosenBranch(rig, existing, part, rig.Model:GetScale() ^ 4)
+			else
+				local folder = Instance.new("Folder")
+				folder.Name = "DetachedLimbs"
+				folder.Parent = rig.Model
+				rig.LooseParts = folder
+				loosenBranch(rig, folder, part, rig.Model:GetScale() ^ 4)
+			end
+			return part, joint.Part0, joint.C1.Position, joint.C0.Position
 		end
 	end
-	part.CanCollide = true
-	return part, parent, outer, inner
+	return nil, nil, Vector3.zero, Vector3.zero
+end
+
+function Ragdoll.CanRestore(rig: Rig): boolean
+	for _, part in rig.Parts do
+		if
+			not part:IsDescendantOf(rig.Model)
+			or part:GetAttribute("Dissolved")
+			or part:GetAttribute("Burst")
+			or part:GetAttribute("Consumed")
+		then
+			return false
+		end
+	end
+	return true
+end
+
+local function placeBranch(rig: Rig, part: BasePart, offset: CFrame, scale: number)
+	part.Anchored = false
+	part.CFrame = offset * part.CFrame
+	part.AssemblyLinearVelocity = Vector3.zero
+	part.AssemblyAngularVelocity = Vector3.zero
+	local group = rig.Loose[part]
+	rig.Loose[part] = nil
+	if group then
+		part.Parent = rig.Model
+		if rig.Ragdolled and rig.Group then
+			rig.Groups[part] = group
+			part.CollisionGroup = rig.Group
+		else
+			part.CollisionGroup = group
+		end
+	end
+	part.CanCollide = rig.Ragdolled or rig.Collides[part] == true
+	for _, joint in rig.Joints do
+		if joint.Part0 == part and not joint.Detached then
+			placeBranch(rig, joint.Part1, offset, scale)
+			loosen(joint, rig.Ragdolled, rig.Tone, rig.Legs, scale)
+		end
+	end
+end
+
+function Ragdoll.Repair(rig: Rig)
+	local pending: { [BasePart]: Joint } = {}
+	for _, joint in rig.Joints do
+		joint.Weak = 1
+		if joint.Detached then
+			pending[joint.Part1] = joint
+		end
+	end
+	local scale = rig.Model:GetScale() ^ 4
+	while next(pending) do
+		for part, joint in pending do
+			if not pending[joint.Part0] then
+				local frame0, frame1 = joint.Socket.Attachment0, joint.Socket.Attachment1
+				if frame0 and frame1 then
+					local target = joint.Part0.CFrame * frame0.CFrame * frame1.CFrame:Inverse()
+					placeBranch(rig, part, target * part.CFrame:Inverse(), scale)
+				end
+				pending[part] = nil
+				joint.Detached = nil
+				part:SetAttribute("Severed", nil)
+				loosen(joint, rig.Ragdolled, rig.Tone, rig.Legs, scale)
+			end
+		end
+	end
 end
 
 function Ragdoll.Shove(model: Model, hit: BasePart?, impulse: Vector3)
+	if hit and hit.CollisionGroup == Ragdoll.LooseGroup then
+		if not hit.Anchored then
+			hit:ApplyImpulse(impulse)
+		end
+		return
+	end
 	local parts: { BasePart } = {}
 	local total = 0
 	for _, item in model:GetChildren() do
@@ -395,7 +502,7 @@ end
 
 function Ragdoll.Sweep(limbs: { BasePart }, dt: number, params: RaycastParams)
 	for _, limb in limbs do
-		if limb.Anchored or not limb.Parent then
+		if limb.Anchored or not limb.Parent or not limb.CanCollide then
 			continue
 		end
 		local velocity = limb.AssemblyLinearVelocity

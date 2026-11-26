@@ -495,7 +495,7 @@ end
 
 local function bite(world: World, npc: Npc, target: Npc?, player: Player?, now: number)
 	npc.Bite = now + NpcConfig.BiteGap
-	Brain.Pose(world, npc, "ZombieAttack")
+	world.Act(npc, "ZombieAttack")
 	if target then
 		local parts = { "LeftLowerArm", "RightLowerArm", "UpperTorso", "LeftUpperLeg", "Head" }
 		local part = target.Rig.Parts[parts[random:NextInteger(1, #parts)]] or Ragdoll.Torso(target.Rig)
@@ -510,7 +510,7 @@ end
 local function pounce(world: World, npc: Npc, target: Npc?, player: Player?, spot: Vector3, now: number)
 	local spec = if npc.Runner then NpcConfig.RunnerPounce else NpcConfig.WalkerPounce
 	npc.Pounce = now + spec[2]
-	Brain.Pose(world, npc, "Pounce")
+	world.Act(npc, "Pounce")
 	local root = npc.Rig.Root
 	local direction = ((spot - root.Position) * Vector3.new(1, 0, 1)).Unit
 	task.delay(spec[3], function()

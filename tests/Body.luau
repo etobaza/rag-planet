@@ -21,6 +21,7 @@ local brain = Body.New(1)
 local shot = Body.Hit(brain, "Head", Body.Bullet, 30, 0, { X = 0, Y = 0.3, Z = -1, DX = 0, DY = 0, DZ = 1 })
 assert(shot.Killed and brain.Cause == "Brain" and brain.Final, "brain shot is a final death")
 assert(not Body.Revivable(brain), "brain death is never revivable")
+assert(not Body.Revive(brain, 0, true) and not brain.Alive, "full revive respects final death")
 
 local heart = Body.New(2)
 Body.Hit(heart, "UpperTorso", Body.Bullet, 30, 0, { X = -0.22, Y = 0.15, Z = -1, DX = 0, DY = 0, DZ = 1 })
@@ -72,6 +73,19 @@ assert(
 )
 assert(Body.Hit(neck, "Head", Body.Sharp, 40, 0, { Y = -0.6 }).Killed, "neck cut beheads")
 assert(neck.Cause == "HeadOff" and neck.Final, "beheading is final")
+assert(not Body.Revive(neck, 0, true) and neck.Limbs.Head.Severed, "full revive cannot wake a headless body")
+Body.StartInfection(neck)
+run(neck, 10)
+assert(not neck.Alive and not Body.CanRise(neck), "infection cannot wake a headless body")
+
+local recovery = Body.New(42)
+Body.Hit(recovery, "LeftFoot", Body.Tear, 1, 0)
+Body.Die(recovery, "Fall")
+assert(Body.Revive(recovery, 1, true), "full revive restores a recoverable corpse")
+assert(
+	Body.CanRise(recovery) and not recovery.Limbs.LeftLeg.Severed and #recovery.Wounds == 0,
+	"full recovery"
+)
 
 local legs = Body.New(10)
 Body.Hit(legs, "LeftUpperLeg", Body.Sharp, 40, 0)

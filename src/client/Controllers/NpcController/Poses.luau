@@ -10,8 +10,7 @@ type Npc = Types.Npc
 
 local Poses = {}
 local riseEnds: { number } = table.create(NpcLook.MaxGetUps, 0)
-local dances = { "Dance", "Cheer", "Clap" }
-local identity = CFrame.identity
+local dances = { "Dance", "Dance2", "Dance3" }
 local reactions: { [string]: string } = {
 	Head = "Cower",
 	UpperTorso = "HoldChest",
@@ -36,16 +35,16 @@ local function wantedPose(npc: Npc): string?
 		return nil
 	end
 	if name == "Dance" then
-		name = dances[npc.Id % #dances + 1]
+		return Clips.Resolve(dances[npc.Id % #dances + 1]) or Clips.Resolve("Dance")
 	end
 	return Clips.Resolve(name)
 end
 
 function Poses.Refresh(npc: Npc)
 	local clip = wantedPose(npc)
-	local target = if clip then Clips.Track(npc, clip) else nil
+	local target = if clip then Clips.Track(npc, clip, "Pose") else nil
 	local current = npc.PoseTrack
-	if current == target and (target == nil or target.IsPlaying) then
+	if current == target then
 		return
 	end
 	if current then
@@ -59,7 +58,8 @@ function Poses.Refresh(npc: Npc)
 			Enum.AnimationPriority.Action,
 			Clips.Looped(clip, true),
 			NpcLook.PoseFade,
-			1
+			1,
+			"Pose"
 		)
 		if track and npc.Paused then
 			track:AdjustSpeed(0)
@@ -79,10 +79,14 @@ function Poses.Action(
 	if not clip or npc.Ragdolled then
 		return false
 	end
-	if npc.ActionTrack then
-		npc.ActionTrack:Stop(NpcLook.ActionFade)
+	local current = npc.ActionTrack
+	if current and current.IsPlaying then
+		if now < npc.ActionUntil and current.Priority.Value > priority.Value then
+			return false
+		end
+		current:Stop(NpcLook.ActionFade)
 	end
-	local track = Clips.Play(npc, clip, priority, false, NpcLook.ActionFade, 1)
+	local track = Clips.Play(npc, clip, priority, false, NpcLook.ActionFade, 1, "Action")
 	npc.ActionTrack = track
 	npc.ActionName = clip
 	local length = if track and track.Length > 0 then track.Length else seconds
@@ -110,8 +114,15 @@ function Poses.Thrash(npc: Npc, on: boolean, now: number)
 	if npc.ActionTrack then
 		npc.ActionTrack:Stop(NpcLook.ActionFade)
 	end
-	local track =
-		Clips.Play(npc, clip, Enum.AnimationPriority.Action2, true, NpcLook.ActionFade, NpcLook.ThrashSpeed)
+	local track = Clips.Play(
+		npc,
+		clip,
+		Enum.AnimationPriority.Action2,
+		true,
+		NpcLook.ActionFade,
+		NpcLook.ThrashSpeed,
+		"Action"
+	)
 	npc.ActionTrack = track
 	npc.ActionName = if track then clip else ""
 end
@@ -177,7 +188,6 @@ function Poses.GetUp(npc: Npc, now: number)
 	end
 	riseEnds[slot] = npc.ActionUntil
 	npc.Rise = now
-	table.clear(npc.RiseDelta)
 end
 
 function Poses.Blend(npc: Npc, now: number)
@@ -186,15 +196,18 @@ function Poses.Blend(npc: Npc, now: number)
 		npc.Rise = 0
 		return
 	end
-	if next(npc.RiseDelta) == nil then
-		for motor, pose in npc.Snapshot do
-			npc.RiseDelta[motor] = motor.Transform:Inverse() * pose
-		end
-	end
 	local alpha = elapsed / NpcLook.GetUpBlend
 	local weight = 1 - alpha * alpha * (3 - 2 * alpha)
-	for motor, delta in npc.RiseDelta do
-		Joints.Add(npc, motor, identity:Lerp(delta, weight))
+	local root, pelvis = npc.Motors.Root, npc.PelvisWorld
+	local link = root and npc.Links[root]
+	if link and pelvis then
+		local localPose = (link.Part0.CFrame * link.C0):ToObjectSpace(pelvis * link.C1)
+		if localPose.Position.Magnitude <= NpcLook.TeleportStuds * npc.Scale then
+			Joints.Pose(npc, root, localPose, weight)
+		end
+	end
+	for motor, pose in npc.Snapshot do
+		Joints.Pose(npc, motor, pose, weight)
 	end
 end
 

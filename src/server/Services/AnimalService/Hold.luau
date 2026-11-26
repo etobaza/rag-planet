@@ -268,15 +268,18 @@ function Hold.Drop(context: Context, animal: Animal)
 end
 
 function Hold.Swallow(part: BasePart?)
-	if not part or not part.Parent then
+	if not part or not part.Parent or not part:GetAttribute("Severed") then
 		return
 	end
-	for _, piece in part:GetConnectedParts(true) do
+	local pieces = part:GetConnectedParts(true)
+	table.insert(pieces, part)
+	for _, piece in pieces do
 		if
 			piece.Parent == part.Parent
 			and piece.Name ~= "UpperTorso"
 			and piece.Name ~= "HumanoidRootPart"
 		then
+			piece:SetAttribute("Consumed", true)
 			piece.Anchored = true
 			piece.Transparency = 1
 			piece.CanCollide = false

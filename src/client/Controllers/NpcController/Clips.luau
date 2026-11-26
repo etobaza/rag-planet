@@ -21,6 +21,16 @@ local fallbacks: { [string]: string } = {
 	ZombieWalk = "Walk",
 	Shiver = "Idle",
 	Idle2 = "Idle",
+	Idle3 = "Idle",
+	Idle4 = "Idle2",
+	Walk2 = "Walk",
+	Run2 = "Run",
+	PanicRun2 = "Panic",
+	Hunch = "Walk",
+	LegDrag = "Limp",
+	Dance2 = "Dance",
+	Dance3 = "Dance",
+	Talk2 = "Talk",
 	Flail = "Fall",
 	SwimIdle = "Swim",
 	GetUpBack = "GetUpFront",
@@ -88,8 +98,9 @@ function Clips.Looped(name: string, default: boolean): boolean
 	return if type(looped) == "boolean" then looped else default
 end
 
-function Clips.Track(npc: Npc, name: string): AnimationTrack?
-	local track = npc.Tracks[name]
+function Clips.Track(npc: Npc, name: string, layer: "Gait" | "Pose" | "Action"): AnimationTrack?
+	local key = layer .. name
+	local track = npc.Tracks[key]
 	if track then
 		return track
 	end
@@ -101,7 +112,7 @@ function Clips.Track(npc: Npc, name: string): AnimationTrack?
 	if not ok then
 		return nil
 	end
-	npc.Tracks[name] = made
+	npc.Tracks[key] = made
 	return made
 end
 
@@ -111,9 +122,10 @@ function Clips.Play(
 	priority: Enum.AnimationPriority,
 	looped: boolean,
 	fade: number,
-	speed: number
+	speed: number,
+	layer: "Gait" | "Pose" | "Action"
 ): AnimationTrack?
-	local track = Clips.Track(npc, name)
+	local track = Clips.Track(npc, name, layer)
 	if not track then
 		return nil
 	end
@@ -141,8 +153,16 @@ function Clips.Pause(npc: Npc, paused: boolean)
 	npc.Paused = paused
 	for _, track in npc.Tracks do
 		if track.IsPlaying then
-			track:AdjustSpeed(if paused then 0 else 1)
+			if paused then
+				npc.PauseSpeeds[track] = track.Speed
+				track:AdjustSpeed(0)
+			else
+				track:AdjustSpeed(npc.PauseSpeeds[track] or 1)
+			end
 		end
+	end
+	if not paused then
+		table.clear(npc.PauseSpeeds)
 	end
 end
 

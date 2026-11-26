@@ -468,10 +468,46 @@ function Marks.Step(context: Context, dt: number)
 	end
 end
 
+local function restoreTint(tint: Tint)
+	for _, part in tint.Parts do
+		if part.Parent == tint.Model then
+			part.Color = tint.Base[part]
+			if tint.Iced and tint.Material[part] then
+				part.Material = tint.Material[part]
+			end
+		end
+	end
+end
+
+function Marks.Restore(context: Context, model: Model)
+	local state = context.Marks
+	local live, drips = state.Live, state.Drips
+	for index = #live, 1, -1 do
+		if live[index].Host.Parent == model then
+			evict(context, index, 0.05)
+		end
+	end
+	for index = #drips, 1, -1 do
+		if drips[index].Host.Parent == model then
+			Emitters.Free(context, drips[index].Slot)
+			drips[index] = drips[#drips]
+			drips[#drips] = nil
+		end
+	end
+	local tint = state.Tints[model]
+	if tint then
+		state.Tints[model] = nil
+		restoreTint(tint)
+	end
+end
+
 function Marks.Clear(context: Context)
 	local state = context.Marks
 	for _, item in state.Drips do
 		Emitters.Free(context, item.Slot)
+	end
+	for _, tint in state.Tints do
+		restoreTint(tint)
 	end
 	table.clear(state.Drips)
 	table.clear(state.Live)

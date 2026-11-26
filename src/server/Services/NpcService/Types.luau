@@ -84,7 +84,16 @@ export type Ringside = {
 	CheerAt: number,
 }
 
+export type BenchSeat = {
+	Index: number | Vector3,
+	Frame: CFrame,
+	Stand: CFrame?,
+	Tween: Tween?,
+	Leaving: boolean,
+}
+
 export type Npc = {
+	Seat: BenchSeat?,
 	Boxer: Boxer?,
 	Ringside: Ringside?,
 	Id: number,
@@ -102,6 +111,7 @@ export type Npc = {
 	Progress: number,
 	PathAsked: number,
 	LastSpot: Vector3,
+	SpawnSpot: Vector3,
 	Threat: Player?,
 	Fear: number,
 	Anger: number,
@@ -144,6 +154,7 @@ export type Npc = {
 	Attrs: { [string]: any },
 	Partner: Npc?,
 	Patient: Npc?,
+	CareSlot: number?,
 	Target: Player?,
 	Task: string,
 	Step: number,
@@ -175,6 +186,7 @@ export type Npc = {
 	LookAt: number,
 	Reacting: number,
 	Home: Vector3?,
+	CityAway: ((at: Vector3, threat: Vector3?) -> Vector3?)?,
 	Tour: number,
 	Guide: boolean,
 	Carried: Npc?,
@@ -217,7 +229,7 @@ export type World = {
 	Wake: (npc: Npc) -> (),
 	Set: (npc: Npc, name: string, value: any) -> (),
 	Act: (npc: Npc, name: string) -> (),
-	Seats: { [number]: Npc },
+	Seats: { [number | Vector3]: Npc },
 }
 
 return nil

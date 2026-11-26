@@ -21,8 +21,9 @@ local Gestures = require(script.Gestures)
 local Internals = require(script.Internals)
 local Joints = require(script.Joints)
 local LookAt = require(script.LookAt)
-local Moods = require(script.Moods)
+local LoopBlend = require(script.LoopBlend)
 local Poses = require(script.Poses)
+local Posture = require(script.Posture)
 local Scan = require(script.Scan)
 local Status = require(script.Status)
 local Summary = require(script.Summary)
@@ -132,6 +133,7 @@ local function standUp(npc: Npc, now: number)
 	npc.LastPosition = npc.Root.Position
 	npc.GaitAt, npc.NextGait = now, now
 	npc.Airborne = 0
+	npc.Facing, npc.TurnAngle = nil, 0
 end
 
 local function applyMode(npc: Npc, now: number)
@@ -147,6 +149,8 @@ local function applyMode(npc: Npc, now: number)
 	if ragdolled then
 		npc.Ragdolled = true
 		npc.Rise = 0
+		npc.LoopTrack = nil
+		npc.PelvisWorld = nil
 		table.clear(npc.Snapshot)
 		Joints.Release(npc)
 		Clips.StopAll(npc, if mode == "Dead" then 0.35 else 0.1)
@@ -215,15 +219,35 @@ local function onLine(npc: Npc, now: number)
 	if type(code) ~= "number" or code <= 0 then
 		return
 	end
-	local mood = Lines.Keys[code // 16] or "Calm"
-	local emoji, text = Lines.Read(code)
-	local tone, voice = Moods.Line(mood)
+	local mood = Lines.Key(code)
+	if not mood then
+		return
+	end
+	local emoji, text, color, voice, seconds = Lines.Read(code)
+	local tone = Lines.Tone[mood]
+	text = string.gsub(text, "{name}", function()
+		return tostring(npc.Model:GetAttribute("Nickname") or npc.Name)
+	end)
 	local shown = if text ~= "" and emoji ~= "" then `{emoji}  {text}` elseif text ~= "" then text else emoji
-	local seconds = Moods.Duration(text)
-	Bubbles.Show(npc, shown, Color3.fromRGB(Moods.Rgb(tone)), seconds, now, cameraPosition)
-	Face.Talk(npc, tone, if text ~= "" then seconds else 0.6, now)
+	Bubbles.Show(npc, shown, Color3.fromHex(color), seconds, now, cameraPosition)
+	Face.Talk(npc, tone, seconds, now, mood, text)
 	if npc.Tier < 1 or not npc.Alive then
 		return
+	end
+	if
+		(mood == "Chat" or mood == "ChatReply" or mood == "Gossip")
+		and npc.Awake
+		and not npc.Status.Frozen
+		and not npc.PoseTrack
+		and not npc.ActionTrack
+	then
+		Poses.Action(
+			npc,
+			if npc.Variant == 0 then "Talk" else "Talk2",
+			math.min(seconds, 2),
+			Enum.AnimationPriority.Action,
+			now
+		)
 	end
 	if voice == "Chatter" then
 		Voice.Babble(npc, seconds, now)
@@ -392,7 +416,14 @@ local function onGibbed(npc: Npc, now: number)
 end
 
 local function onScale(npc: Npc, _now: number)
-	npc.Scale = npc.Model:GetScale()
+	npc.Scale = numberOf(npc.Model, "Scale", npc.Model:GetScale())
+	for _, motor in npc.MotorList do
+		local joint = Rig.Of(motor)
+		if joint then
+			npc.Links[motor].C0, npc.Links[motor].C1 = joint.C0, joint.C1
+		end
+	end
+	Feet.Measure(npc)
 end
 
 local function onThrash(npc: Npc, now: number)
@@ -516,6 +547,15 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 		OnScreen = false,
 		Shadows = true,
 		Tracks = {},
+		PauseSpeeds = {},
+		LoopTrack = nil,
+		LoopPosition = 0,
+		LoopBlendAt = 0,
+		LoopPose = {},
+		DriftUntil = 0,
+		Facing = nil,
+		TurnAngle = 0,
+		TurnAt = 0,
 		Gait = "",
 		GaitTrack = nil,
 		Style = "",
@@ -553,7 +593,6 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 		SnapshotAt = 0,
 		FaceUp = true,
 		Rise = 0,
-		RiseDelta = {},
 		Offsets = {},
 		Written = {},
 		Bases = {},
@@ -657,6 +696,9 @@ local function untrack(child: Instance, removed: boolean)
 	Fade.Clear(npc)
 	Joints.Release(npc)
 	Clips.StopAll(npc, 0)
+	for _, cachedTrack in npc.Tracks do
+		cachedTrack:Destroy()
+	end
 	byModel[npc.Model] = nil
 	if byId[npc.Id] == npc then
 		byId[npc.Id] = nil
@@ -677,10 +719,13 @@ local function setTier(npc: Npc, tier: number)
 	end
 	npc.Tier = tier
 	if tier < 2 then
+		npc.Facing, npc.TurnAngle = nil, 0
 		Joints.Release(npc)
 	end
 	Clips.Pause(npc, tier == 0 or npc.Status.Frozen)
 	if tier > 0 and old <= 0 then
+		npc.Speed, npc.Airborne = 0, 0
+		npc.LoopTrack = nil
 		npc.LastPosition = npc.Root.Position
 		npc.GaitAt = os.clock()
 		Poses.Refresh(npc)
@@ -711,25 +756,6 @@ local function upkeep(npc: Npc, now: number)
 	end
 	if npc.Tier == 2 and npc.Awake and npc.Alive and not npc.Ragdolled then
 		Voice.Ambient(npc, now)
-	end
-end
-
-local function zombieBite(npc: Npc, now: number)
-	if not npc.Status.Zombie or npc.Mode ~= "Chase" or npc.ActionTrack or npc.Ragdolled then
-		return
-	end
-	local origin = npc.Root.Position
-	for _, part in passers do
-		if part ~= npc.Root and (part.Position - origin).Magnitude < 4.5 then
-			Poses.Action(npc, "ZombieAttack", 0.9, Enum.AnimationPriority.Action2, now)
-			return
-		end
-	end
-	for _, other in tracked do
-		if other ~= npc and not other.Status.Zombie and (other.Root.Position - origin).Magnitude < 4.5 then
-			Poses.Action(npc, "ZombieAttack", 0.9, Enum.AnimationPriority.Action2, now)
-			return
-		end
 	end
 end
 
@@ -799,9 +825,6 @@ local function updateTiers(now: number)
 			setShadows(npc, shadows)
 		end
 		upkeep(npc, now)
-		if npc.Tier == 2 then
-			zombieBite(npc, now)
-		end
 	end
 	refreshPassers(now)
 	noticeEvents(now)
@@ -822,9 +845,12 @@ local function updateGaits(now: number)
 	end
 end
 
-local function anchorRoot(npc: Npc)
+local function anchorRoot(npc: Npc, now: number)
 	local root = npc.Motors.Root
-	if root and Clips.Drifting(npc) then
+	if Clips.Drifting(npc) then
+		npc.DriftUntil = now + NpcLook.IdleFade
+	end
+	if root and now < npc.DriftUntil then
 		local current = root.Transform
 		local base = if Joints.Kept(npc, root, current) then npc.Bases[root] else current
 		Joints.Add(npc, root, CFrame.new(base.Rotation:PointToObjectSpace(Vector3.new(-base.X, 0, -base.Z))))
@@ -835,10 +861,10 @@ local function procedural(npc: Npc, now: number, dt: number)
 	if npc.Ragdolled or npc.Paused then
 		return
 	end
-	anchorRoot(npc)
-	if npc.Rise > 0 then
-		Poses.Blend(npc, now)
-	end
+	anchorRoot(npc, now)
+	LoopBlend.Step(npc, now, dt)
+	Posture.Apply(npc)
+	Gait.Turn(npc, now)
 	Flinch.Apply(npc, now)
 	Gestures.Apply(npc, now)
 	if npc.Status.Shocked then
@@ -847,15 +873,20 @@ local function procedural(npc: Npc, now: number, dt: number)
 	LookAt.Scan(npc, passers, now)
 	LookAt.Apply(npc, now, dt)
 	Gait.Procedural(npc, now)
+	Posture.Crawl(npc)
 	local planted = npc.OnScreen
 		and npc.Distance <= NpcLook.FootDistance
 		and npc.Speed <= NpcLook.MoveAbove
 		and npc.Airborne == 0
+		and string.sub(npc.Gait, 1, 4) == "Idle"
 		and npc.Rise == 0
 		and npc.PoseTrack == nil
 		and npc.ActionTrack == nil
 	Feet.Sample(npc, now, planted)
 	Feet.Apply(npc, dt)
+	if npc.Rise > 0 then
+		Poses.Blend(npc, now)
+	end
 	Joints.Commit(npc)
 end
 
@@ -904,7 +935,10 @@ local function step(dt: number)
 		if npc.Tier == 2 then
 			procedural(npc, now, dt)
 		elseif npc.Tier == 1 and not npc.Ragdolled and not npc.Paused then
-			anchorRoot(npc)
+			anchorRoot(npc, now)
+			LoopBlend.Step(npc, now, dt)
+			Posture.Apply(npc)
+			Posture.Crawl(npc)
 			Joints.Commit(npc)
 		end
 	end

@@ -13,6 +13,8 @@ local FxService = { Name = "FxService" }
 local pending: { Pending } = {}
 local heartbeat: RBXScriptConnection? = nil
 local range = Sandbox.FxRange
+local reset =
+	Wire.Encode({ { Kind = Wire.Reset, Position = Vector3.zero, Direction = Vector3.zero, Amount = 0 } })
 
 local function focus(player: Player): Vector3?
 	local character = player.Character
@@ -67,6 +69,13 @@ function FxService.Mark(_self: any, part: BasePart, kind: number, offset: Vector
 		if seen and (seen - at).Magnitude <= range then
 			Packets.SandboxMark:FireClient(player, part, kind, offset)
 		end
+	end
+end
+
+function FxService.Reset(_self: any)
+	table.clear(pending)
+	for _, player in Players:GetPlayers() do
+		Packets.SandboxFx:FireClient(player, reset)
 	end
 end
 

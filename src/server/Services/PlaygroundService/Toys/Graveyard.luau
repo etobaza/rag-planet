@@ -259,7 +259,7 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		Sfx.Play(context, Shape.Root(mound), "World", "Dig")
 		Crowd.Caption(stone, `Here lies {name}`)
 		Crowd.Seen(context, plot.Position, "Bury", 40)
-		context.Services.NpcService:Despawn(dummy, nil, false)
+		context.Services.NpcService:Remove(dummy)
 		return true
 	end
 	context.Bury = bury

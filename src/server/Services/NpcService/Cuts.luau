@@ -29,9 +29,14 @@ function Cuts.Apply(npc: Types.Npc, part: BasePart, impulse: Vector3, fx: any, n
 	local outcome = if npc.Body.Limbs[limb].Severed
 		then untouched()
 		else Body.Hit(npc.Body, name, Body.Sharp, 1000, now, { Clean = true, Y = -1 })
+	local index = table.find(outcome.Severs, name)
+	if index then
+		table.remove(outcome.Severs, index)
+	end
 	cut:SetAttribute("Severed", true)
-	fx:Emit(Wire.Spark, cut.Position, impulse.Unit, 3)
-	fx:Emit(Wire.Gush, cut.Position, impulse.Unit, 1)
+	local direction = if impulse.Magnitude > 0 then impulse.Unit else Vector3.yAxis
+	fx:Emit(Wire.Spark, cut.Position, direction, 3)
+	fx:Emit(Wire.Gush, cut.Position, direction, 1)
 	fx:Mark(cut, Wire.Stump, outer)
 	if parent then
 		fx:Mark(parent, Wire.Burn, inner)

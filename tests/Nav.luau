@@ -10,6 +10,8 @@ env.Enum = roblox.Enum
 
 local Layout = require("../src/shared/Sandbox/Layout")
 local Nav = require("../src/shared/Sandbox/Nav")
+local Npc = require("../src/shared/Config/Npc")
+local kit = require("../src/shared/Sandbox/PlaygroundKit")
 
 local seed = 7
 local function random(): number
@@ -59,6 +61,22 @@ assert(not Nav.Free(plaza.X + 24.5, plaza.Z + 16.5), "The plaza planter must be 
 local plazaPath = Nav.Path(plaza.X, approach, plaza.X, plaza.Z, plaza.Name)
 assert(plazaPath and #plazaPath > 1, "The plaza approach must detour around the sign")
 walk(plaza.X, approach, plazaPath, plaza.Name)
+
+for _, item in Layout.Zones do
+	if item.Model == "Bench" or item.Model == "LogBench" then
+		local frame = CFrame.new(item.X, 0, item.Z) * CFrame.Angles(0, item.Turn * math.pi / 2, 0)
+		for name, marker in kit[item.Model].Markers do
+			local point = Nav.SeatApproach(frame * marker, Npc.BenchStand)
+			assert(point, `No clear approach for {item.Name}/{name}`)
+			local route = Nav.Path(plaza.X, plaza.Z, point.X, point.Z)
+			local last = route and route[#route]
+			assert(
+				last and math.abs(last.X - point.X) + math.abs(last.Z - point.Z) < 0.01,
+				"Seat unreachable"
+			)
+		end
+	end
+end
 
 local across = Nav.Path(west, lava.Z, east, lava.Z)
 assert(across and #across >= 2, "No detour around the lava")

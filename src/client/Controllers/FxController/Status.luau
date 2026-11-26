@@ -205,6 +205,12 @@ local looks: { [string]: (context: Context, body: Body) -> () } = {
 		end
 	end,
 	HazardStage = staged,
+	Restored = function(context: Context, body: Body)
+		body.Burn, body.Steam, body.Cough = 0, 0, 0
+		release(context, body)
+		Marks.Restore(context, body.Model)
+		Stuck.Restore(context, body.Model)
+	end,
 }
 
 local function add(context: Context, model: Instance)

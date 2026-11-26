@@ -1,6 +1,7 @@
 --!strict
 
 local Names = require("../src/shared/Sandbox/Names")
+local Faces = require("../src/client/Controllers/NpcController/Faces")
 local Moods = require("../src/client/Controllers/NpcController/Moods")
 local Summary = require("../src/client/Controllers/NpcController/Summary")
 
@@ -34,6 +35,42 @@ assert(Moods.Duration("Ouch!") == 4, "Short lines last the base 4 s")
 assert(Moods.Duration(string.rep("a", 200)) == 7, "Long lines cap at 7 s")
 assert(math.abs(Moods.Pitch(1, 0.78, 1.25) - 1) < 1e-6, "Normal size has normal pitch")
 assert(Moods.Pitch(4, 0.78, 1.25) == 0.78 and Moods.Pitch(0.1, 0.78, 1.25) == 1.25, "Pitch clamps by size")
+
+local expression: Faces.Info = {
+	Alive = true,
+	Awake = true,
+	Mode = "Idle",
+	State = "",
+	Pose = "",
+	Line = "",
+	Pain = 0,
+	Blood = 100,
+	Oxygen = 100,
+	Hit = false,
+	RightHit = false,
+	Restrained = false,
+	Zombie = false,
+	Frozen = false,
+	Burning = false,
+	Shocked = false,
+	Poison = false,
+}
+assert(Faces.Pick(expression) == "Calm", "A healthy idle face rests")
+expression.Line = Faces.Line("GreetWarm", "Calm")
+assert(Faces.Pick(expression) == "Warm", "Friendly greetings use a warm smile")
+expression.Restrained = true
+assert(Faces.Pick(expression) == "Wary", "Restraints suppress the social smile")
+expression.Restrained, expression.Pose = false, "HandsUp"
+assert(Faces.Pick(expression) == "Scared", "A greeting cannot override surrender")
+expression.Pose, expression.State = "", "Drowning"
+assert(Faces.Pick(expression) == "Gasp", "Drowning takes priority over chatter")
+expression.State, expression.Line, expression.Pain = "", "", 15
+assert(Faces.Pick(expression) == "Ache", "Mild pain shows at rest")
+expression.Hit, expression.RightHit = true, true
+local wince = Faces.Presets[Faces.Pick(expression)].Pose
+assert(wince.RightEyeClosed > wince.LeftEyeClosed, "Right-side hits close the right eye first")
+expression.Alive = false
+assert(Faces.Pick(expression) == "Dead", "Death clears a transient wince")
 
 local fine = Summary.Build("Doug", { Limbs = "......", Blood = 100, Alive = true, Awake = true }, {})
 assert(fine.State == "Fine" and fine.Tone == "Good" and #fine.Injuries == 0, "A healthy dummy reads fine")

@@ -195,4 +195,13 @@ function Flats.Clear(flats: Flats)
 	table.clear(flats.Fading)
 end
 
+function Flats.Reset(flats: Flats)
+	table.clear(flats.Fading)
+	for part in flats.Kinds do
+		if part.Parent then
+			Flats.Give(flats, part)
+		end
+	end
+end
+
 return table.freeze(Flats)

@@ -41,6 +41,7 @@ local Wire = {
 	Bolt = 31,
 	Shake = 32,
 	Shards = 33,
+	Reset = 34,
 	Size = 17,
 	Stump = 1,
 	Wound = 2,

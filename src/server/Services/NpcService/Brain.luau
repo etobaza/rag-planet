@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
+local Benches = require(script.Parent.Benches)
 local Hazards = require(script.Parent.Hazards)
 local Memory = require(script.Parent.Memory)
 local Move = require(script.Parent.Move)
@@ -39,36 +40,20 @@ local weaponIcons: { [string]: string } = {
 
 local cheers = { "Cheer", "Clap", "Point", "Laugh", "Cheer" }
 local fidgets = { "CheckWatch", "Yawn", "Shrug", "LookAround", "Stretch", "LookAround" }
-
-local function seats(world: World): { CFrame }
-	local playground = world.Services.PlaygroundService
-	return if playground and playground.Spots then playground:Spots("Seat") else {}
-end
-
-function Brain.Unseat(world: World, npc: Npc, stay: boolean)
-	local index = npc.Hits.Seat
-	if not index then
-		return
-	end
-	npc.Hits.Seat = nil
-	if world.Seats[index] == npc then
-		world.Seats[index] = nil
-	end
-	local root = npc.Rig.Root
-	if not root.Anchored then
-		return
-	end
-	root.Anchored = false
-	local seat = seats(world)[index]
-	if seat and not stay then
-		local out = seat.Position + seat.LookVector * (NpcConfig.BenchStand * npc.Scale)
-		local height = npc.Hits.SeatY or root.Position.Y
-		root.CFrame = CFrame.lookAlong(Vector3.new(out.X, height, out.Z), seat.LookVector)
-	end
-end
+local waterStates = { Tread = true, SwimStruggle = true, Drowning = true }
 
 function Brain.Pose(world: World, npc: Npc, pose: string?)
 	world.Set(npc, "Pose", if pose == "" then nil else pose)
+end
+
+function Brain.LeaveChat(world: World, npc: Npc)
+	local partner = npc.Partner
+	if partner then
+		npc.Partner, partner.Partner = nil, nil
+		world.Chats -= 1
+		world.Set(npc, "Look", 0)
+		world.Set(partner, "Look", 0)
+	end
 end
 
 function Brain.Enter(
@@ -80,10 +65,13 @@ function Brain.Enter(
 	seconds: number?,
 	pose: string?
 )
-	if npc.Hits.Seat and state ~= "Bench" and state ~= "ToBench" then
-		Brain.Unseat(world, npc, false)
+	if npc.Seat and state ~= "Bench" and state ~= "ToBench" then
+		Benches.Leave(world, npc, false)
 	end
 	if npc.State ~= state then
+		if npc.State == "Chat" then
+			Brain.LeaveChat(world, npc)
+		end
 		npc.State, npc.Since, npc.Step, npc.StepAt = state, now, 0, now
 	end
 	npc.Until = if seconds then now + seconds else math.huge
@@ -124,6 +112,26 @@ end
 
 Brain.Look = look
 
+function Brain.Swim(world: World, npc: Npc, now: number): boolean
+	local model = npc.Rig.Model
+	if model:GetAttribute("Hazard") ~= "Water" then
+		if waterStates[npc.State] then
+			Brain.Enter(world, npc, "Idle", "Idle", now, 1, nil)
+			Speech.Ambient(npc, "Calm", now)
+		end
+		return false
+	end
+	local stage = model:GetAttribute("HazardStage")
+	local state = if stage == 3 then "Drowning" elseif stage == 2 then "SwimStruggle" else "Tread"
+	if npc.State ~= state then
+		Move.Stop(npc)
+		local pose = if stage == 3 then "Drown" elseif stage == 2 then "SwimStruggle" else "SwimIdle"
+		Brain.Enter(world, npc, state, "Stuck", now, nil, pose)
+		Speech.Ambient(npc, if stage == 3 then "Drown" elseif stage == 2 then "Help" else "", now)
+	end
+	return true
+end
+
 local function panicChance(npc: Npc): number
 	local courage = npc.Traits.Courage
 	local scale = if courage >= 0.8 then 0.6 elseif courage < 0.125 then 1.25 else 1
@@ -146,13 +154,13 @@ function Brain.Scare(world: World, npc: Npc, from: Vector3, amount: number, now:
 		Brain.Enter(world, npc, "Panic", "Flee", now + npc.Delay, seconds, nil)
 		npc.Goal = nil
 		npc.Path = nil
-		npc.Home = Move.Away(npc.Rig.Root.Position, from, NpcConfig.PanicDistance)
+		npc.Home = Move.Away(npc, npc.Rig.Root.Position, from, NpcConfig.PanicDistance)
 		Speech.Ambient(npc, "Panic", now)
 		Speech.Say(world, npc, if amount > 50 then "Panic" else "Scared", now)
 	end
 end
 
-function Brain.React(world: World, npc: Npc, reaction: string, power: number, now: number)
+function Brain.React(world: World, npc: Npc, reaction: string, part: string, power: number, now: number)
 	local spec = reactions[reaction]
 	if not spec or npc.Zombie or not npc.Body.Conscious or npc.Mode == "Chase" or npc.Mode == "Crawl" then
 		return
@@ -165,12 +173,14 @@ function Brain.React(world: World, npc: Npc, reaction: string, power: number, no
 	if (reaction == "Shin" and count >= 3) or (reaction == "Thigh" and count >= 2) then
 		state, pose, seconds = "Kneel", "Kneel", 3
 		npc.Hits[reaction] = 0
-	elseif reaction == "Foot" and npc.Body.Limbs[Body.Parts.LeftFoot].Broken then
+	elseif reaction == "Foot" and npc.Body.Limbs[Body.Parts[part]].Broken then
 		state, pose, seconds = "Stumble", "Stumble", 1.2
 	end
 	if reaction == "Shin" or reaction == "Thigh" or reaction == "Foot" then
 		npc.Hits.Limp = now + 6
-		npc.Hits.Thigh = if reaction == "Thigh" then now + 6 else (npc.Hits.Thigh or 0)
+		if reaction == "Thigh" then
+			npc.Hits.ThighLimp = now + 6
+		end
 	end
 	Move.Stop(npc)
 	Brain.Enter(world, npc, state, "Hurt", now, seconds * (0.85 + power / 200), pose)
@@ -190,8 +200,8 @@ local function aimedAt(viewer: Viewer, at: Vector3): boolean
 	return viewer.Look:Dot(offset.Unit) > math.cos(math.rad(NpcConfig.AimCone))
 end
 
-local function calmIdle(world: World, npc: Npc, now: number)
-	local seconds = random:NextNumber(NpcConfig.IdleSeconds[1], NpcConfig.IdleSeconds[2])
+local function calmIdle(world: World, npc: Npc, now: number, seconds: number?)
+	seconds = seconds or random:NextNumber(NpcConfig.IdleSeconds[1], NpcConfig.IdleSeconds[2])
 	Move.Stop(npc)
 	Brain.Enter(world, npc, "Idle", "Idle", now, seconds, nil)
 	Speech.Ambient(npc, "Calm", now)
@@ -199,6 +209,8 @@ local function calmIdle(world: World, npc: Npc, now: number)
 		world.Act(npc, fidgets[random:NextInteger(1, #fidgets)])
 	end
 end
+
+Brain.Idle = calmIdle
 
 function Brain.Spectate(world: World, npc: Npc, point: Vector3, seconds: number, now: number)
 	Move.Stop(npc)
@@ -214,52 +226,12 @@ function Brain.Cheer(world: World, npc: Npc)
 end
 
 local function bench(world: World, npc: Npc, now: number): boolean
-	local list = seats(world)
-	local at = npc.Rig.Root.Position
-	local best, gap = nil, NpcConfig.BenchRange
-	for index, seat in list do
-		if world.Seats[index] == nil then
-			local distance = Move.Distance(seat.Position, at)
-			if distance < gap then
-				best, gap = index, distance
-			end
-		end
-	end
-	if not best then
+	local goal = Benches.Reserve(world, npc)
+	if not goal then
 		return false
 	end
-	local seat = list[best]
-	npc.Home = seat.Position + seat.LookVector * NpcConfig.BenchStand
+	npc.Home = goal
 	Brain.Enter(world, npc, "ToBench", "Wander", now, 30, nil)
-	world.Seats[best] = npc
-	npc.Hits.Seat = best
-	return true
-end
-
-local function sitDown(world: World, npc: Npc, now: number): boolean
-	local index = npc.Hits.Seat
-	local seat = if index then seats(world)[index] else nil
-	local root = npc.Rig.Root
-	if not seat or Move.Distance(seat.Position, root.Position) > 7 or npc.Rig.Ragdolled then
-		return false
-	end
-	Move.Stop(npc)
-	npc.Hits.SeatY = root.Position.Y
-	local spot = seat.Position
-		+ seat.LookVector * (NpcConfig.BenchLean * npc.Scale)
-		+ Vector3.yAxis * (NpcConfig.BenchSit * npc.Scale)
-	root.Anchored = true
-	root.CFrame = CFrame.lookAlong(spot, seat.LookVector)
-	Brain.Enter(
-		world,
-		npc,
-		"Bench",
-		"Idle",
-		now,
-		random:NextNumber(NpcConfig.SitSeconds[1], NpcConfig.SitSeconds[2]),
-		"SitBench"
-	)
-	Speech.Ambient(npc, "Sit", now)
 	return true
 end
 
@@ -321,14 +293,25 @@ local function life(world: World, npc: Npc, now: number): boolean
 	return false
 end
 
+local function canListen(world: World, npc: Npc): boolean
+	local model = npc.Rig.Model
+	return npc.State == "Idle"
+		and Brain.Calm(npc)
+		and npc.Body.Alive
+		and npc.Body.Conscious
+		and not npc.Zombie
+		and world.ByModel[model] == npc
+		and model:GetAttribute("Busy") == nil
+end
+
 local function chat(world: World, npc: Npc, now: number): boolean
 	if world.Chats >= NpcConfig.Chats or now < npc.ChatAt then
 		return false
 	end
-	for _, other in nearby do
-		if other ~= npc and other.State == "Idle" and other.Errand == nil and now >= other.ChatAt then
-			local distance = Move.Distance(other.Rig.Root.Position, npc.Rig.Root.Position)
-			if distance < NpcConfig.ChatRange and other.Body.Alive and other.Body.Conscious then
+	for _, other in world.Near(npc.Rig.Root.Position, NpcConfig.ChatRange, nearby) do
+		if other ~= npc and canListen(world, other) and now >= other.ChatAt then
+			local distance = (other.Rig.Root.Position - npc.Rig.Root.Position).Magnitude
+			if distance < NpcConfig.ChatRange then
 				local seconds = random:NextNumber(NpcConfig.ChatSeconds[1], NpcConfig.ChatSeconds[2])
 				npc.Partner, other.Partner = other, npc
 				world.Chats += 1
@@ -342,7 +325,7 @@ local function chat(world: World, npc: Npc, now: number): boolean
 					look(world, side, -(side.Partner :: Npc).Id)
 				end
 				npc.StepAt = now + random:NextNumber(0.3, 1.2)
-				other.StepAt = npc.StepAt + random:NextNumber(1.8, 3)
+				other.StepAt = math.huge
 				return true
 			end
 		end
@@ -350,26 +333,41 @@ local function chat(world: World, npc: Npc, now: number): boolean
 	return false
 end
 
+local function listen(world: World, speaker: Npc, now: number)
+	local listeners = 0
+	for _, other in world.Near(speaker.Rig.Root.Position, NpcConfig.ListenRange, nearby) do
+		if
+			canListen(world, other)
+			and (other.Rig.Root.Position - speaker.Rig.Root.Position).Magnitude <= NpcConfig.ListenRange
+		then
+			local untilAt = now + 2.5
+			other.GlanceAt, other.LookAt = math.max(other.GlanceAt, untilAt), untilAt
+			look(world, other, -speaker.Id)
+			listeners += 1
+			if listeners == 2 then
+				break
+			end
+		end
+	end
+end
+
 local function chatting(world: World, npc: Npc, now: number)
 	local partner = npc.Partner
 	if not partner or partner.State ~= "Chat" or now >= npc.Until then
-		npc.Partner = nil
-		if npc.State == "Chat" and partner and partner.Partner == npc then
-			world.Chats = math.max(0, world.Chats - 1)
-		end
-		look(world, npc, 0)
 		calmIdle(world, npc, now)
 		return
 	end
 	Move.Face(npc, partner.Rig.Root.Position)
 	if now >= npc.StepAt then
-		npc.StepAt = now + random:NextNumber(3.5, 5.5)
+		npc.StepAt = math.huge
+		partner.StepAt = now + random:NextNumber(1.8, 3)
 		npc.Step += 1
-		local key = if npc.Step == 1
+		local key = if partner.Step == 0
 			then "Chat"
 			elseif random:NextNumber() < 0.3 then "Gossip"
 			else "ChatReply"
 		Speech.Say(world, npc, key, now, true)
+		listen(world, npc, now)
 		if key == "Gossip" then
 			Memory.Gossip(npc, partner)
 		end
@@ -377,6 +375,9 @@ local function chatting(world: World, npc: Npc, now: number)
 end
 
 local function glance(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number)
+	if npc.State == "Chat" or now < npc.LookAt then
+		return
+	end
 	if not viewer then
 		look(world, npc, 0)
 		return
@@ -390,7 +391,7 @@ local function glance(world: World, npc: Npc, viewer: Viewer?, distance: number,
 				/ (if curious then 1.5 else 1)
 		npc.LookAt = now + random:NextNumber(NpcConfig.GlanceSeconds[1], NpcConfig.GlanceSeconds[2])
 		look(world, npc, viewer.Player.UserId)
-	elseif now >= npc.LookAt and npc.State ~= "Chat" then
+	else
 		look(world, npc, 0)
 	end
 end
@@ -436,7 +437,7 @@ local function wary(world: World, npc: Npc, viewer: Viewer?, distance: number, n
 	if npc.State ~= "Shuffle" then
 		Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
 	end
-	npc.Home = Move.Away(npc.Rig.Root.Position, viewer.Position, keep + 4)
+	npc.Home = Move.Away(npc, npc.Rig.Root.Position, viewer.Position, keep + 4)
 	Brain.Enter(world, npc, "Shuffle", "Alert", now, 3, nil)
 	look(world, npc, viewer.Player.UserId)
 	return true
@@ -468,7 +469,7 @@ local function alerts(world: World, npc: Npc, viewer: Viewer?, distance: number,
 	end
 	local speed = (viewer.Velocity * Vector3.new(1, 0, 1)).Magnitude
 	if speed > NpcConfig.RushSpeed and distance < NpcConfig.RushRange then
-		npc.Home = Move.Away(at, viewer.Position, 6)
+		npc.Home = Move.Away(npc, at, viewer.Position, 6)
 		Brain.Enter(world, npc, "StepAside", "Alert", now, 1.5, nil)
 		look(world, npc, viewer.Player.UserId)
 		Speech.Say(world, npc, "Startle", now)
@@ -476,7 +477,7 @@ local function alerts(world: World, npc: Npc, viewer: Viewer?, distance: number,
 	end
 	local blade = viewer.Blade and distance < NpcConfig.BackOffMelee
 	if (blade or (threat(viewer) and distance < 8)) and npc.Traits.Courage < 0.8 then
-		npc.Home = Move.Away(at, viewer.Position, NpcConfig.BackOffMelee + 4)
+		npc.Home = Move.Away(npc, at, viewer.Position, NpcConfig.BackOffMelee + 4)
 		Brain.Enter(world, npc, "BackOff", "Flee", now, NpcConfig.BackOffSeconds, nil)
 		look(world, npc, viewer.Player.UserId)
 		Speech.Say(world, npc, "BackOff", now)
@@ -558,7 +559,7 @@ local function dangers(world: World, npc: Npc, now: number): boolean
 	if npc.State ~= "Avoid" then
 		Speech.Say(world, npc, if charge then "Warn" else "Fear", now)
 	end
-	npc.Home = Move.Away(at, from, (if fear then fear.Radius else NpcConfig.ChargeKeep) + 6)
+	npc.Home = Move.Away(npc, at, from, (if fear then fear.Radius else NpcConfig.ChargeKeep) + 6)
 	Brain.Enter(world, npc, "Avoid", "Alert", now, 3, nil)
 	return true
 end
@@ -595,15 +596,39 @@ local function wanderStep(world: World, npc: Npc, now: number)
 		calmIdle(world, npc, now)
 		return
 	end
-	local speed = if npc.Hits.Limp and npc.Hits.Limp > now then NpcConfig.LimpSpeed else NpcConfig.WalkSpeed
-	if not Move.To(npc, goal, speed, now) or Move.Arrived(npc, 3) then
+	local speed = if (npc.Hits.ThighLimp or 0) > now
+		then NpcConfig.ThighLimpSpeed
+		elseif (npc.Hits.Limp or 0) > now then NpcConfig.LimpSpeed
+		else NpcConfig.WalkSpeed
+	if npc.State == "ToBench" then
+		local result = Benches.Approach(npc, goal, speed, now)
+		if result == "Seated" then
+			npc.Home = nil
+			Brain.Enter(
+				world,
+				npc,
+				"Bench",
+				"Idle",
+				now,
+				random:NextNumber(NpcConfig.SitSeconds[1], NpcConfig.SitSeconds[2]),
+				"Sit"
+			)
+			Speech.Ambient(npc, "Sit", now)
+		elseif result == "Failed" then
+			npc.Home = nil
+			calmIdle(world, npc, now)
+		end
+		return
+	end
+	if not Move.To(npc, goal, speed, now) then
+		npc.Home = nil
+		calmIdle(world, npc, now)
+		return
+	end
+	if Move.Arrived(npc, 3) then
 		Move.Stop(npc)
 		npc.Home = nil
-		if npc.State == "ToBench" then
-			if not sitDown(world, npc, now) then
-				calmIdle(world, npc, now)
-			end
-		elseif npc.State == "View" then
+		if npc.State == "View" then
 			Brain.Enter(world, npc, "Sit", "Idle", now, math.max(4, npc.Until - now), "SitGround")
 		elseif npc.State == "Visit" then
 			Brain.Enter(world, npc, "Mourn", "Idle", now, random:NextNumber(5, 9), "Mourn")
@@ -724,7 +749,22 @@ local function playDead(world: World, npc: Npc, viewer: Viewer?, distance: numbe
 	return true
 end
 
-function Brain.Think(world: World, npc: Npc, now: number)
+local function social(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
+	local cityIdle = npc.CityAway ~= nil and npc.State == "Idle"
+	if cityIdle and chat(world, npc, now) then
+		return true
+	end
+	if holding(world, npc, now) then
+		glance(world, npc, viewer, distance, now)
+		return true
+	end
+	if viewer and greet(world, npc, viewer, distance, now) then
+		return true
+	end
+	return not cityIdle and chat(world, npc, now)
+end
+
+function Brain.Think(world: World, npc: Npc, now: number): boolean
 	local at = npc.Rig.Root.Position
 	local viewer, distance = Brain.Viewer(world, at, NpcConfig.LookRange)
 	npc.Fear *= 0.5 ^ ((now - npc.Last) / NpcConfig.FearHalfLife)
@@ -734,60 +774,53 @@ function Brain.Think(world: World, npc: Npc, now: number)
 		or npc.State == "Hop"
 		or npc.State == "Stumble"
 	if reacting and now < npc.Until then
-		return
+		return false
 	end
 	local menace = npc.Threat
 	local threatRoot = menace and menace.Character and menace.Character.PrimaryPart
 	if npc.Fear >= 40 and npc.State ~= "Panic" and threatRoot then
 		Brain.Scare(world, npc, threatRoot.Position, 0, now)
 		if npc.State == "Panic" then
-			return
+			return false
 		end
 	end
 	if trip(world, npc, now) or playDead(world, npc, viewer, distance, now) then
-		return
+		return false
 	end
-	if npc.State ~= "Panic" and dangers(world, npc, now) then
-		return
+	if npc.State ~= "Panic" and npc.State ~= "Avoid" and dangers(world, npc, now) then
+		return false
 	end
 	if moving(world, npc, now) then
 		if npc.State == "Wander" or npc.State == "Investigate" then
 			glance(world, npc, viewer, distance, now)
 		end
-		return
+		return false
 	end
 	if npc.State == "Wave" and now < npc.Until then
-		return
+		return false
 	end
 	if hurtWalk(world, npc, now) then
-		return
+		return false
 	end
 	if npc.State ~= "HandsUp" and npc.State ~= "Chat" and alerts(world, npc, viewer, distance, now) then
-		return
+		return false
 	end
 	if stimuli(world, npc, now) then
-		return
+		return false
 	end
 	if npc.State ~= "Chat" and wary(world, npc, viewer, distance, now) then
-		return
+		return false
 	end
-	if holding(world, npc, now) then
+	if social(world, npc, viewer, distance, now) then
+		return false
+	end
+	if npc.CityAway then
 		glance(world, npc, viewer, distance, now)
-		return
-	end
-	if npc.Partner and npc.State ~= "Chat" then
-		npc.Partner = nil
-	end
-	if viewer and greet(world, npc, viewer, distance, now) then
-		return
-	end
-	nearby = world.Near(at, NpcConfig.ChatRange, nearby)
-	if chat(world, npc, now) then
-		return
+		return true
 	end
 	local roll = random:NextNumber()
 	if roll < 0.12 and life(world, npc, now) then
-		return
+		return false
 	end
 	if roll < 0.6 then
 		wander(world, npc, now)
@@ -805,6 +838,7 @@ function Brain.Think(world: World, npc: Npc, now: number)
 		end
 	end
 	glance(world, npc, viewer, distance, now)
+	return false
 end
 
 return Brain
