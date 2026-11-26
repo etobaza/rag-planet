@@ -1,6 +1,7 @@
 --!strict
 
 local Layout = require("./Layout")
+local PlaygroundKit = require("./PlaygroundKit")
 
 export type Point = Layout.Point
 
@@ -76,6 +77,35 @@ local function inside(c: number, r: number): boolean
 	return c >= 0 and c < cols and r >= 0 and r < rows
 end
 
+local function block(x0: number, x1: number, z0: number, z1: number, pad: number, obstacle: number)
+	for r = math.max(row(z0 - pad), 0), math.min(row(z1 + pad), rows - 1) do
+		local z = centerZ(r)
+		if z > z0 - pad and z < z1 + pad then
+			for c = math.max(column(x0 - pad), 0), math.min(column(x1 + pad), cols - 1) do
+				local x = centerX(c)
+				local id = r * cols + c + 1
+				if x > x0 - pad and x < x1 + pad and owner[id] == 0 then
+					owner[id] = obstacle
+				end
+			end
+		end
+	end
+end
+
+local function blockPlaza(zone: Layout.Zone)
+	local frame = CFrame.new(zone.X, 0, zone.Z) * CFrame.Angles(0, zone.Turn * math.pi / 2, 0)
+	for _, box in PlaygroundKit.SpawnPlaza.Boxes do
+		if box.Owner ~= "Deck" then
+			local cf = frame * box.CFrame
+			local half = box.Size / 2
+			local span = cf.RightVector:Abs() * half.X
+				+ cf.UpVector:Abs() * half.Y
+				+ cf.LookVector:Abs() * half.Z
+			block(cf.X - span.X, cf.X + span.X, cf.Z - span.Z, cf.Z + span.Z, Nav.Body + cell / 2, -1)
+		end
+	end
+end
+
 local function build()
 	local rimX, rimZ = Layout.Width / 2 - Nav.Rim, Layout.Depth / 2 - Nav.Rim
 	for r = 0, rows - 1 do
@@ -88,21 +118,12 @@ local function build()
 	for index, zone in zones do
 		byName[zone.Name] = index
 		local base = zone.Module or zone.Model or zone.Kind
-		if not walkable[base] then
+		if base == "SpawnPlaza" then
+			blockPlaza(zone)
+		elseif not walkable[base] then
 			local pad = (margins[zone.Kind] or 1) + Nav.Body
 			local x0, x1, z0, z1 = Layout.Footprint(zone)
-			for r = math.max(row(z0 - pad), 0), math.min(row(z1 + pad), rows - 1) do
-				local z = centerZ(r)
-				if z > z0 - pad and z < z1 + pad then
-					for c = math.max(column(x0 - pad), 0), math.min(column(x1 + pad), cols - 1) do
-						local x = centerX(c)
-						local id = r * cols + c + 1
-						if x > x0 - pad and x < x1 + pad and owner[id] == 0 then
-							owner[id] = index
-						end
-					end
-				end
-			end
+			block(x0, x1, z0, z1, pad, index)
 		end
 	end
 end
@@ -290,24 +311,18 @@ function Nav.Path(x0: number, z0: number, x1: number, z1: number, allow: string?
 			local base = cost[id]
 			for dr = -1, 1 do
 				for dc = -1, 1 do
-					if dc ~= 0 or dr ~= 0 then
-						local nc, nr = c + dc, r + dr
-						local diagonal = dc ~= 0 and dr ~= 0
-						if
-							free(nc, nr, pass)
-							and (not diagonal or (free(nc, r, pass) and free(c, nr, pass)))
-						then
-							local next = nr * cols + nc + 1
-							local reached = base + (if diagonal then 1.4142 else 1)
-							if stamp[next] ~= search or reached < cost[next] then
-								stamp[next], cost[next], parent[next] = search, reached, id
-								if closed[next] == search then
-									closed[next] = 0
-								end
-								local ax, az = math.abs(nc - goalC), math.abs(nr - goalR)
-								push(next, reached + math.max(ax, az) + 0.4142 * math.min(ax, az))
-							end
-						end
+					local nc, nr = c + dc, r + dr
+					local next = nr * cols + nc + 1
+					local diagonal = dc ~= 0 and dr ~= 0
+					local reached = base + (if diagonal then 14 else 10)
+					if stamp[next] == search and reached >= cost[next] then
+						continue
+					end
+					if free(nc, nr, pass) and (not diagonal or (free(nc, r, pass) and free(c, nr, pass))) then
+						stamp[next], cost[next], parent[next] = search, reached, id
+						local ax, az = math.abs(nc - goalC), math.abs(nr - goalR)
+						local remaining = 10 * math.max(ax, az) + 4 * math.min(ax, az)
+						push(next, reached + remaining + remaining / total)
 					end
 				end
 			end

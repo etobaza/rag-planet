@@ -55,16 +55,17 @@ function Feet.Begin()
 	budget = NpcLook.FootRays
 end
 
-local function probe(foot: BasePart?): (number, Vector3)
+local function probe(foot: BasePart?, floorY: number): (number, Vector3)
 	if not foot then
 		return 0, Vector3.yAxis
 	end
 	local position = foot.Position
-	local result = workspace:Raycast(position + Vector3.new(0, reach + 0.5, 0), cast, params)
+	local origin = Vector3.new(position.X, floorY + reach + 0.5, position.Z)
+	local result = workspace:Raycast(origin, cast, params)
 	if not result then
 		return 0, Vector3.yAxis
 	end
-	local delta = result.Position.Y - (position.Y - foot.Size.Y * 0.5)
+	local delta = result.Position.Y - floorY
 	return math.clamp(delta, -reach, reach), result.Normal
 end
 
@@ -85,8 +86,9 @@ function Feet.Sample(npc: Npc, now: number, planted: boolean)
 	end
 	budget -= 2
 	feet.Refresh = now + NpcLook.FootRefresh * (0.8 + math.random() * 0.4)
-	feet.LeftGround, feet.LeftNormal = probe(npc.Parts.LeftFoot)
-	feet.RightGround, feet.RightNormal = probe(npc.Parts.RightFoot)
+	local floorY = npc.Root.Position.Y - npc.Root.Size.Y / 2 - npc.Humanoid.HipHeight
+	feet.LeftGround, feet.LeftNormal = probe(npc.Parts.LeftFoot, floorY)
+	feet.RightGround, feet.RightNormal = probe(npc.Parts.RightFoot, floorY)
 end
 
 local function leg(

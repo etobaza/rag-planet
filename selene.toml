@@ -1,10 +1,18 @@
 std = "roblox"
 exclude = [
-	"Packages/**",
-	"ServerPackages/**",
-	"build/**",
-	"src/shared/Assets/**",
-	"scripts/**",
+	"**/.cache/**",
+	"**/.claude/**",
+	"**/.codex/**",
+	"**/assets/**",
+	"**/blender/**",
+	"**/build/**",
+	"**/codex-images/**",
+	"**/DevPackages/**",
+	"**/Packages/**",
+	"**/ServerPackages/**",
+	"**/scripts/**",
+	"**/src/shared/Assets/**",
+	"**/tools/**",
 ]
 
 [lints]

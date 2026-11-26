@@ -1,5 +1,13 @@
 --!strict
 
+local roblox = require("@lune/roblox")
+local env = getfenv(1)
+env.Vector3 = roblox.Vector3
+env.Vector2 = roblox.Vector2
+env.CFrame = roblox.CFrame
+env.Color3 = roblox.Color3
+env.Enum = roblox.Enum
+
 local Layout = require("../src/shared/Sandbox/Layout")
 local Nav = require("../src/shared/Sandbox/Nav")
 
@@ -44,6 +52,14 @@ local function walk(fromX: number, fromZ: number, points: { Nav.Point }, allow: 
 end
 
 local west, east = lava.X - lava.W / 2 - 10, lava.X + lava.W / 2 + 10
+local plaza = zone("SpawnPlaza1")
+local approach = plaza.Z + 31
+assert(not Nav.Free(plaza.X, plaza.Z + 19.6, plaza.Name), "The plaza sign must block errands too")
+assert(not Nav.Free(plaza.X + 24.5, plaza.Z + 16.5), "The plaza planter must be blocked")
+local plazaPath = Nav.Path(plaza.X, approach, plaza.X, plaza.Z, plaza.Name)
+assert(plazaPath and #plazaPath > 1, "The plaza approach must detour around the sign")
+walk(plaza.X, approach, plazaPath, plaza.Name)
+
 local across = Nav.Path(west, lava.Z, east, lava.Z)
 assert(across and #across >= 2, "No detour around the lava")
 walk(west, lava.Z, across :: { Nav.Point })

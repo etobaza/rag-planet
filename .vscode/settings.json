@@ -5,16 +5,23 @@
   "luau-lsp.studioPlugin.maximumRequestBodySize": "8mb",
   "luau-lsp.diagnostics.workspace": true,
   "luau-lsp.ignoreGlobs": [
-    ".cache/**",
-    "build/**",
-    "DevPackages/**",
-    "Packages/**",
-    "scripts/**",
-    "ServerPackages/**",
-    "tests/**"
+    "**/.cache/**",
+    "**/.claude/**",
+    "**/.codex/**",
+    "**/assets/**",
+    "**/blender/**",
+    "**/build/**",
+    "**/codex-images/**",
+    "**/DevPackages/**",
+    "**/Packages/**",
+    "**/scripts/**",
+    "**/ServerPackages/**",
+    "**/tests/**",
+    "**/tools/**",
+    "**/src/shared/Assets/**"
   ],
   "files.associations": {
-    "**/{.cache,build,DevPackages,Packages,scripts,ServerPackages,tests}/**/*.{lua,luau}": "plaintext"
+    "**/{.cache,.claude,.codex,assets,blender,build,codex-images,DevPackages,Packages,scripts,ServerPackages,tests,tools}/**/*.{lua,luau}": "plaintext"
   },
   "[luau]": {
     "editor.defaultFormatter": "JohnnyMorganz.stylua",

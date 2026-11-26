@@ -597,6 +597,7 @@ local function wanderStep(world: World, npc: Npc, now: number)
 	end
 	local speed = if npc.Hits.Limp and npc.Hits.Limp > now then NpcConfig.LimpSpeed else NpcConfig.WalkSpeed
 	if not Move.To(npc, goal, speed, now) or Move.Arrived(npc, 3) then
+		Move.Stop(npc)
 		npc.Home = nil
 		if npc.State == "ToBench" then
 			if not sitDown(world, npc, now) then
