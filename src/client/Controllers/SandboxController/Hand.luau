@@ -16,6 +16,7 @@ export type Hooks = {
 	Pitch: (degrees: number) -> (),
 	Notice: (text: string) -> (),
 	Throw: () -> (),
+	Shove: () -> (),
 }
 
 export type State = {
@@ -37,7 +38,6 @@ export type State = {
 	Meter: number,
 	TearAt: number,
 	ShoveAt: number,
-	ArmsAt: number,
 	AltAt: number,
 	AltFrom: Vector2,
 	Grip: Attachment,
@@ -46,8 +46,6 @@ export type State = {
 	Beam: Beam,
 	Align: AlignPosition,
 	Orient: AlignOrientation,
-	ArmTarget: Attachment,
-	Arms: { IKControl },
 	RopeShade: number,
 	Params: RaycastParams,
 	Exclude: { Instance },
@@ -114,7 +112,6 @@ function Hand.New(hooks: Hooks): State
 		Meter = 0,
 		TearAt = 0,
 		ShoveAt = 0,
-		ArmsAt = -1,
 		AltAt = 0,
 		AltFrom = Vector2.zero,
 		Grip = grip,
@@ -123,37 +120,13 @@ function Hand.New(hooks: Hooks): State
 		Beam = beam,
 		Align = align,
 		Orient = orient,
-		ArmTarget = attachment("SandboxShove"),
-		Arms = {},
 		RopeShade = -1,
 		Params = params,
 		Exclude = {},
 	}
 end
 
-local function arm(humanoid: Humanoid, character: Model, side: string, target: Attachment): IKControl?
-	local upper = character:FindFirstChild(side .. "UpperArm")
-	local hand = character:FindFirstChild(side .. "Hand")
-	if not upper or not hand or not upper:IsA("BasePart") or not hand:IsA("BasePart") then
-		return nil
-	end
-	local control = Instance.new("IKControl")
-	control.Name = "SandboxShove" .. side
-	control.Type = Enum.IKControlType.Position
-	control.ChainRoot = upper
-	control.EndEffector = hand
-	control.Target = target
-	control.Weight = 0
-	control.Enabled = false
-	control.Parent = humanoid
-	return control
-end
-
-function Hand.Bind(state: State, character: Model?, humanoid: Humanoid?)
-	for _, control in state.Arms do
-		control:Destroy()
-	end
-	table.clear(state.Arms)
+function Hand.Bind(state: State, character: Model?)
 	local hand = character
 		and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
 	if hand and hand:IsA("BasePart") then
@@ -162,15 +135,6 @@ function Hand.Bind(state: State, character: Model?, humanoid: Humanoid?)
 	else
 		state.RopeStart.Parent = nil
 		state.Beam.Parent = nil
-	end
-	state.ArmTarget.Parent = workspace.Terrain
-	if character and humanoid then
-		for _, side in { "Left", "Right" } do
-			local control = arm(humanoid, character, side, state.ArmTarget)
-			if control then
-				table.insert(state.Arms, control)
-			end
-		end
 	end
 end
 
@@ -210,7 +174,7 @@ function Hand.Busy(state: State): boolean
 end
 
 function Hand.Active(state: State): boolean
-	return state.Part ~= nil or state.Pending ~= nil or os.clock() - state.ArmsAt < Feel.ShoveArms
+	return state.Part ~= nil or state.Pending ~= nil
 end
 
 local function wheel(state: State)
@@ -378,29 +342,15 @@ function Hand.Throw(state: State, context: Types.Context, aim: Aim.State)
 	context.Feedback.Haptic("Medium")
 end
 
-local function arms(state: State, aim: Aim.State, point: Vector3)
-	local root = aim.Root
-	if #state.Arms == 0 or not root then
-		return
-	end
-	state.ArmsAt = os.clock()
-	local reach = (point - root.Position)
-	local forward = if reach.Magnitude > 0.1 then reach.Unit else root.CFrame.LookVector
-	state.ArmTarget.WorldPosition = root.Position + forward * 2.6 + Vector3.yAxis * 0.5
-	for _, control in state.Arms do
-		control.Enabled = true
-	end
-end
-
 function Hand.Shove(state: State, context: Types.Context, aim: Aim.State, toolId: number)
 	local now = os.clock()
 	if Hand.Busy(state) or now - state.ShoveAt < Feel.ShoveCooldown then
 		return
 	end
 	state.ShoveAt = now
-	local origin, direction = Aim.Ray(aim)
+	local _, direction = Aim.Ray(aim)
 	local hit = Aim.Target(aim, Feel.ShoveReach)
-	arms(state, aim, if hit then hit.Position else origin + direction * Feel.ShoveReach)
+	state.Hooks.Shove()
 	state.Hooks.Pitch(0.35)
 	context.Feedback.Shake(0.04)
 	state.Hooks.Sound("Body", "Whoosh", nil)
@@ -563,31 +513,7 @@ local function lost(aim: Aim.State, part: BasePart): boolean
 	return (part.Position - root.Position).Magnitude > Feel.GrabReach + 30
 end
 
-local function stepArms(state: State, aim: Aim.State, now: number)
-	local progress = (now - state.ArmsAt) / Feel.ShoveArms
-	if #state.Arms == 0 or state.ArmsAt < 0 then
-		return
-	end
-	if progress >= 1 then
-		for _, control in state.Arms do
-			control.Weight = 0
-			control.Enabled = false
-		end
-		state.ArmsAt = -1
-		return
-	end
-	local root = aim.Root
-	if root then
-		state.ArmTarget.WorldPosition = root.Position + root.CFrame.LookVector * 2.6 + Vector3.yAxis * 0.5
-	end
-	local weight = math.sin(math.pi * progress)
-	for _, control in state.Arms do
-		control.Weight = weight
-	end
-end
-
 function Hand.Step(state: State, context: Types.Context, aim: Aim.State, dt: number, now: number)
-	stepArms(state, aim, now)
 	local part = state.Part
 	if not part then
 		local pending = state.Pending
@@ -619,12 +545,8 @@ end
 
 function Hand.Destroy(state: State)
 	finish(state, Vector3.zero)
-	for _, control in state.Arms do
-		control:Destroy()
-	end
-	table.clear(state.Arms)
 	for _, item in
-		{ state.Align, state.Orient, state.Beam, state.Grip, state.RopeEnd, state.RopeStart, state.ArmTarget } :: { Instance }
+		{ state.Align, state.Orient, state.Beam, state.Grip, state.RopeEnd, state.RopeStart } :: { Instance }
 	do
 		item:Destroy()
 	end

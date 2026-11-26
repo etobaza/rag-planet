@@ -84,7 +84,7 @@ local joints: { [string]: { number } } = {
 	LeftAnkle = { 10, -20, 20, 0.3 },
 	RightAnkle = { 10, -20, 20, 0.3 },
 }
-local clips = { "GetUpBack", "GetUpFront", "Limp", "Throw" }
+local clips = { "GetUpBack", "GetUpFront", "Limp" }
 
 function Avatar.New(hooks: Hooks): State
 	local params = RaycastParams.new()
@@ -189,7 +189,7 @@ function Avatar.Bind(state: State, character: Model): boolean
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	local root = character:WaitForChild("HumanoidRootPart", 10)
 	local torso = character:WaitForChild("UpperTorso", 10)
-	if torso then
+	if torso and not torso:FindFirstChild("WaistBallSocket") then
 		torso:WaitForChild("RagdollSocket", 6)
 	end
 	if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then
@@ -648,13 +648,6 @@ function Avatar.Steps(state: State, dt: number)
 	if state.Stride >= 2.2 + 2.2 * pace then
 		state.Stride = 0
 		state.Hooks.Sound("Body", "Step" .. ground(material), root.Position, 0.6 + 0.5 * pace)
-	end
-end
-
-function Avatar.Throw(state: State)
-	local track = state.Tracks.Throw
-	if track and track.Length > 0 then
-		track:Play(0.05, 1, track.Length / 0.5)
 	end
 end
 

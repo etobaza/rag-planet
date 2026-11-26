@@ -19,6 +19,7 @@ local Types = require(script.Types)
 
 local screens: { [string]: Types.Screen } = {
 	Hud = require(script.Screens.Hud),
+	Reticle = require(script.Screens.Reticle),
 	FlightHud = require(script.Screens.FlightHud),
 	Scan = require(script.Screens.Scan),
 	LensDust = require(script.Screens.LensDust),

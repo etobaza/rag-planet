@@ -6,6 +6,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Stance = require(ReplicatedStorage.Sandbox.Stance)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Types = require(script.Parent.Parent.Types)
@@ -15,11 +16,8 @@ export type Sight = { Aiming: boolean, Zoom: number, Scoped: boolean }
 type Watch = { Model: Model, Limbs: string, Until: number, Tool: Tools.Tool, Melee: boolean, Charge: number }
 
 local Strike = {}
-local tracks: { [Animator]: { [string]: AnimationTrack | false } } = setmetatable({} :: any, { __mode = "k" })
 local watches: { Watch } = {}
 local speedShown: { [Humanoid]: number } = setmetatable({} :: any, { __mode = "k" })
-local holds: { [string]: string } = { Pistol = "AimPistol", Rifle = "AimRifle", Heavy = "AimRifle" }
-local bare: { [string]: boolean } = { Fists = true, Kick = true, Slam = true }
 
 function Strike.Npc(part: Instance): Model?
 	local model = part.Parent
@@ -41,69 +39,8 @@ function Strike.Body(part: Instance): Model?
 	return nil
 end
 
-function Strike.Animator(context: Types.Context): Animator?
-	local character = context.Character()
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-	return animator
-end
-
-function Strike.Track(context: Types.Context, name: string): AnimationTrack?
-	local animator = Strike.Animator(context)
-	if not animator then
-		return nil
-	end
-	local cache = tracks[animator]
-	if not cache then
-		cache = {}
-		tracks[animator] = cache
-	end
-	local track = cache[name]
-	if track == nil then
-		local rigs = ReplicatedStorage:FindFirstChild("Rigs")
-		local folder = rigs and rigs:FindFirstChild("Animations")
-		local animation = folder and folder:FindFirstChild(name)
-		local loaded: AnimationTrack | false = false
-		if animation and animation:IsA("Animation") then
-			local ok, made = pcall(animator.LoadAnimation, animator, animation)
-			if ok and made then
-				made.Priority = if string.sub(name, 1, 3) == "Aim" or name == "HoldItem"
-					then Enum.AnimationPriority.Action
-					else Enum.AnimationPriority.Action3
-				made.Looped = string.sub(name, 1, 3) == "Aim" or name == "HoldItem"
-				loaded = made
-			end
-		end
-		cache[name] = loaded
-		track = loaded
-	end
-	if track == false or track == nil then
-		return nil
-	end
-	return track :: AnimationTrack
-end
-
-function Strike.Play(context: Types.Context, name: string, speed: number?, fade: number?): AnimationTrack?
-	local track = Strike.Track(context, name)
-	if track then
-		track:Play(fade or 0.08, 1, speed or 1)
-	end
-	return track
-end
-
-function Strike.Hold(context: Types.Context, tool: Tools.Tool, on: boolean)
-	if bare[tool.Key] then
-		return
-	end
-	local track = Strike.Track(context, holds[tool.Grip] or "HoldItem")
-	if not track then
-		return
-	end
-	if on and not track.IsPlaying then
-		track:Play(0.15)
-	elseif not on and track.IsPlaying then
-		track:Stop(0.15)
-	end
+function Strike.Act(context: Types.Context, kind: Stance.Kind, side: number?, speed: number?, held: boolean?)
+	context.Act(kind, side, speed, held)
 end
 
 function Strike.Sound(

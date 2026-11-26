@@ -117,6 +117,7 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 	end
 	local direction = Strike.Aimed(params, tool.Range, muzzle, eye, aim)
 	Packets.ToolFire:Fire(tool.Id, muzzle, direction, Combat.Pack(0, 0, sight.Aiming))
+	Strike.Act(context, "Shot")
 	local spread = tool.Spread * (if sight.Aiming then 0.45 else 1)
 	local spin = random:NextNumber(0, math.pi * 2)
 	local frame = CFrame.lookAt(Vector3.zero, direction)
@@ -184,15 +185,13 @@ function Gun.Equip(context: Types.Context, tool: Tools.Tool)
 	state.Firing = false
 	Strike.Unsight(sight)
 	reset(context)
-	Strike.Hold(context, tool, true)
 	Strike.Speed(context, Tools.SpeedFactor(tool))
 end
 
-function Gun.Unequip(context: Types.Context, tool: Tools.Tool)
+function Gun.Unequip(context: Types.Context, _tool: Tools.Tool)
 	state.Firing = false
 	spinDown()
 	Strike.Unsight(sight)
-	Strike.Hold(context, tool, false)
 	Strike.Speed(context, 1)
 end
 
@@ -213,8 +212,8 @@ function Gun.Use(context: Types.Context, tool: Tools.Tool, down: boolean)
 	end
 end
 
-function Gun.Alt(_context: Types.Context, _tool: Tools.Tool, down: boolean)
-	sight.Aiming = down
+function Gun.Alt(_context: Types.Context, tool: Tools.Tool, down: boolean)
+	sight.Aiming = down and tool.Zoom >= 3
 end
 
 function Gun.Step(context: Types.Context, tool: Tools.Tool, dt: number)

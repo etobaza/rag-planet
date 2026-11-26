@@ -26,7 +26,6 @@ local state = {
 	Next = { Vector3.zero, Vector3.zero, Vector3.zero },
 	Fresh = true,
 	Forward = -Vector3.zAxis,
-	Track = nil :: AnimationTrack?,
 	Lock = nil :: Model?,
 	Recovery = 0,
 	StopSaw = nil :: (() -> ())?,
@@ -45,17 +44,6 @@ local arcs: { [string]: number } = { Fists = 0.3, Kick = 0.45, Mop = 0.9, Chains
 local cues = { 1 / 3, 1 / 2, 1 }
 local blades = Color3.fromRGB(235, 240, 255)
 local cyan = Color3.fromRGB(90, 236, 255)
-
-local function clip(tool: Tools.Tool): string
-	if tool.Key == "Fists" then
-		return "Punch"
-	elseif tool.Key == "Kick" then
-		return "Kick"
-	elseif tool.Grip == "Heavy" or tool.Key == "GolfClub" or tool.Key == "Shovel" or tool.Key == "Sword" then
-		return "SwingTwoHand"
-	end
-	return "SwingOneHand"
-end
 
 local function hitSound(tool: Tools.Tool): string
 	if tool.Key == "Fists" or tool.Key == "Kick" then
@@ -170,15 +158,7 @@ local function clang(context: Types.Context, tool: Tools.Tool, result: RaycastRe
 	feedback.Kick(tool.Kick)
 	feedback.Shake(0.06)
 	feedback.Haptic("Light")
-	local track = state.Track
-	if track then
-		track:AdjustSpeed(-1)
-		task.delay(0.14, function()
-			if state.Track == track then
-				track:Stop(0.1)
-			end
-		end)
-	end
+	context.Rebound()
 	local trail = state.Trail
 	if trail then
 		trail.Enabled = false
@@ -300,10 +280,7 @@ local function release(context: Types.Context, tool: Tools.Tool)
 	local root = Strike.Root(context)
 	state.Phase, state.At, state.Fresh = "Active", now, true
 	state.LastSwing = now
-	local track = state.Track
-	if track then
-		track:AdjustSpeed(1 / state.Quick)
-	end
+	context.Hold(false)
 	local _, forward = frame(context, tool)
 	if root then
 		Packets.ToolFire:Fire(tool.Id, root.Position, forward, Combat.Pack(state.Charge, 0, false))
@@ -354,16 +331,9 @@ local function begin(context: Types.Context, tool: Tools.Tool)
 	table.clear(state.Seen)
 	filter(context)
 	state.Lock = lockOn(context, tool)
-	local track = Strike.Play(context, clip(tool), 1 / state.Quick, 0.05)
-	if track and tool.Hold > 0 then
-		track.TimePosition = 0
-	end
-	state.Track = track
+	Strike.Act(context, "Swing", state.Side, 1 / state.Quick)
 	if tool.Weight >= 4 then
 		context.Feedback.Kick(-tool.Weight * 0.22)
-	end
-	if tool.Windup >= 0.2 then
-		Strike.Speed(context, 0)
 	end
 end
 
@@ -470,7 +440,7 @@ local function slam(context: Types.Context, tool: Tools.Tool)
 	local torso = model:FindFirstChild("UpperTorso")
 	local part: BasePart = if torso and torso:IsA("BasePart") then torso else hit.Instance :: BasePart
 	state.Phase, state.At, state.SlamHit = "Slam", os.clock(), false
-	Strike.Play(context, "Carry", 1, 0.1)
+	Strike.Act(context, "Slam", 1)
 	task.spawn(function()
 		local granted = Packets.GrabStart:Fire(part, part.Position)
 		if not granted or state.Phase ~= "Slam" then
@@ -489,11 +459,6 @@ local function slam(context: Types.Context, tool: Tools.Tool)
 		align.Position = part.Position
 		align.Parent = part
 		state.SlamPart, state.SlamAlign = part, align
-		task.delay(0.95 - (os.clock() - state.At), function()
-			if state.SlamAlign == align then
-				Strike.Play(context, "Throw", 1.2, 0.05)
-			end
-		end)
 	end)
 end
 
@@ -506,11 +471,10 @@ function Melee.Equip(context: Types.Context, tool: Tools.Tool)
 		Strike.Sound(context, "Gadget/BladeOn", Strike.Root(context), 0.8)
 		state.StopHum = Strike.Loop(context, "Gadget/BladeHum", Strike.Root(context))
 	end
-	Strike.Hold(context, tool, true)
 	Strike.Speed(context, Tools.SpeedFactor(tool))
 end
 
-function Melee.Unequip(context: Types.Context, tool: Tools.Tool)
+function Melee.Unequip(context: Types.Context, _tool: Tools.Tool)
 	state.Pressed = false
 	if state.StopSaw then
 		state.StopSaw()
@@ -523,15 +487,10 @@ function Melee.Unequip(context: Types.Context, tool: Tools.Tool)
 	if state.Phase == "Slam" then
 		slamEnd()
 	end
-	local track = state.Track
-	if track then
-		track:Stop(0.1)
-	end
 	if state.Trail then
 		state.Trail.Enabled = false
 	end
-	state.Phase, state.Track, state.Trail, state.Lock = "Idle", nil, nil, nil
-	Strike.Hold(context, tool, false)
+	state.Phase, state.Trail, state.Lock = "Idle", nil, nil
 	Strike.Speed(context, 1)
 end
 
@@ -576,7 +535,7 @@ function Melee.Alt(context: Types.Context, tool: Tools.Tool, down: boolean)
 	if aimed and fx and aimed.Instance:IsA("BasePart") and Strike.Npc(aimed.Instance) then
 		fx:Unstick(aimed.Instance)
 	end
-	Strike.Play(context, if tool.Key == "Shovel" then "SwingTwoHand" else "SwingOneHand", 0.7, 0.1)
+	Strike.Act(context, "Swing", 1, 0.7)
 	Strike.Sound(
 		context,
 		if tool.Key == "Shovel" then "World/Dig" else "Hit/Pry",
@@ -594,9 +553,7 @@ function Melee.Step(context: Types.Context, tool: Tools.Tool, _dt: number)
 		if now - state.At >= tool.Windup * state.Quick then
 			if state.Pressed and tool.Hold > 0 then
 				state.Phase, state.At = "Charging", now
-				if state.Track then
-					state.Track:AdjustSpeed(0)
-				end
+				context.Hold(true)
 				Strike.Speed(context, 0.6 * Tools.SpeedFactor(tool))
 			else
 				release(context, tool)

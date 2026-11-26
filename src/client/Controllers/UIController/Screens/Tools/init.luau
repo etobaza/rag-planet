@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Input = require(script.Parent.Parent.Input)
@@ -45,6 +46,9 @@ local ToolsScreen: Types.Screen = {
 			return if type(value) == "number" then value else 0
 		end
 		local function isOwned(key: string): boolean
+			if GameConfig.UnlockAll then
+				return true
+			end
 			local flags = owned()
 			if type(flags) == "table" and flags[key] == true then
 				return true

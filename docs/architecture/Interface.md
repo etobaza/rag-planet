@@ -3,7 +3,8 @@
 ## Owns
 
 - `src/client/Controllers/UIController`: every screen, the toast queue, the persistent banner, the hit-line panel, window blur and the modal-open state; other systems call `Open`, `Close`, `Toggle`, `Toast(text, tone)`, `Banner(text?)`, `HitLine(title, detail?)` and read `IsModalOpen`.
-- `src/client/Controllers/UIController/Screens/Hud`: sandbox HUD (menu tiles, key legend, hotbar, KO pill, crosshair and hit marker, hint and hit lines, touch cluster around the jump button).
+- `src/client/Controllers/UIController/Screens/Hud`: sandbox HUD (menu tiles, key legend, hotbar, KO pill, hint and hit lines, touch cluster around the jump button).
+- `Screens/Reticle.luau`: the crosshair and hit marker (`Hud/Crosshair.luau`) in their own inset-free ScreenGui, so screen centre matches the aim ray. It sits at the centre while the mouse is locked and follows the mouse otherwise (`SandboxController:IsPointing`, `GetPointer`); the sandbox controller hides the system cursor while it shows.
 - `src/client/Controllers/UIController/Screens`: `FlightHud`, `Scan`, `Effects` (hurt vignette, edge flash, fade, sniper scope), `Toasts`, `Loading`, `LensDust` and the windows `Tools`, `Lab`, `Dummies`, `Travel`, `Social`, `Shop`, `Progress`, `Settings`, `Events` and the docked `Talk`.
 - `src/client/Controllers/UIController/Requests.luau`: every request a screen sends (settings, progress claims, purchases, loadout, sandbox actions, PvP, talk); settings are applied at once locally and merged into one `ProgressSetting` send per 0.25 s.
 - `src/client/Controllers/UIController/Apply.luau`: pushes saved FX and audio settings into `FxController` and `AudioController`.

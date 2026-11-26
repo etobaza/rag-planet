@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Stance = require(ReplicatedStorage.Sandbox.Stance)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 
 export type Feedback = {
@@ -19,6 +20,9 @@ export type Context = {
 	Muzzle: () -> Vector3,
 	Character: () -> Model?,
 	Feedback: Feedback,
+	Act: (kind: Stance.Kind, side: number?, speed: number?, held: boolean?) -> (),
+	Hold: (held: boolean) -> (),
+	Rebound: () -> (),
 }
 
 export type Family = {

@@ -8,6 +8,7 @@ return table.freeze({
 	ShowDistance = 2600,
 	NpcCount = 18,
 	NpcLimit = 57,
+	HeldScale = 1.35,
 	NpcPerPlayer = 8,
 	NpcRespawnSeconds = 6,
 	CorpseSeconds = 45,

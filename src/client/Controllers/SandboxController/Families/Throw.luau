@@ -105,7 +105,7 @@ local function boomerang(context: Types.Context, tool: Tools.Tool)
 	Packets.ToolFire:Fire(tool.Id, origin, aim, Combat.Pack(distance / tool.Range, 0, false))
 	local forward = Combat.Heading(aim)
 	launch(tool, origin, forward, distance, context.Character(), 0)
-	Strike.Play(context, "Throw", 1.1, 0.05)
+	Strike.Act(context, "Throw")
 	Strike.Sound(context, "Hit/Throw", origin, 0.6, 1.1)
 end
 
@@ -125,14 +125,12 @@ local Throw = {}
 
 function Throw.Equip(context: Types.Context, tool: Tools.Tool)
 	state.Holding = false
-	Strike.Hold(context, tool, true)
 	Strike.Speed(context, Tools.SpeedFactor(tool))
 end
 
-function Throw.Unequip(context: Types.Context, tool: Tools.Tool)
+function Throw.Unequip(context: Types.Context, _tool: Tools.Tool)
 	state.Holding = false
 	Lob.Hide()
-	Strike.Hold(context, tool, false)
 	Strike.Speed(context, 1)
 end
 
@@ -143,6 +141,7 @@ function Throw.Use(context: Types.Context, tool: Tools.Tool, down: boolean)
 			return
 		end
 		state.Holding, state.At, state.Beeped = true, now, now
+		Strike.Act(context, "Throw", 1, 1, true)
 		if tool.Key == "Grenade" then
 			Strike.Sound(context, "Gadget/Pin", Strike.Root(context), 0.8)
 		end
@@ -161,7 +160,7 @@ function Throw.Alt(context: Types.Context, tool: Tools.Tool, down: boolean)
 	Lob.Alt(context, tool)
 	local origin = Lob.Origin(context)
 	local _, aim = context.Aim()
-	Strike.Play(context, "SwingOneHand", 1.2, 0.05)
+	Strike.Act(context, "Swing", 1, 1.2)
 	Strike.Sound(context, "Hit/Glass", origin, 0.9)
 	Strike.Effect(context, Wire.Shatter, origin + aim * 3, -aim, 10)
 end

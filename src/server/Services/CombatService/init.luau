@@ -31,6 +31,7 @@ local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
 	Grab = RateLimit.new(6, 1),
 	Action = RateLimit.new(6, 1),
 	Tear = RateLimit.new(3, 1),
+	Aim = RateLimit.new(15, 1),
 }
 local handlers: { [string]: any } = {
 	Held = require(script.Held),
@@ -179,6 +180,27 @@ local function setLoadout(player: Player, slot: number, id: number)
 	end
 end
 
+local function acted(player: Player)
+	local character = player.Character
+	if character then
+		local count = character:GetAttribute("Act")
+		character:SetAttribute("Act", ((if type(count) == "number" then count else 0) + 1) % 256)
+	end
+end
+
+local function aimed(player: Player, pitch: number, yaw: number)
+	if not limits.Aim:Allow(player) or typeof(pitch) ~= "number" or typeof(yaw) ~= "number" then
+		return
+	end
+	if pitch % 1 ~= 0 or yaw % 1 ~= 0 or math.abs(pitch) > 89 or math.abs(yaw) > 90 then
+		return
+	end
+	local character = player.Character
+	if character and fighters[player] then
+		character:SetAttribute("Aim", Vector2.new(pitch, yaw * 2))
+	end
+end
+
 local function hit(player: Player, id: number, part: Instance, point: Vector3, direction: Vector3)
 	if not limits.Hit:Allow(player) or typeof(id) ~= "number" or typeof(point) ~= "Vector3" then
 		return
@@ -193,6 +215,9 @@ local function hit(player: Player, id: number, part: Instance, point: Vector3, d
 	end
 	if (origin.Position - point).Magnitude > tool.Range + Sandbox.ReachSlack + part.Size.Magnitude then
 		return
+	end
+	if tool.Family == "Hand" or tool.Family == "Medic" then
+		acted(player)
 	end
 	local custom = handlers[tool.Family]
 	if custom and custom.Hit then
@@ -221,6 +246,7 @@ local function fire(player: Player, id: number, origin: Vector3, direction: Vect
 		return
 	end
 	local power = math.clamp(charge, 0, 1)
+	acted(player)
 	local custom = handlers[tool.Family]
 	if custom and custom.Fire then
 		custom.Fire(context, fighter, tool, origin, direction.Unit, power)
@@ -382,7 +408,13 @@ function CombatService.Init(_self: any, registry: { [string]: any })
 end
 
 function CombatService.Start(_self: any)
-	ToolModels.Preload()
+	ToolModels.Preload(function(key: string)
+		for _, fighter in fighters do
+			if fighter.Tool and fighter.Tool.Key == key then
+				handlers.Held.Attach(context, fighter)
+			end
+		end
+	end)
 	table.insert(connections, Players.PlayerAdded:Connect(joined))
 	table.insert(connections, Players.PlayerRemoving:Connect(left))
 	for _, player in Players:GetPlayers() do
@@ -408,6 +440,7 @@ function CombatService.Start(_self: any)
 	table.insert(connections, Packets.ToolLoadout.OnServerEvent:Connect(setLoadout))
 	table.insert(connections, Packets.ToolHit.OnServerEvent:Connect(hit))
 	table.insert(connections, Packets.ToolFire.OnServerEvent:Connect(fire))
+	table.insert(connections, Packets.AvatarAim.OnServerEvent:Connect(aimed))
 	table.insert(connections, Packets.GrabEnd.OnServerEvent:Connect(release))
 	table.insert(connections, Packets.SandboxAction.OnServerEvent:Connect(action))
 	table.insert(connections, Packets.HandTear.OnServerEvent:Connect(tear))

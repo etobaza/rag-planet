@@ -2,6 +2,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local ToolArt = require(ReplicatedStorage.Sandbox.ToolArt)
 local Types = require(script.Parent.Types)
 
@@ -11,10 +12,15 @@ local Held = {}
 local bare: { [string]: boolean } =
 	{ Hand = true, Fists = true, Kick = true, Slam = true, CPR = true, Talk = true }
 local caches: { [Types.Fighter]: Cache } = setmetatable({} :: any, { __mode = "k" })
+local fallbacks: { [Model]: boolean } = setmetatable({} :: any, { __mode = "k" })
 local defaultGrip = CFrame.new(0, -0.15, 0) * CFrame.Angles(math.rad(-90), 0, 0)
 
 local function build(key: string, grip: string, gilded: boolean, id: number): Model
 	local model = ToolArt.Held(key, grip)
+	if not ToolArt.Authored(key) then
+		fallbacks[model] = true
+	end
+	model:ScaleTo(Sandbox.HeldScale)
 	if gilded then
 		ToolArt.Gild(model)
 	end
@@ -43,11 +49,13 @@ function Held.Attach(_context: Types.Context, fighter: Types.Fighter)
 	caches[fighter] = cache
 	local gilded = tool.Gold and fighter.Player:GetAttribute("Gold") == true
 	local slot = tool.Id * 2 + (if gilded then 1 else 0)
-	local model = cache.Models[slot]
-	if not model then
-		model = build(tool.Key, tool.Grip, gilded, tool.Id)
-		cache.Models[slot] = model
+	local cached: Model? = cache.Models[slot]
+	local stale = cached ~= nil and fallbacks[cached] == true and ToolArt.Authored(tool.Key)
+	if cached and stale then
+		cached:Destroy()
 	end
+	local model = if cached and not stale then cached else build(tool.Key, tool.Grip, gilded, tool.Id)
+	cache.Models[slot] = model
 	local handle = model.PrimaryPart :: BasePart
 	local weld = handle:FindFirstChild("HeldWeld") :: Weld?
 	if not weld then

@@ -6,7 +6,6 @@ local Progress = require(ReplicatedStorage.Config.Progress)
 local Daily = require(ReplicatedStorage.Progress.Daily)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
-local Crosshair = require(script.Crosshair)
 local Hotbar = require(script.Hotbar)
 local Legend = require(script.Legend)
 local Menu = require(script.Menu)
@@ -165,7 +164,6 @@ local Hud: Types.Screen = {
 				}),
 				Status.Render(state),
 				Hotbar.Render(state),
-				Crosshair.Render(state),
 				Touch.Cluster(state),
 			},
 		})

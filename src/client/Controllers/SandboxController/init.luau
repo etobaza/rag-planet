@@ -4,11 +4,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local Packets = require(ReplicatedStorage.Packets)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Site = require(ReplicatedStorage.Sandbox.Site)
+local Stance = require(ReplicatedStorage.Sandbox.Stance)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Vide = require(ReplicatedStorage.Packages.Vide)
@@ -21,7 +23,9 @@ local FreeCam = require(script.FreeCam)
 local Hand = require(script.Hand)
 local Hints = require(script.Hints)
 local Hotbar = require(script.Hotbar)
+local Posture = require(script.Posture)
 local Types = require(script.Types)
+local Viewmodel = require(script.Viewmodel)
 local HandFamily = require(script.Families.Hand)
 
 export type Toast = { Text: string, Stamp: number }
@@ -36,6 +40,7 @@ local handTool = Tools.ByKey.Hand
 local actions = Sandbox.Actions
 local shock = ReplicatedStorage.FlightInputs.Shock
 local stepName, undoName = "SandboxController", "SandboxControllerUndo"
+local viewName = "SandboxViewmodel"
 local pressSeconds = 1
 
 local function starter(): { number }
@@ -68,6 +73,8 @@ local centered = Vide.source(false)
 local reticle = Vide.source("None")
 local tearing = Vide.source(0)
 local walkingNow = Vide.source(false)
+local pointing = Vide.source(false)
+local pointerAt = Vide.source(Vector2.zero)
 
 local controllers: { [string]: any } = {}
 local trove: typeof(Trove.new())? = nil
@@ -75,13 +82,17 @@ local characterTrove: typeof(Trove.new())? = nil
 local cameraState = Camera.New()
 local aimState = Aim.New()
 local freeState = FreeCam.New()
+local postureState = Posture.New()
+local viewState = Viewmodel.New()
+local aimSentAt, aimSent = 0, Vector2.new(1000, 1000)
+local zoomedIn = false
 local walking, blocked, bound, locked, aiming, using, homing = false, false, false, false, false, false, false
 local previousAt, equipSentAt, equipPending = 0, 0, false
 local pressedAt: { [string]: number } = {}
 local stopHeart: (() -> ())? = nil
 local breathAt, swimSince, slowAt, speedScale = 0, 0, 0, 1
 local hurtLevel = 0
-local vibration, alwaysRevive = true, false
+local vibration, alwaysRevive, marker = true, false, true
 local defaults: { [string]: any } = {}
 for _, setting in Progress.Settings do
 	defaults[setting.Name] = setting.Default
@@ -141,9 +152,21 @@ local function slam(at: Vector3)
 	Packets.SandboxAction:Fire(actions.Slam, at)
 end
 
+local function act(kind: Stance.Kind, side: number?, rate: number?, held: boolean?)
+	local mine = postureState.Mine
+	if mine then
+		Posture.Act(mine, kind, side, rate, held)
+	end
+end
+
 local function build()
 	feedbackState = Feedback.New(cameraState, function()
 		wake()
+	end, function(seconds: number)
+		local mine = postureState.Mine
+		if mine then
+			Posture.Freeze(mine, seconds)
+		end
 	end)
 	context = {
 		Controllers = controllers,
@@ -154,12 +177,25 @@ local function build()
 			return Aim.Target(aimState, range)
 		end,
 		Muzzle = function()
-			return Aim.Muzzle(aimState)
+			return Viewmodel.Muzzle(viewState) or Aim.Muzzle(aimState)
 		end,
 		Character = function()
 			return aimState.Character
 		end,
 		Feedback = Feedback.Build(feedbackState),
+		Act = act,
+		Hold = function(held: boolean)
+			local mine = postureState.Mine
+			if mine then
+				Posture.Hold(mine, held)
+			end
+		end,
+		Rebound = function()
+			local mine = postureState.Mine
+			if mine then
+				Posture.Rebound(mine)
+			end
+		end,
 	}
 	handState = Hand.New({
 		Changed = function(held: boolean)
@@ -170,7 +206,10 @@ local function build()
 		Pitch = pitch,
 		Notice = notice,
 		Throw = function()
-			Avatar.Throw(avatarState)
+			act("Throw", 1, 1.4)
+		end,
+		Shove = function()
+			act("Shove", 1)
 		end,
 	})
 	avatarState = Avatar.New({
@@ -178,6 +217,10 @@ local function build()
 		Pitch = pitch,
 		Sound = sound,
 		Down = function()
+			local mine = postureState.Mine
+			if mine then
+				Posture.Pause(mine, math.huge)
+			end
 			Hand.Drop(handState, aimState)
 			cameraState.ForceThird = true
 			downed(true)
@@ -185,6 +228,10 @@ local function build()
 			aimMode()
 		end,
 		Up = function()
+			local mine = postureState.Mine
+			if mine then
+				Posture.Pause(mine, Avatar.RiseSeconds)
+			end
 			downed(false)
 			refreshHint()
 			task.delay(Avatar.RiseSeconds, function()
@@ -253,13 +300,26 @@ local function face()
 	wake()
 end
 
+local function pointer()
+	local shown = walking and marker and not blocked and not freeState.Active and not GuiService.MenuIsOpen
+	pointing(shown)
+	if shown and not centered() then
+		pointerAt(UserInputService:GetMouseLocation())
+	end
+	if UserInputService.MouseIconEnabled == shown then
+		UserInputService.MouseIconEnabled = not shown
+	end
+end
+
 aimMode = function()
 	local mode = device()
-	local fixed = locked or mode ~= "Keys" or (cameraState.FirstPerson and not cameraState.ForceThird)
+	local first = (cameraState.FirstPerson or zoomedIn) and not cameraState.ForceThird
+	local fixed = locked or mode ~= "Keys" or first
 	aimState.Centered, aimState.Touch = fixed, mode == "Touch"
 	cameraState.Centered, cameraState.Locked = fixed, locked
 	centered(fixed)
 	face()
+	pointer()
 end
 
 local function step(dt: number)
@@ -337,6 +397,10 @@ local function equip(nextSlot: number)
 	using, aiming = false, false
 	slot(nextSlot)
 	sendEquip(false)
+	local mine = postureState.Mine
+	if mine then
+		Posture.Equip(mine, current())
+	end
 	local new, tool = family()
 	if new and tool and new.Equip then
 		new.Equip(context, tool)
@@ -375,6 +439,7 @@ local function exitFree()
 	inputs.Enabled = walking and not blocked
 	speed()
 	refreshHint()
+	pointer()
 end
 
 local function enterFree()
@@ -394,6 +459,7 @@ local function enterFree()
 	speed()
 	notice("Free camera")
 	refreshHint()
+	pointer()
 	wake()
 end
 
@@ -429,6 +495,7 @@ local function setWalking(on: boolean)
 		end
 		unbind()
 		sendEquip(true)
+		pointer()
 	end
 	refreshHint()
 end
@@ -576,11 +643,19 @@ local function applySettings(values: any)
 	vibration = read("Vibration") ~= false
 	alwaysRevive = read("AlwaysRevive") == true
 	feedbackState.Muted = freeState.Active or not vibration
+	marker = read("Marker") ~= false
+	pointer()
 	wake()
 end
 
 local function view()
 	if not walking or avatarState.Ragdolled then
+		return
+	end
+	if zoomedIn and not cameraState.FirstPerson then
+		player.CameraMinZoomDistance = Camera.DefaultZoom
+		cameraState.PushOut = 2
+		wake()
 		return
 	end
 	cameraState.FirstPerson = not cameraState.FirstPerson
@@ -712,16 +787,33 @@ local function settled()
 	end
 end
 
+local function jointed(character: Model): boolean
+	for _, path in Posture.Joints do
+		local holder = character:WaitForChild(path[1], 10)
+		if not holder or not holder:WaitForChild(path[2], 10) then
+			return false
+		end
+	end
+	return character.Parent ~= nil
+end
+
 local function adopt(character: Model)
 	local own = characterTrove
-	if not own or not Avatar.Bind(avatarState, character) or player.Character ~= character then
+	if not own or not Avatar.Bind(avatarState, character) then
+		return
+	end
+	jointed(character)
+	if player.Character ~= character or characterTrove ~= own then
 		return
 	end
 	local humanoid = avatarState.Humanoid :: Humanoid
 	Aim.Bind(aimState, character)
-	Hand.Bind(handState, character, humanoid)
+	Hand.Bind(handState, character)
 	cameraState.Character, cameraState.Humanoid, cameraState.Root = character, humanoid, avatarState.Root
-	feedbackState.Animator = avatarState.Animator
+	local mine = Posture.Bind(postureState, character, true)
+	if mine then
+		Posture.Equip(mine, current())
+	end
 	speedScale = -1
 	hurtLevel = 0
 	Footing.Bind(footingState, character, humanoid, avatarState.Root :: BasePart)
@@ -897,11 +989,79 @@ local function connect(cleanup: typeof(Trove.new()))
 		aimMode()
 		refreshHint()
 	end))
+	cleanup:Add(GuiService:GetPropertyChangedSignal("MenuIsOpen"):Connect(pointer))
+	cleanup:Add(UserInputService.WindowFocused:Connect(pointer))
+	cleanup:Add(UserInputService.InputChanged:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseMovement and pointing() and not centered() then
+			pointerAt(UserInputService:GetMouseLocation())
+		end
+	end))
 	cleanup:Add(UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
 		if freeState.Active and not processed and input.UserInputType == Enum.UserInputType.Touch then
 			FreeCam.Turn(freeState, Vector2.new(input.Delta.X, input.Delta.Y))
 		end
 	end))
+end
+
+local function pose(dt: number)
+	local mine = postureState.Mine
+	if mine and walking then
+		local direction = Aim.Focus(aimState, Posture.Chest(mine), mine.Root.CFrame.LookVector, os.clock())
+		local tool = current()
+		Posture.Aim(mine, direction, aiming and tool ~= nil and tool.Family ~= "Melee" and tool.Zoom >= 3)
+		local part = handState.Part
+		Posture.Reach(mine, if part then part.Position else nil)
+		local now = os.clock()
+		local up, yaw = Posture.Angles(mine)
+		local sample = Vector2.new(math.round(math.deg(up)), math.round(math.deg(yaw) / 2))
+		if now - aimSentAt >= 0.1 and (sample - aimSent).Magnitude >= 1 then
+			aimSentAt, aimSent = now, sample
+			Packets.AvatarAim:Fire(math.clamp(sample.X, -89, 89), math.clamp(sample.Y, -90, 90))
+		end
+	end
+	Posture.Step(postureState, math.min(dt, 0.1))
+end
+
+local function viewmodel(dt: number)
+	local zoomed = Camera.IsFirstPerson()
+	if cameraState.FirstPerson and cameraState.ViewApplied and cameraState.Glide >= 1 and not zoomed then
+		cameraState.Remember = Camera.Zoom()
+		cameraState.FirstPerson = false
+		firstPerson(false)
+		aimMode()
+	end
+	if zoomed ~= zoomedIn then
+		zoomedIn = zoomed
+		firstPerson(cameraState.FirstPerson or zoomed)
+		aimMode()
+	end
+	local shown = walking
+		and zoomed
+		and not cameraState.ForceThird
+		and not freeState.Active
+		and not riding()
+		and player:GetAttribute("Scoped") ~= true
+	Viewmodel.Step(viewState, postureState.Mine, shown, sprinting(), math.min(dt, 0.1))
+end
+
+local function watch(cleanup: typeof(Trove.new()), other: Player)
+	if other == player then
+		return
+	end
+	local function added(character: Model)
+		task.spawn(function()
+			if jointed(character) then
+				Posture.Bind(postureState, character, false)
+			end
+		end)
+	end
+	cleanup:Add(other.CharacterAdded:Connect(added))
+	cleanup:Add(other.CharacterRemoving:Connect(function(character: Model)
+		Posture.Unbind(postureState, character)
+	end))
+	if other.Character then
+		added(other.Character)
+	end
 end
 
 function SandboxController.Init(_self: any, registry: { [string]: any })
@@ -939,13 +1099,27 @@ function SandboxController.Start(_self: any)
 	end
 	cleanup:Add(RunService.Heartbeat:Connect(heartbeat))
 	cleanup:Add(player.CharacterAdded:Connect(bindCharacter))
-	cleanup:Add(player.CharacterRemoving:Connect(function()
+	cleanup:Add(player.CharacterRemoving:Connect(function(character: Model)
+		Posture.Unbind(postureState, character)
+		Viewmodel.Clear(viewState)
 		Footing.Unbind(footingState)
 		Avatar.Unbind(avatarState)
 	end))
 	if player.Character then
 		bindCharacter(player.Character)
 	end
+	cleanup:Add(RunService.PreSimulation:Connect(pose))
+	RunService:BindToRenderStep(viewName, Enum.RenderPriority.Camera.Value + 10, viewmodel)
+	cleanup:Add(function()
+		RunService:UnbindFromRenderStep(viewName)
+		Viewmodel.Clear(viewState)
+	end)
+	for _, other in Players:GetPlayers() do
+		watch(cleanup, other)
+	end
+	cleanup:Add(Players.PlayerAdded:Connect(function(other: Player)
+		watch(cleanup, other)
+	end))
 	player.CameraMinZoomDistance = Camera.MinZoom
 	player.CameraMaxZoomDistance = Camera.MaxZoom
 	aimMode()
@@ -1028,6 +1202,14 @@ end
 
 function SandboxController.IsCentered(_self: any): boolean
 	return centered()
+end
+
+function SandboxController.IsPointing(_self: any): boolean
+	return pointing()
+end
+
+function SandboxController.GetPointer(_self: any): Vector2
+	return pointerAt()
 end
 
 function SandboxController.GetFade(_self: any): (number, number)
@@ -1159,6 +1341,7 @@ end
 
 function SandboxController.SetBlocked(_self: any, on: boolean)
 	blocked = on
+	pointer()
 	inputs.Enabled = walking and not on and not freeState.Active
 	if on then
 		use(false)

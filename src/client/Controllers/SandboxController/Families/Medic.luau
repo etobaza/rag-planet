@@ -28,6 +28,7 @@ local function apply(context: Types.Context, tool: Tools.Tool): boolean
 	end
 	local aim = if direction.Magnitude > 0.01 then direction.Unit else (result.Position - origin).Unit
 	Packets.ToolHit:Fire(tool.Id, result.Instance, result.Position, aim)
+	context.Act("Use")
 	context.Feedback.Haptic("Light")
 	return true
 end

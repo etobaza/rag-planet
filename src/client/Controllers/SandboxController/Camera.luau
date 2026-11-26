@@ -188,6 +188,9 @@ local function glide(state: State, dt: number)
 		local blend = Feel.Smoothstep(state.Glide)
 		player.CameraMaxZoomDistance =
 			math.max(Camera.MinZoom, state.GlideFrom + (Camera.MinZoom - state.GlideFrom) * blend)
+		if state.Glide >= 1 and state.ViewApplied then
+			player.CameraMaxZoomDistance = Camera.MaxZoom
+		end
 	end
 	if state.PushOut > 0 then
 		state.PushOut -= 1

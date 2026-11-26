@@ -1,5 +1,8 @@
 --!strict
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Joints = require(ReplicatedStorage.Sandbox.Joints)
+
 local Pilot = {}
 local neutral = CFrame.identity
 
@@ -36,7 +39,7 @@ local angles = {
 	Vector3.new(-0.12, 0, 0),
 }
 local swing = { 0.25, 0.35, 1.15, 0.85, 0.35, 1.15, 0.85, 0.35, 0.82, 0.78, 0.36, 0.82, 0.78, 0.36 }
-type Joint = { Motor: Motor6D, Angle: CFrame, Flight: CFrame, Swing: number }
+type Joint = { Motor: Joints.Joint, Angle: CFrame, Flight: CFrame, Swing: number }
 export type Rig = {
 	Model: Model,
 	Root: BasePart,
@@ -67,9 +70,8 @@ function Pilot.Bind(model: Model): Rig?
 	end
 	local rig: Rig = { Model = model, Root = root, Joints = {}, Trails = {}, Spin = 0, Roll = neutral }
 	for index, spec in skeleton do
-		local part = model:FindFirstChild(spec[2])
-		local motor = part and part:FindFirstChild(spec[1])
-		if motor and motor:IsA("Motor6D") then
+		local motor = Joints.Find(model, spec[2], spec[1])
+		if motor then
 			local angle = angles[index]
 			table.insert(rig.Joints, {
 				Motor = motor,
@@ -138,7 +140,7 @@ function Pilot.Update(rig: Rig, frame: CFrame, tumble: number, speed: number, dt
 			)
 			else neutral:Lerp(joint.Flight, extended)
 		joint.Angle = joint.Angle:Lerp(goal, blend)
-		joint.Motor.Transform = joint.Angle
+		Joints.Set(joint.Motor, joint.Angle)
 	end
 	for _, plume in rig.Trails do
 		plume.Enabled = speed > 75
@@ -149,7 +151,7 @@ function Pilot.Rest(rig: Rig)
 	rig.Spin, rig.Roll = 0, neutral
 	for _, joint in rig.Joints do
 		joint.Angle = neutral
-		joint.Motor.Transform = neutral
+		Joints.Set(joint.Motor, neutral)
 	end
 	for _, plume in rig.Trails do
 		plume.Enabled = false

@@ -199,7 +199,7 @@ function Lob.Throw(context: Types.Context, tool: Tools.Tool, extra: number, spee
 	if fx and tool.Key ~= "Boomerang" then
 		fx:Projectile(tool.Key, origin, velocity)
 	end
-	Strike.Play(context, "Throw", 1.1, 0.05)
+	Strike.Act(context, "Throw")
 	Strike.Sound(context, "Hit/Throw", origin, 0.6, 1.1 - 0.03 * tool.Weight)
 	context.Feedback.Kick(-0.25)
 	local held = Strike.Held(context)

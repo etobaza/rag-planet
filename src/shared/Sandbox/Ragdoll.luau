@@ -1,8 +1,14 @@
 --!strict
 
+local Joints = require(script.Parent.Joints)
+
 export type Joint = {
-	Motor: Motor6D,
+	Motor: Joints.Kind,
 	Socket: BallSocketConstraint,
+	Part0: BasePart,
+	Part1: BasePart,
+	C0: CFrame,
+	C1: CFrame,
 }
 
 export type Rig = {
@@ -47,16 +53,17 @@ local function attachment(part: BasePart, name: string, offset: CFrame): Attachm
 	return made
 end
 
-local function socket(motor: Motor6D, part0: BasePart, part1: BasePart): BallSocketConstraint
-	local existing = part1:FindFirstChild("RagdollSocket")
+local function socket(joint: Joints.Joint): BallSocketConstraint
+	local name, part0, part1 = joint.Instance.Name, joint.Part0, joint.Part1
+	local existing = part1:FindFirstChild("RagdollSocket") or part1:FindFirstChild(name .. "BallSocket")
 	if existing and existing:IsA("BallSocketConstraint") then
 		return existing
 	end
-	local limit = limits[motor.Name] or { 30, -30, 30 }
+	local limit = limits[name] or { 30, -30, 30 }
 	local made = Instance.new("BallSocketConstraint")
 	made.Name = "RagdollSocket"
-	made.Attachment0 = attachment(part0, "Ragdoll" .. motor.Name .. "0", motor.C0)
-	made.Attachment1 = attachment(part1, "Ragdoll" .. motor.Name .. "1", motor.C1)
+	made.Attachment0 = attachment(part0, "Ragdoll" .. name .. "0", joint.C0)
+	made.Attachment1 = attachment(part1, "Ragdoll" .. name .. "1", joint.C1)
 	made.LimitsEnabled = true
 	made.UpperAngle = limit[1]
 	made.TwistLimitsEnabled = true
@@ -91,10 +98,17 @@ function Ragdoll.Build(model: Model): Rig?
 		end
 	end
 	for _, item in model:GetDescendants() do
-		if item:IsA("Motor6D") and item.Name ~= "Root" then
-			local part0, part1 = item.Part0, item.Part1
-			if part0 and part1 then
-				table.insert(joints, { Motor = item, Socket = socket(item, part0, part1) })
+		if item.Name ~= "Root" then
+			local joint = Joints.Of(item)
+			if joint then
+				table.insert(joints, {
+					Motor = joint.Instance,
+					Socket = socket(joint),
+					Part0 = joint.Part0,
+					Part1 = joint.Part1,
+					C0 = joint.C0,
+					C1 = joint.C1,
+				})
 			end
 		end
 	end
@@ -126,7 +140,7 @@ function Ragdoll.Set(rig: Rig, on: boolean)
 	for _, joint in rig.Joints do
 		if joint.Motor.Parent then
 			joint.Socket.Enabled = on
-			joint.Motor.Enabled = not on
+			Joints.Enable(joint.Motor, not on)
 		end
 	end
 	for _, limb in rig.Limbs do
@@ -146,9 +160,9 @@ function Ragdoll.Sever(rig: Rig, partName: string): (BasePart?, BasePart?, Vecto
 	local inner, outer = Vector3.zero, Vector3.zero
 	for index = #rig.Joints, 1, -1 do
 		local joint = rig.Joints[index]
-		if joint.Motor.Part1 == part then
-			parent = joint.Motor.Part0
-			inner, outer = joint.Motor.C0.Position, joint.Motor.C1.Position
+		if joint.Part1 == part then
+			parent = joint.Part0
+			inner, outer = joint.C0.Position, joint.C1.Position
 			joint.Socket:Destroy()
 			joint.Motor:Destroy()
 			table.remove(rig.Joints, index)

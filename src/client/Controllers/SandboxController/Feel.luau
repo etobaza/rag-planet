@@ -27,7 +27,6 @@ local Feel = {
 	ShoveSpeed = 24,
 	ShoveLift = 0.28,
 	ShoveCooldown = 0.4,
-	ShoveArms = 0.28,
 	TearSpeed = 170,
 	TearDecay = 0.7,
 	TearScale = 28,

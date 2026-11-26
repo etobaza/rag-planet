@@ -108,7 +108,7 @@ function Hits.Prop(
 		target:SetAttribute("HitBy", if by then by.UserId else nil)
 		target:SetAttribute("HitKind", kind)
 	end
-	if part.Anchored then
+	if not part:CanSetNetworkOwnership() then
 		local breakable = part:GetAttribute("Breakable")
 		if type(breakable) == "number" and amount > 0 then
 			credit(part)

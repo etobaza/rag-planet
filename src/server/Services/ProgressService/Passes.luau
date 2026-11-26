@@ -2,6 +2,7 @@
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Store = require(ReplicatedStorage.Config.Store)
 local Loadout = require(script.Parent.Loadout)
@@ -28,6 +29,11 @@ function Passes.Apply(context: Context, player: Player)
 	local owned: Types.Set = table.clone(session.Owned)
 	for key in data.Gifting.Passes do
 		owned[key] = true
+	end
+	if GameConfig.UnlockAll then
+		for _, pass in Store.Passes do
+			owned[pass.Key] = true
+		end
 	end
 	session.Passes = Ladder.Expand(owned)
 	session.Perks = Ladder.Perks(session.Passes)

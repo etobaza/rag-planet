@@ -71,6 +71,25 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		local current = family()
 		return current == nil or current == "Hand"
 	end
+	local function plain(): boolean
+		local tool = state.Tool()
+		if not tool then
+			return false
+		elseif tool.Family == "Melee" then
+			return tool.Key ~= "Crowbar" and tool.Key ~= "Shovel"
+		end
+		return (tool.Family == "Gun" or tool.Family == "Launcher") and tool.Zoom < 3 and tool.Key ~= "Harpoon"
+	end
+	local function altText(): string
+		local tool = state.Tool()
+		return if state.Holding()
+			then "Throw"
+			elseif hands() then "Push"
+			elseif tool and tool.Zoom >= 3 then "Scope"
+			elseif tool and tool.Key == "Crowbar" then "Pry"
+			elseif tool and tool.Key == "Shovel" then "Dig"
+			else "Aim"
+	end
 	local entries: { Entry } = {
 		{
 			Name = "Use",
@@ -92,8 +111,9 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			Icon = function()
 				return if state.Holding() then "Throw" elseif hands() then "Push" else "Aim"
 			end,
-			Text = function()
-				return if state.Holding() then "Throw" elseif hands() then "Push" else "Aim"
+			Text = altText,
+			Shown = function()
+				return state.Holding() or not plain()
 			end,
 		},
 		{

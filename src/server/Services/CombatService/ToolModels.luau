@@ -135,7 +135,7 @@ local function finish(key: string, source: Model, rig: ToolRigs.Rig): Model?
 	return model
 end
 
-local function load(key: string, folder: Folder)
+local function load(key: string, folder: Folder, loaded: (key: string) -> ())
 	if folder:FindFirstChild(key) then
 		return
 	end
@@ -147,10 +147,11 @@ local function load(key: string, folder: Folder)
 	source:Destroy()
 	if model then
 		model.Parent = folder
+		loaded(key)
 	end
 end
 
-function ToolModels.Preload()
+function ToolModels.Preload(loaded: (key: string) -> ())
 	if started then
 		return
 	end
@@ -178,7 +179,7 @@ function ToolModels.Preload()
 			if not key then
 				return
 			end
-			load(key, folder)
+			load(key, folder, loaded)
 		end
 	end
 	for _ = 1, math.min(loadsAtOnce, #queue) do

@@ -17,7 +17,7 @@ local function place(context: Types.Context, tool: Tools.Tool)
 	end
 	local _, aim = context.Aim()
 	Packets.ToolFire:Fire(tool.Id, root.Position, aim, Combat.Pack(1, 0, false))
-	Strike.Play(context, "Throw", 0.6, 0.1)
+	Strike.Act(context, "Throw", 1, 0.8)
 	Strike.Sound(context, "Gadget/Place", root.Position, 0.8)
 end
 
@@ -25,14 +25,12 @@ local Explosive: Types.Family = {}
 
 function Explosive.Equip(context: Types.Context, tool: Tools.Tool)
 	state.Holding = false
-	Strike.Hold(context, tool, true)
 	Strike.Speed(context, Tools.SpeedFactor(tool))
 end
 
-function Explosive.Unequip(context: Types.Context, tool: Tools.Tool)
+function Explosive.Unequip(context: Types.Context, _tool: Tools.Tool)
 	state.Holding = false
 	Lob.Hide()
-	Strike.Hold(context, tool, false)
 	Strike.Speed(context, 1)
 end
 
@@ -48,6 +46,7 @@ function Explosive.Use(context: Types.Context, tool: Tools.Tool, down: boolean)
 			return
 		end
 		state.Holding, state.At = true, now
+		Strike.Act(context, "Throw", 1, 1, true)
 		if tool.Key == "TNT" or tool.Key == "Fireworks" then
 			Strike.Sound(context, "Gadget/Light", Strike.Root(context), 0.7)
 		end
@@ -74,7 +73,7 @@ function Explosive.Alt(context: Types.Context, tool: Tools.Tool, down: boolean)
 		context.Feedback.Haptic("Light")
 	else
 		state.Next = now + tool.Cooldown
-		Strike.Play(context, "Throw", 0.6, 0.1)
+		Strike.Act(context, "Throw", 1, 0.8)
 		Strike.Sound(context, "Gadget/Place", Strike.Root(context), 0.8)
 	end
 end

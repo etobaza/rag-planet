@@ -375,8 +375,9 @@ local function assemble(name: string, pieces: { Piece }, muzzle: Vector3?, tip: 
 	for index = 2, #pieces do
 		local piece = part(pieces[index])
 		piece.Parent = model
-		local weld = Instance.new("WeldConstraint")
+		local weld = Instance.new("Weld")
 		weld.Part0, weld.Part1 = handle, piece
+		weld.C0 = handle.CFrame:ToObjectSpace(piece.CFrame)
 		weld.Parent = piece
 	end
 	model.PrimaryPart = handle
@@ -399,9 +400,15 @@ local function prepared(model: Model): Model
 		if item:IsA("BasePart") then
 			item.CanCollide, item.CanTouch, item.CanQuery = false, false, false
 			item.Massless, item.Anchored = true, false
-			if item ~= handle and not jointed[item] and not item:FindFirstChildWhichIsA("WeldConstraint") then
-				local weld = Instance.new("WeldConstraint")
+			if item ~= handle and not jointed[item] then
+				for _, old in item:GetChildren() do
+					if old:IsA("WeldConstraint") then
+						old:Destroy()
+					end
+				end
+				local weld = Instance.new("Weld")
 				weld.Part0, weld.Part1 = handle, item
+				weld.C0 = handle.CFrame:ToObjectSpace(item.CFrame)
 				weld.Parent = item
 			end
 		end
@@ -428,6 +435,11 @@ end
 function ToolArt.Shot(key: string, grip: string): Model
 	local name = projectiles[key] or key
 	return authored(name) or assemble(name, recipes[name] or fallback[grip] or fallback.Throw, nil, nil)
+end
+
+function ToolArt.Authored(key: string): boolean
+	local folder = ReplicatedStorage:FindFirstChild("ToolModels")
+	return folder ~= nil and folder:FindFirstChild(key) ~= nil
 end
 
 function ToolArt.Has(key: string): boolean

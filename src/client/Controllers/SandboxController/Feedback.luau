@@ -22,9 +22,7 @@ export type State = {
 	Rapid: number,
 	Motor: boolean,
 	Muted: boolean,
-	Paused: { [AnimationTrack]: number },
-	Animator: Animator?,
-	ResumeAt: number,
+	Freeze: (seconds: number) -> (),
 }
 
 local Feedback = {}
@@ -36,7 +34,7 @@ local waves: { [Tier]: { number } } = {
 	KO = { 1, 0.7, 0.23 },
 }
 
-function Feedback.New(camera: Camera.State, wake: () -> ()): State
+function Feedback.New(camera: Camera.State, wake: () -> (), freeze: (seconds: number) -> ()): State
 	local supported = HapticService:IsVibrationSupported(Enum.UserInputType.Gamepad1)
 		and HapticService:IsMotorSupported(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Large)
 	return {
@@ -52,9 +50,7 @@ function Feedback.New(camera: Camera.State, wake: () -> ()): State
 		Rapid = 0,
 		Motor = supported,
 		Muted = false,
-		Paused = {},
-		Animator = nil,
-		ResumeAt = 0,
+		Freeze = freeze,
 	}
 end
 
@@ -89,31 +85,13 @@ function Feedback.Haptic(state: State, tier: Tier)
 end
 
 function Feedback.Stop(state: State, seconds: number)
-	local now = os.clock()
 	local hold = math.clamp(seconds, 0, 0.15)
-	state.Camera.StopUntil = math.max(state.Camera.StopUntil, now + hold)
-	state.ResumeAt = math.max(state.ResumeAt, now + hold)
-	local animator = state.Animator
-	if animator and next(state.Paused) == nil then
-		for _, track in animator:GetPlayingAnimationTracks() do
-			state.Paused[track] = track.Speed
-			track:AdjustSpeed(0)
-		end
-	end
+	state.Camera.StopUntil = math.max(state.Camera.StopUntil, os.clock() + hold)
+	state.Freeze(hold)
 	state.Wake()
 end
 
-local function resume(state: State)
-	for track, speed in state.Paused do
-		track:AdjustSpeed(speed)
-	end
-	table.clear(state.Paused)
-end
-
 function Feedback.Step(state: State, now: number)
-	if next(state.Paused) ~= nil and now >= state.ResumeAt then
-		resume(state)
-	end
 	if state.WaveLength <= 0 then
 		return
 	end
@@ -131,11 +109,10 @@ function Feedback.Step(state: State, now: number)
 end
 
 function Feedback.Active(state: State): boolean
-	return state.WaveLength > 0 or next(state.Paused) ~= nil
+	return state.WaveLength > 0
 end
 
 function Feedback.Clear(state: State)
-	resume(state)
 	if state.Motor and state.WaveLength > 0 then
 		HapticService:SetMotor(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Large, 0)
 		HapticService:SetMotor(Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Small, 0)

@@ -46,6 +46,7 @@ local function fire(context: Types.Context, tool: Tools.Tool, draw: number)
 		elseif tool.Hold > 0 then tool.Speed * (0.35 + 0.65 * draw)
 		else tool.Speed
 	Packets.ToolFire:Fire(tool.Id, muzzle, direction, Combat.Pack(draw, 0, false))
+	Strike.Act(context, "Shot")
 	local fx = Strike.Fx(context)
 	if fx then
 		fx:Projectile(tool.Key, muzzle, direction * speed)
@@ -77,14 +78,12 @@ local Launcher = {}
 function Launcher.Equip(context: Types.Context, tool: Tools.Tool)
 	state.Drawing, state.Full = false, false
 	Strike.Unsight(sight)
-	Strike.Hold(context, tool, true)
 	Strike.Speed(context, Tools.SpeedFactor(tool))
 end
 
-function Launcher.Unequip(context: Types.Context, tool: Tools.Tool)
+function Launcher.Unequip(context: Types.Context, _tool: Tools.Tool)
 	state.Drawing = false
 	Strike.Unsight(sight)
-	Strike.Hold(context, tool, false)
 	Strike.Speed(context, 1)
 end
 
@@ -128,7 +127,7 @@ function Launcher.Alt(context: Types.Context, tool: Tools.Tool, down: boolean)
 		end
 		return
 	end
-	sight.Aiming = down and tool.Zoom > 1.01 and (tool.Grip == "Rifle" or tool.Key == "Crossbow")
+	sight.Aiming = down and tool.Zoom >= 3
 end
 
 function Launcher.Step(context: Types.Context, tool: Tools.Tool, dt: number)

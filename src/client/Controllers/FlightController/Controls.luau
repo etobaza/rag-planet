@@ -53,7 +53,7 @@ function Controls.Create(
 	trove:Add(actions.Tumble.Pressed:Connect(tumble))
 	local originalBehavior = UserInputService.MouseBehavior
 	local originalIcon = UserInputService.MouseIconEnabled
-	local free, captured = false, false
+	local free, captured, strolling = false, false, false
 	local function refresh()
 		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		listen(input.Focused, input.Walking)
@@ -63,6 +63,11 @@ function Controls.Create(
 			and not free
 			and not GuiService.MenuIsOpen
 			and UserInputService:GetFocusedTextBox() == nil
+		local stays = strolling and input.Walking
+		strolling = input.Walking
+		if stays then
+			return
+		end
 		UserInputService.MouseBehavior = if captured
 			then Enum.MouseBehavior.LockCenter
 			else Enum.MouseBehavior.Default

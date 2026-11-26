@@ -90,6 +90,7 @@ local Packets = {
 	ProgressSetting = Packet("ProgressSetting", Packet.NumberU8, Packet.NumberF64),
 	StuntScored = Packet("StuntScored", Packet.NumberU8, Packet.NumberF32, Packet.NumberU8),
 	NpcScan = Packet("NpcScan", Packet.Instance),
+	AvatarAim = Packet("AvatarAim", Packet.NumberS8, Packet.NumberS8),
 	GiftNotice = Packet("GiftNotice", Packet.NumberF64, Packet.String),
 	SetPvp = Packet("SetPvp", Packet.Boolean8),
 	VehicleAct = Packet("VehicleAct", Packet.NumberU8, Packet.NumberF32, Packet.NumberF32),

@@ -29,7 +29,7 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 - Character attributes `Tool` and `Ragdoll`; player attributes `Walking` and `Pvp`.
 - Humanoid attribute `SpeedScale`, set by the owning client (hurt, swimming, free camera, `HazardSlow`) and applied by the walker's sprint function.
 - `Footing.luau` reads the character's `Hazard`, `HazardSlow` and `HazardSink`: it lowers `HipHeight` by up to `HazardSink` studs (quicksand at the server's dummy sink rates, honey as its stick grows over 8 s), cuts jump power, slides on ice by smoothing `Humanoid:Move` after the control module, and swaps footstep sounds; it binds a render step only while in a bed or rising out.
-- The sandbox controller plays `Body`, `Hit`, `Goo`, `Gadget` and `UI` sound keys through `AudioController` and the `GetUpBack`, `GetUpFront`, `Limp` and `Throw` clips; a missing key or clip is skipped.
+- The sandbox controller plays `Body`, `Hit`, `Goo`, `Gadget` and `UI` sound keys through `AudioController` and the `GetUpBack`, `GetUpFront` and `Limp` clips; a missing key or clip is skipped.
 
 ## Invariants
 

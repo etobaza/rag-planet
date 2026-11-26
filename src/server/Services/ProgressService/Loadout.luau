@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
@@ -13,6 +14,9 @@ local Loadout = {}
 local empty: Types.Set = table.freeze({})
 
 function Loadout.OwnsKey(context: Context, player: Player, key: string, family: string): boolean
+	if GameConfig.UnlockAll then
+		return true
+	end
 	local data = context.Services.DataService:GetData(player)
 	local session = context.Sessions[player]
 	if not data or not session then

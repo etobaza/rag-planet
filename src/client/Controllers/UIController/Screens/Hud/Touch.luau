@@ -80,6 +80,25 @@ function Touch.Cluster(state: State.State): GuiObject
 	local function free(): boolean
 		return not state.Holding()
 	end
+	local function plain(): boolean
+		local tool = state.Tool()
+		if not tool then
+			return false
+		elseif tool.Family == "Melee" then
+			return tool.Key ~= "Crowbar" and tool.Key ~= "Shovel"
+		end
+		return (tool.Family == "Gun" or tool.Family == "Launcher") and tool.Zoom < 3 and tool.Key ~= "Harpoon"
+	end
+	local function altText(): string
+		local tool = state.Tool()
+		return if state.Holding()
+			then "Throw"
+			elseif hands() then "Push"
+			elseif tool and tool.Zoom >= 3 then "Scope"
+			elseif tool and tool.Key == "Crowbar" then "Pry"
+			elseif tool and tool.Key == "Shovel" then "Dig"
+			else "Aim"
+	end
 	local specs: { Spec } = {
 		{
 			Name = "Fire",
@@ -124,12 +143,12 @@ function Touch.Cluster(state: State.State): GuiObject
 			Icon = function()
 				return if hands() then "Push" else "Aim"
 			end,
-			Text = function()
-				return if hands() then "Push" else "Aim"
-			end,
+			Text = altText,
 			Small = { -64, -143, 62 },
 			Large = { -64, -143 * 1.33, 84 },
-			Shown = free,
+			Shown = function()
+				return free() and not plain()
+			end,
 		},
 		{
 			Name = "Run",

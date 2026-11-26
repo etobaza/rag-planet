@@ -31,7 +31,7 @@ local function direction(raw: Vector3, origin: BasePart): Vector3
 end
 
 local function shoveProp(player: Player, part: BasePart, point: Vector3, push: Vector3)
-	if part.Anchored or not part:IsDescendantOf(workspace) then
+	if not part:IsDescendantOf(workspace) or not part:CanSetNetworkOwnership() then
 		return
 	end
 	local impulse = push * shoveSpeed * math.min(part.AssemblyMass, dummyMass)

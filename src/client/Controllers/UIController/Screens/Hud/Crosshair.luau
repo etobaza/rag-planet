@@ -138,11 +138,18 @@ function Crosshair.Render(state: State.State): GuiObject
 	return create("Frame")({
 		Name = "Crosshair",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		Position = function()
+			if state.Centered() then
+				return UDim2.fromScale(0.5, 0.5)
+			end
+			local at = state.Sandbox:GetPointer()
+			return UDim2.fromOffset(at.X, at.Y)
+		end,
 		Size = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1,
+		Interactable = false,
 		Visible = function()
-			return state.Walking() and enabled() ~= false and state.Centered() and not state.FreeCam()
+			return state.Sandbox:IsPointing() and enabled() ~= false and not state.Clean()
 		end,
 		[1] = {
 			bar("Up", color, armSize(false), arm(0, -1), lines),

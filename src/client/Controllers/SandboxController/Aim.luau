@@ -16,9 +16,11 @@ export type State = {
 	Touch: boolean,
 	Origin: Vector3,
 	Direction: Vector3,
+	FocusAt: number,
+	FocusDistance: number,
 }
 
-local Aim = {}
+local Aim = { FocusRange = 400, FocusEvery = 0.05, FocusAhead = 8 }
 
 function Aim.New(): State
 	local params = RaycastParams.new()
@@ -37,6 +39,8 @@ function Aim.New(): State
 		Touch = false,
 		Origin = Vector3.zero,
 		Direction = -Vector3.zAxis,
+		FocusAt = 0,
+		FocusDistance = 400,
 	}
 end
 
@@ -126,6 +130,29 @@ function Aim.Point(state: State, range: number): Vector3
 	local anchor = if root then root.Position else origin
 	local along = math.max(0, (anchor - origin):Dot(direction))
 	return origin + direction * (along + math.min(range, 12))
+end
+
+function Aim.Focus(state: State, from: Vector3, facing: Vector3, now: number): Vector3
+	local origin, direction = Aim.Ray(state)
+	if now - state.FocusAt >= Aim.FocusEvery then
+		state.FocusAt = now
+		Aim.Filter(state)
+		local hit = workspace:Raycast(origin, direction * Aim.FocusRange, state.Params)
+		state.FocusDistance = if hit then hit.Distance else Aim.FocusRange
+	end
+	local distance = state.FocusDistance
+	local along = direction:Dot(facing)
+	if math.abs(along) > 1e-3 then
+		local plane = (Aim.FocusAhead - (origin - from):Dot(facing)) / along
+		local ahead = if along > 0
+			then math.max(distance, math.min(plane, Aim.FocusRange))
+			elseif plane > 0 then math.min(distance, plane)
+			else distance
+		distance += (ahead - distance) * Feel.Smoothstep(math.abs(along) / 0.3)
+	end
+	local toward = origin + direction * distance - from
+	local near = math.clamp((toward.Magnitude - 2) / 3, 0, 1)
+	return if near <= 0 then direction else direction:Lerp(toward.Unit, near).Unit
 end
 
 function Aim.Muzzle(state: State): Vector3
