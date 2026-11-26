@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local EditorOnly = require(script.Parent.Utils.EditorOnly)
 
 EditorOnly.Strip()
@@ -14,4 +15,5 @@ game:BindToClose(function()
 end)
 
 runtime:Start()
+require(ReplicatedStorage.Utils.StudioProbe).Open(ServerStorage, services)
 script:SetAttribute("Ready", true)

@@ -256,7 +256,7 @@ function Status.Xray(npc: Npc): { Highlight }
 	local list = {}
 	local main = takeHighlight()
 	if main then
-		main.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		main.DepthMode = Enum.HighlightDepthMode.Occluded
 		show(main, npc.Model, NpcLook.XrayColor, NpcLook.XrayColor, 0.82, 0.15)
 		table.insert(list, main)
 	end
@@ -270,6 +270,21 @@ function Status.Xray(npc: Npc): { Highlight }
 		end
 	end
 	return list
+end
+
+function Status.Glow(adornee: Instance, color: Color3, fill: number, edge: number, top: boolean): Highlight?
+	local highlight = takeHighlight()
+	if highlight then
+		highlight.DepthMode = if top
+			then Enum.HighlightDepthMode.AlwaysOnTop
+			else Enum.HighlightDepthMode.Occluded
+		show(highlight, adornee, color, color, fill, edge)
+	end
+	return highlight
+end
+
+function Status.Dim(highlight: Highlight)
+	giveHighlight(highlight)
 end
 
 function Status.Return(list: { Highlight })

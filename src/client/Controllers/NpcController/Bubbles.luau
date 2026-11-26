@@ -19,6 +19,7 @@ type Slot = {
 	Stamp: Vide.Source<number>,
 	Until: number,
 	HideAt: number,
+	Hidden: boolean,
 	Destroy: () -> (),
 }
 
@@ -27,6 +28,15 @@ local create = Vide.create
 local slots: { Slot } = {}
 local nextStep = 0
 local hideSeconds = 0.3
+local sight = RaycastParams.new()
+sight.FilterType = Enum.RaycastFilterType.Exclude
+sight.RespectCanCollide = true
+
+local function seen(head: BasePart, camera: Vector3): boolean
+	local offset = head.Position - camera
+	local hit = workspace:Raycast(camera, offset * 0.97, sight)
+	return hit == nil or hit.Instance.Transparency >= 0.5
+end
 
 local function render(slot: Slot): BillboardGui
 	local alpha, alphaSpring = VideRipple.useSpring(1, { frequency = 5, dampingRatio = 1 })
@@ -54,7 +64,7 @@ local function render(slot: Slot): BillboardGui
 		StudsOffsetWorldSpace = slot.Lift,
 		MaxDistance = NpcLook.BubbleDistance,
 		LightInfluence = 0,
-		AlwaysOnTop = false,
+		AlwaysOnTop = true,
 		ResetOnSpawn = false,
 		Active = false,
 		[1] = {
@@ -111,6 +121,10 @@ local function render(slot: Slot): BillboardGui
 	})
 end
 
+function Bubbles.Filter(list: { Instance })
+	sight.FilterDescendantsInstances = list
+end
+
 function Bubbles.Start(parent: Instance)
 	for _ = 1, NpcLook.BubbleSlots do
 		local slot: Slot = {
@@ -124,6 +138,7 @@ function Bubbles.Start(parent: Instance)
 			Stamp = Vide.source(0),
 			Until = 0,
 			HideAt = 0,
+			Hidden = false,
 			Destroy = function() end,
 		}
 		slot.Destroy = Vide.mount(function()
@@ -172,7 +187,8 @@ function Bubbles.Show(npc: Npc, text: string, color: Color3, seconds: number, no
 	slot.Lift(Vector3.new(0, math.min(NpcLook.BubbleLift, 0.9 + head.Size.Y * 0.5 * npc.Scale), 0))
 	shrink(slot, head, camera)
 	slot.Adornee(head)
-	slot.Shown(true)
+	slot.Hidden = not seen(head, camera)
+	slot.Shown(not slot.Hidden)
 	slot.Stamp(slot.Stamp() + 1)
 end
 
@@ -200,6 +216,13 @@ function Bubbles.Step(now: number, camera: Vector3)
 			slot.HideAt = now + hideSeconds
 		else
 			shrink(slot, head, camera)
+			if slot.HideAt == 0 then
+				local hidden = not seen(head, camera)
+				if hidden ~= slot.Hidden then
+					slot.Hidden = hidden
+					slot.Shown(not hidden)
+				end
+			end
 		end
 	end
 end

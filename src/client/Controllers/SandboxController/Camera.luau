@@ -5,6 +5,10 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Feel = require(script.Parent.Feel)
 
+local function limp(humanoid: Humanoid): boolean
+	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
+end
+
 export type State = {
 	Pitch: Feel.Spring,
 	Yaw: Feel.Spring,
@@ -205,7 +209,7 @@ local function face(state: State, camera: Camera, dt: number)
 	if not humanoid or not root then
 		return
 	end
-	local facing = state.Facing and not humanoid.PlatformStand and humanoid.Health > 0
+	local facing = state.Facing and not limp(humanoid) and humanoid.Health > 0
 	if humanoid.AutoRotate == facing then
 		humanoid.AutoRotate = not facing
 	end
@@ -228,7 +232,7 @@ end
 
 local function peek(state: State, camera: Camera, dt: number, now: number)
 	local humanoid, root = state.Humanoid, state.Root
-	if not humanoid or not root or state.ViewApplied or humanoid.PlatformStand then
+	if not humanoid or not root or state.ViewApplied or limp(humanoid) then
 		state.PeekGoal = 0
 	elseif now - state.PeekAt >= 0.15 then
 		state.PeekAt = now

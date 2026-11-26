@@ -2,6 +2,10 @@
 
 local RunService = game:GetService("RunService")
 
+local function limp(humanoid: Humanoid): boolean
+	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
+end
+
 export type Hooks = {
 	Sound: (category: string, key: string, at: Vector3?, volume: number?) -> (),
 	Changed: () -> (),
@@ -152,7 +156,7 @@ local function step(state: State, dt: number)
 	state.Depth = if rising
 		then math.max(state.Depth - change, target)
 		else math.min(state.Depth + change, target)
-	if not humanoid.PlatformStand then
+	if not limp(humanoid) then
 		apply(state, humanoid, jump(state, feel, now))
 		if feel and feel.Grip and feel.Release then
 			steer(state, humanoid, feel.Grip, feel.Release, dt)
@@ -242,7 +246,7 @@ function Footing.Steps(state: State, dt: number): boolean
 	end
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	if humanoid.PlatformStand or humanoid.FloorMaterial == Enum.Material.Air or speed < 1 then
+	if limp(humanoid) or humanoid.FloorMaterial == Enum.Material.Air or speed < 1 then
 		return true
 	end
 	state.Stride += speed * dt

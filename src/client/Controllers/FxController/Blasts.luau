@@ -85,7 +85,7 @@ function Blasts.Blast(context: Context, position: Vector3, _direction: Vector3, 
 	local floor = ground(context, position, radius * 0.8 + 2)
 	if floor then
 		ring(context, floor.Position, scale)
-		Splats.Ground(context, floor.Position, floor.Normal, math.max(radius * 0.22, 1.2), false)
+		Splats.Scar(context, floor, math.max(radius * 0.22, 1.2), false)
 	end
 	Pieces.Burst(context, "Metal", position, Vector3.yAxis, 5, 34 * scale, 1)
 	Shots.Flash(context, position, radius * 2.5, 4)
@@ -108,7 +108,7 @@ function Blasts.Fire(context: Context, position: Vector3, _direction: Vector3, a
 	local floor = ground(context, position, amount + 2)
 	local spot = if floor then floor.Position else position
 	if floor then
-		Splats.Ground(context, floor.Position, floor.Normal, scale, false)
+		Splats.Scar(context, floor, scale, false)
 	end
 	local entry = area(context, spot, fireSeconds)
 	if entry then

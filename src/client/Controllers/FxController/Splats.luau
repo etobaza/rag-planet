@@ -2,6 +2,7 @@
 
 local Flats = require(script.Parent.Flats)
 local GoreRules = require(script.Parent.GoreRules)
+local Settle = require(script.Parent.Settle)
 local Types = require(script.Parent.Types)
 
 type Context = Types.Context
@@ -80,7 +81,7 @@ function Splats.Add(context: Context, position: Vector3, normal: Vector3, radius
 		fadeOldest(context)
 	end
 	state.Serial += 1
-	local frame = surface(position, normal, direction, 0.014 + (state.Serial % 30) * 0.004)
+	local frame = surface(position, normal, direction, 0.022 + (state.Serial % 10) * 0.003)
 	local layout = layouts[random:NextInteger(1, #layouts)]
 	local goo = context.Settings.Goo
 	local parts: { BasePart } = {}
@@ -106,7 +107,11 @@ function Splats.Hit(context: Context, result: RaycastResult, radius: number, dir
 	if not part.Anchored then
 		return false
 	end
-	Splats.Add(context, result.Position, result.Normal, radius, direction)
+	local position, fit = Settle.On(context, result, radius * 1.4)
+	if not position then
+		return false
+	end
+	Splats.Add(context, position, result.Normal, fit / 1.4, direction)
 	return true
 end
 
@@ -126,6 +131,10 @@ function Splats.Hole(context: Context, result: RaycastResult, size: number)
 	if not surfacePart.Anchored or (result.Position - context.Eye).Magnitude > reach then
 		return
 	end
+	local spot = Settle.On(context, result, size * 0.6)
+	if not spot then
+		return
+	end
 	local state = context.Splats
 	local cap = if context.Settings.Low then 20 else 40
 	local index = (state.HoleNext - 1) % cap + 1
@@ -139,7 +148,7 @@ function Splats.Hole(context: Context, result: RaycastResult, size: number)
 	local normal = result.Normal
 	local up = if math.abs(normal.Y) > 0.9 then Vector3.zAxis else Vector3.yAxis
 	hole.Size = Vector3.new(0.02, size, size)
-	hole.CFrame = CFrame.fromMatrix(result.Position + normal * 0.012, normal, up:Cross(normal).Unit)
+	hole.CFrame = CFrame.fromMatrix(spot + normal * 0.012, normal, up:Cross(normal).Unit)
 	hole.Parent = context.Folder
 	state.Holes[index] = hole
 end
@@ -157,7 +166,7 @@ function Splats.Ground(context: Context, position: Vector3, normal: Vector3, rad
 		Flats.Fade(context.Flats, old, GoreRules.FadeSeconds, context.Now)
 	end
 	state.Serial += 1
-	local frame = surface(position, normal, nil, 0.01 + (state.Serial % 30) * 0.004)
+	local frame = surface(position, normal, nil, 0.026 + (state.Serial % 10) * 0.003)
 	local outer =
 		Flats.Take(context.Flats, "Blob", if dig then soil else scorchEdge, 0, if dig then 0 else 0.5)
 	outer.Size = Vector3.new(radius * 2.9, 0.05, radius * 2.7)
@@ -169,6 +178,13 @@ function Splats.Ground(context: Context, position: Vector3, normal: Vector3, rad
 	outer.Parent = context.Folder
 	inner.Parent = context.Folder
 	state.Ground[index] = { outer, inner }
+end
+
+function Splats.Scar(context: Context, result: RaycastResult, radius: number, dig: boolean)
+	local position, fit = Settle.On(context, result, radius * 1.4)
+	if position then
+		Splats.Ground(context, position, result.Normal, fit / 1.4, dig)
+	end
 end
 
 function Splats.Wipe(context: Context, position: Vector3, radius: number): number

@@ -5,6 +5,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Brain = require(script.Parent.Brain)
 local Move = require(script.Parent.Move)
 local Speech = require(script.Parent.Speech)
@@ -35,9 +36,19 @@ local function playerRoot(player: Player?): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+local function viewerOf(world: World, player: Player): Types.Viewer?
+	for _, viewer in world.Viewers do
+		if viewer.Player == player then
+			return viewer
+		end
+	end
+	return nil
+end
+
 local function shovePlayer(world: World, player: Player, from: Vector3, power: number, topple: number)
 	local root = playerRoot(player)
-	if not root then
+	local viewer = viewerOf(world, player)
+	if not root or not viewer or not viewer.HurtMe then
 		return
 	end
 	local direction = ((root.Position - from) * Vector3.new(1, 0, 1))
@@ -53,31 +64,126 @@ local function shovePlayer(world: World, player: Player, from: Vector3, power: n
 	end
 end
 
+local downModes: { [string]: boolean } = { Down = true, Dead = true, Held = true, Frozen = true }
+local moveNames = { "Jab", "Hook", "Kick", "Haymaker", "Shove" }
+local dodges = { "DodgeLeft", "DodgeRight", "DodgeBack" }
+
+local function tired(npc: Npc, now: number): number
+	local level = npc.Hits.Tire or 0
+	local last = npc.Hits.TireAt or now
+	level = math.max(0, level - (now - last) * NpcConfig.TireRecover)
+	npc.Hits.Tire, npc.Hits.TireAt = level, now
+	return level
+end
+
+local reactions: { [string]: boolean } =
+	{ Hold = true, Dazed = true, Hop = true, Stumble = true, Kneel = true }
+
+local function fighter(world: World, npc: Npc): boolean
+	return world.Fighters and (npc.Role == "Puncher" or npc.Role == "Brute")
+end
+
+local function enrage(world: World, npc: Npc, player: Player, now: number)
+	npc.AngryAt, npc.AngryUntil = player, now + NpcConfig.AngrySeconds
+	npc.Anger = math.min(100, npc.Anger + 40)
+	if (reactions[npc.State] or npc.State == "GetUp") and now < npc.Until then
+		npc.AngryUntil = npc.Until + NpcConfig.AngrySeconds
+		return
+	end
+	Brain.Enter(world, npc, "Fight", "Chase", now + npc.Delay, NpcConfig.FightSeconds, nil)
+	Speech.Say(world, npc, "Fight", now, true)
+end
+
+local function pickMove(npc: Npc, target: Npc?): string
+	local total = 0
+	local weights: { number } = {}
+	local legs = Body.Gait(npc.Body) == ""
+	for index, name in moveNames do
+		local weight = NpcConfig.Moves[name].Weight
+		if name == "Kick" and not legs then
+			weight = 0
+		elseif name == "Haymaker" and target and (target.Hits.Stagger or 0) > os.clock() then
+			weight += 3
+		end
+		weights[index] = weight
+		total += weight
+	end
+	local roll = random:NextNumber(0, total)
+	for index, weight in weights do
+		roll -= weight
+		if roll <= 0 and weight > 0 then
+			return moveNames[index]
+		end
+	end
+	return "Jab"
+end
+
+local function crowd(world: World, at: Vector3, kind: string)
+	local reacted = 0
+	for _, other in world.Near(at, NpcConfig.SpectateRange, nearby) do
+		if reacted >= 6 then
+			break
+		end
+		local watching = other.State == "Spectate" or other.State == "Film" or other.State == "Look"
+		if
+			watching
+			and other.Body.Conscious
+			and random:NextNumber() < (if kind == "Down" then 0.7 else 0.3)
+		then
+			reacted += 1
+			task.delay(other.Delay + random:NextNumber(0, 0.4), function()
+				if other.Rig.Model.Parent and other.Body.Conscious and not downModes[other.Mode] then
+					if kind == "Hit" then
+						world.Act(other, "Wince")
+					else
+						Brain.Cheer(world, other)
+					end
+				end
+			end)
+		end
+	end
+end
+
 function Fight.Provoke(world: World, npc: Npc, player: Player, now: number, eager: boolean?)
-	if npc.Zombie or not npc.Body.Conscious then
+	if npc.Zombie or not npc.Body.Conscious or npc.Boxer or npc.Mode == "Crawl" then
 		return
 	end
 	if now - npc.HitAt > 10 then
 		npc.Strikes = 0
 	end
 	npc.Strikes += 1
-	local needed = if eager or npc.Role == "Puncher" or npc.Role == "Brute" then 1 else NpcConfig.FightHits
-	if npc.Strikes < needed then
+	local viewer = viewerOf(world, player)
+	local quick = eager or fighter(world, npc) or (viewer ~= nil and viewer.FightBack)
+	if npc.Strikes < (if quick then 1 else NpcConfig.FightHits) or now < npc.Swing then
 		return
 	end
-	local brave = npc.Traits.Courage >= 0.35 or npc.Role ~= ""
+	if Body.Arms(npc.Body) == 0 then
+		Brain.Scare(world, npc, npc.Rig.Root.Position, 60, now)
+		return
+	end
 	local limit = NpcConfig.Attackers + (if eager then 1 else 0)
-	if not brave or Body.Arms(npc.Body) == 0 or attackers(world, player) >= limit or now < npc.Swing then
+	if attackers(world, player) >= limit then
 		return
 	end
-	npc.AngryAt, npc.AngryUntil = player, now + NpcConfig.AngrySeconds
-	npc.Anger = math.min(100, npc.Anger + 40)
-	Brain.Enter(world, npc, "Fight", "Chase", now + npc.Delay, NpcConfig.FightSeconds, nil)
-	Speech.Say(world, npc, "Fight", now, true)
+	enrage(world, npc, player, now)
+	if not world.Fighters then
+		return
+	end
+	for _, other in world.Near(npc.Rig.Root.Position, NpcConfig.FighterRange, nearby) do
+		local free = other ~= npc and other.AngryAt == nil and Brain.Calm(other) and other.Body.Conscious
+		if
+			free
+			and fighter(world, other)
+			and Body.Arms(other.Body) > 0
+			and attackers(world, player) < limit
+		then
+			enrage(world, other, player, now)
+		end
+	end
 end
 
 function Fight.Grudge(world: World, npc: Npc, other: Npc, now: number)
-	if npc == other or npc.Zombie or other.Zombie or not npc.Body.Conscious then
+	if npc == other or npc.Zombie or other.Zombie or not npc.Body.Conscious or npc.Mode == "Crawl" then
 		return
 	end
 	if Body.Arms(npc.Body) == 0 then
@@ -108,6 +214,115 @@ local function giantMove(): string
 		end
 	end
 	return "Haymaker"
+end
+
+local function defended(
+	world: World,
+	npc: Npc,
+	target: Npc,
+	name: string,
+	part: BasePart,
+	toward: Vector3,
+	landed: number
+): boolean
+	local spec = NpcConfig.Moves[name]
+	local aware = target.Body.Conscious
+		and not downModes[target.Mode]
+		and (target.Hits.Stagger or 0) < landed
+		and target.Rig.Root.CFrame.LookVector:Dot(-toward) > -0.2
+	if not aware then
+		return false
+	end
+	local spent = tired(target, landed) / 100
+	local roll = random:NextNumber()
+	local dodge = NpcConfig.DodgeChance * (1 - 0.6 * spent) * (if name == "Jab" then 0.6 else 1)
+	local block = if Body.Arms(target.Body) > 0 then NpcConfig.BlockChance * (1 - 0.4 * spent) else 0
+	if roll < dodge then
+		local duck = (name == "Hook" or name == "Haymaker") and random:NextNumber() < 0.4
+		world.Act(target, if duck then "Duck" else dodges[random:NextInteger(1, #dodges)])
+		target.Hits.Tire = math.min(100, spent * 100 + 3)
+		target.StepAt = math.min(target.StepAt, landed + 0.3)
+		crowd(world, part.Position, "Dodge")
+		return true
+	elseif roll < dodge + block then
+		world.Act(target, "Block")
+		local arm = target.Rig.Parts.RightLowerArm or part
+		world.Hit(target, arm, Body.Blunt, power(npc, spec.Power * 0.25), toward * spec.Push * 0.3, nil)
+		return true
+	end
+	return false
+end
+
+local function struckPart(target: Npc, name: string, part: BasePart): BasePart
+	local parts = target.Rig.Parts
+	local pick = random:NextNumber()
+	if name == "Kick" or (pick >= 0.3 and pick < 0.45) then
+		return parts.LowerTorso or part
+	elseif pick < 0.3 then
+		return parts.Head or part
+	end
+	return part
+end
+
+local function landed(
+	world: World,
+	npc: Npc,
+	target: Npc,
+	name: string,
+	part: BasePart,
+	toward: Vector3,
+	at: number
+)
+	local spec = NpcConfig.Moves[name]
+	local spent = tired(target, at) / 100
+	local struck = struckPart(target, name, part)
+	world.Hit(target, struck, Body.Blunt, power(npc, spec.Power), toward * spec.Push, nil)
+	local effects = world.Services.FxService
+	if effects then
+		effects:Emit(Wire.Thud, struck.Position, -toward, spec.Power / 5)
+	end
+	if (target.Hits.TakenAt or 0) < at - NpcConfig.StaggerWindow then
+		target.Hits.Taken = 0
+	end
+	local taken = (target.Hits.Taken or 0) + 1
+	target.Hits.Taken, target.Hits.TakenAt = taken, at
+	local reeling = taken >= NpcConfig.StaggerHits
+	local standing = not downModes[target.Mode]
+	local floored = spec.Down > 0
+		and (reeling or spent > 0.5 or target.Body.Pain > 30)
+		and random:NextNumber() < 0.6
+	if floored and target.Body.Alive and standing then
+		target.Hits.Taken = 0
+		world.Knock(target, spec.Down + random:NextNumber(0, 1.5), at)
+		crowd(world, part.Position, "Down")
+	elseif reeling and target.Body.Conscious and standing then
+		target.Hits.Taken = 0
+		target.Hits.Stagger = at + NpcConfig.StaggerSeconds
+		target.StepAt = math.max(target.StepAt, at + NpcConfig.StaggerSeconds + 0.2)
+		world.Act(target, "Stumble")
+		crowd(world, part.Position, "Hit")
+	elseif spec.Power >= 8 then
+		crowd(world, part.Position, "Hit")
+	end
+end
+
+local function resolve(world: World, npc: Npc, target: Npc, name: string, direction: Vector3)
+	if not target.Rig.Model.Parent or not npc.Rig.Model.Parent or downModes[npc.Mode] then
+		return
+	end
+	if not npc.Body.Conscious or not target.Body.Alive then
+		return
+	end
+	local at = os.clock()
+	local part = Ragdoll.Torso(target.Rig)
+	local offset = (part.Position - npc.Rig.Root.Position) * Vector3.new(1, 0, 1)
+	if offset.Magnitude > (NpcConfig.PunchReach + 1.2) * math.max(1, npc.Scale) then
+		return
+	end
+	local toward = if offset.Magnitude > 0.1 then offset.Unit else direction
+	if not defended(world, npc, target, name, part, toward, at) then
+		landed(world, npc, target, name, part, toward, at)
+	end
 end
 
 local function strikeNpc(world: World, npc: Npc, target: Npc, now: number)
@@ -141,15 +356,15 @@ local function strikeNpc(world: World, npc: Npc, target: Npc, now: number)
 			world.Hit(target, torso, Body.Blunt, power(npc, 9), direction * 1100 * npc.Scale, nil)
 		end
 	else
-		Brain.Pose(
-			world,
-			npc,
-			if npc.Scale <= NpcConfig.Mini and random:NextNumber() < 0.5
-				then "Kick"
-				elseif random:NextNumber() < 0.5 then "Jab"
-				else "Hook"
-		)
-		world.Hit(target, torso, Body.Blunt, power(npc, 8), direction * 1100, nil)
+		local name = pickMove(npc, target)
+		local spec = NpcConfig.Moves[name]
+		local weary = tired(npc, now)
+		npc.Hits.Tire = math.min(100, weary + spec.Tire)
+		npc.StepAt = now + spec.Gap * (1 + weary / 100) * random:NextNumber(0.9, 1.25)
+		world.Act(npc, name)
+		task.delay(spec.Wind, function()
+			resolve(world, npc, target, name, direction)
+		end)
 	end
 	if target.Body.Conscious and target.Grudge ~= npc then
 		Fight.Grudge(world, target, npc, now)
@@ -165,10 +380,44 @@ local function chase(world: World, npc: Npc, goal: Vector3, reach: number, now: 
 	end
 	Move.Stop(npc)
 	Move.Face(npc, goal)
+	Brain.Pose(world, npc, "FightStance")
 	return true
 end
 
+local function rival(world: World, npc: Npc): Npc?
+	local at = npc.Rig.Root.Position
+	local best: Npc?, gap = nil, NpcConfig.BrawlRange
+	for _, other in world.Near(at, NpcConfig.BrawlRange, nearby) do
+		local fit = other ~= npc
+			and other.Body.Alive
+			and other.Body.Conscious
+			and not other.Zombie
+			and other.Boxer == nil
+			and not downModes[other.Mode]
+		if fit then
+			local distance = (other.Rig.Root.Position - at).Magnitude
+			if distance < gap then
+				best, gap = other, distance
+			end
+		end
+	end
+	return best
+end
+
 function Fight.Step(world: World, npc: Npc, now: number): boolean
+	local angry = npc.AngryAt ~= nil and now < npc.AngryUntil and now >= npc.Swing
+	local held = (reactions[npc.State] or npc.State == "GetUp") and now < npc.Until
+	if angry and npc.State ~= "Fight" and not held then
+		Brain.Enter(world, npc, "Fight", "Chase", now, NpcConfig.FightSeconds, nil)
+		Speech.Say(world, npc, "Fight", now, true)
+	end
+	if world.Brawl and npc.Grudge == nil and Brain.Calm(npc) and now >= (npc.Hits.BrawlAt or 0) then
+		npc.Hits.BrawlAt = now + NpcConfig.BrawlRest
+		local other = rival(world, npc)
+		if other and Body.Arms(npc.Body) > 0 then
+			Fight.Grudge(world, npc, other, now)
+		end
+	end
 	if npc.State == "Fight" then
 		local root = playerRoot(npc.AngryAt)
 		if not root or now >= npc.Until or now >= npc.AngryUntil or Body.Arms(npc.Body) == 0 then
@@ -180,16 +429,24 @@ function Fight.Step(world: World, npc: Npc, now: number): boolean
 		end
 		world.Set(npc, "Look", (npc.AngryAt :: Player).UserId)
 		if chase(world, npc, root.Position, NpcConfig.PunchReach * npc.Scale, now) and now >= npc.StepAt then
-			npc.StepAt = now + NpcConfig.PunchGap
-			npc.Step += 1
-			Brain.Pose(world, npc, if npc.Step % 2 == 0 then "Jab" else "Hook")
-			shovePlayer(
-				world,
-				npc.AngryAt :: Player,
-				npc.Rig.Root.Position,
-				18 * npc.Scale,
-				if npc.Step % 3 == 0 then 1.2 else 0
-			)
+			local name = pickMove(npc, nil)
+			local spec = NpcConfig.Moves[name]
+			local weary = tired(npc, now)
+			npc.Hits.Tire = math.min(100, weary + spec.Tire)
+			npc.StepAt = now + spec.Gap * (1 + weary / 100) * random:NextNumber(0.95, 1.3)
+			world.Act(npc, name)
+			local foe = npc.AngryAt :: Player
+			task.delay(spec.Wind, function()
+				local their = playerRoot(foe)
+				if not their or not npc.Rig.Model.Parent or downModes[npc.Mode] or not npc.Body.Conscious then
+					return
+				end
+				local from = npc.Rig.Root.Position
+				local gap = ((their.Position - from) * Vector3.new(1, 0, 1)).Magnitude
+				if gap <= (NpcConfig.PunchReach + 1) * npc.Scale then
+					shovePlayer(world, foe, from, spec.Shove * npc.Scale, spec.Down * 0.5)
+				end
+			end)
 		end
 		return true
 	elseif npc.State == "Brawl" then

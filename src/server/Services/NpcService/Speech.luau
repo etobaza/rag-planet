@@ -39,6 +39,42 @@ local negative: { [string]: boolean } = {
 	Victory = false,
 }
 
+local urgent: { [string]: boolean } = {
+	LimbLost = true,
+	Scared = true,
+	Startle = true,
+	Witness = true,
+	Beg = true,
+	Weapon = true,
+	Flying = true,
+	Frozen = true,
+	Revived = true,
+	Trip = true,
+	Fear = true,
+	Warn = true,
+	Zombie = true,
+	Rise = true,
+	OhNo = true,
+	BackOff = true,
+	PlayDead = true,
+	Landing = true,
+	Misuse = true,
+}
+
+local function pressing(key: string): boolean
+	return runs[key] == true or urgent[key] == true or string.sub(key, 1, 4) == "Hurt"
+end
+
+local function heard(world: World, npc: Npc): boolean
+	local at = npc.Rig.Root.Position
+	for _, viewer in world.Viewers do
+		if (viewer.Position - at).Magnitude <= NpcConfig.SpeechRange then
+			return true
+		end
+	end
+	return false
+end
+
 function Speech.Say(
 	world: World,
 	npc: Npc,
@@ -54,8 +90,17 @@ function Speech.Say(
 	if now < npc.Hush and not force then
 		return
 	end
-	if not force and now - npc.Said < 3.2 then
+	if not force and now - npc.Said < NpcConfig.SpeechGap then
 		return
+	end
+	if not heard(world, npc) then
+		return
+	end
+	if not pressing(key) then
+		if now - world.Chatter < NpcConfig.ChatterGap or now - npc.Said < NpcConfig.CasualGap then
+			return
+		end
+		world.Chatter = now
 	end
 	local count = Lines.Count(key)
 	if count <= 0 then

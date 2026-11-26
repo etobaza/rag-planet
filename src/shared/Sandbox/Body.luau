@@ -52,6 +52,7 @@ export type State = {
 	Dazed: number,
 	Down: number,
 	HeadBlows: number,
+	Skull: number,
 	Deaf: number,
 	Gut: number,
 	Alive: boolean,
@@ -191,6 +192,14 @@ local Body = {
 		LeftLeg = "LeftUpperLeg",
 		RightLeg = "RightUpperLeg",
 	}),
+	BluntKnock = 20,
+	BluntBleed = 40,
+	BluntPain = 0.8,
+	SkullCrush = 70,
+	SkullLimit = 110,
+	HeadKnockOut = 24,
+	HeadBurst = 50,
+	BlastBurst = 60,
 	FaintBlood = 50,
 	DrowsyBlood = 60,
 	DeadBlood = 40,
@@ -331,6 +340,7 @@ function Body.New(seed: number?, size: number?): State
 		Dazed = 0,
 		Down = 0,
 		HeadBlows = 0,
+		Skull = 0,
 		Deaf = 0,
 		Gut = 0,
 		Alive = true,
@@ -655,7 +665,7 @@ local function pierce(state: State, segment: Anatomy.Segment, power: number, det
 		state.Wounds[#state.Wounds].Item = d.Item
 	end
 	result.Wounded = true
-	if segment.Limb == "Head" and power >= 50 then
+	if segment.Limb == "Head" and power >= Body.HeadBurst then
 		burst(state, result)
 	end
 	if power >= 40 then
@@ -665,31 +675,48 @@ end
 
 local function blunt(state: State, segment: Anatomy.Segment, power: number, detail: Detail?, result: Outcome)
 	local effect = power * state.Size ^ -2
-	addPain(state, math.min(45, effect * 0.6))
-	if effect >= 40 then
-		wound(state, segment.Name, segment.Limb, "Bruise", Body.Blunt, 0.5, 12)
-		result.Wounded = true
-	end
+	local d: Detail = detail or {}
 	if segment.Limb == "Head" then
+		if effect >= Body.BluntKnock then
+			state.Skull += effect
+		end
+		if effect >= Body.SkullCrush or state.Skull >= Body.SkullLimit then
+			addPain(state, effect * Body.BluntPain)
+			die(state, result, "Brain")
+			return
+		end
+		local struck = Anatomy.Nearest(segment, d.X or 0, d.Y or 0, d.Z or -1)
+		if struck and struck.Name == "Jaw" then
+			boneHit(state, segment, effect, result)
+		end
 		state.HeadBlows += effect
-		if effect >= 50 then
-			burst(state, result)
-			return
-		elseif effect >= 70 or state.HeadBlows >= 110 then
-			die(state, result, "HeadWound")
-			return
-		elseif state.HeadBlows >= 24 and effect >= 8 then
+		if state.HeadBlows >= Body.HeadKnockOut and not state.Zombie then
+			state.HeadBlows = 0
 			knockOut(state, result, 6 + 0.1 * effect)
 		end
 	else
 		boneHit(state, segment, effect, result)
 	end
-	local knockOutPower = detail and detail.KnockOut
-	if knockOutPower and (segment.Limb == "Head" or segment.Limb == "Torso") then
-		knockOut(state, result, knockOutPower)
+	if effect >= Body.BluntBleed then
+		wound(
+			state,
+			segment.Name,
+			segment.Limb,
+			"Bruise",
+			Body.Blunt,
+			between(state, { 0.3, 0.5 }),
+			effect * Body.BluntPain
+		)
+		result.Wounded = true
+	else
+		addPain(state, effect * Body.BluntPain)
 	end
-	if effect >= 20 then
+	if effect >= Body.BluntKnock then
 		knock(state, result, 2.5)
+		local knockOutPower = d.KnockOut
+		if knockOutPower and (segment.Limb == "Head" or segment.Limb == "Torso") and state.Alive then
+			knockOut(state, result, knockOutPower)
+		end
 	end
 end
 
@@ -766,7 +793,7 @@ local function blast(state: State, segment: Anatomy.Segment, power: number, resu
 		end
 		return
 	end
-	if segment.Limb == "Head" and effect >= 60 then
+	if segment.Limb == "Head" and effect >= Body.BlastBurst then
 		burst(state, result)
 		return
 	end
@@ -1280,7 +1307,6 @@ local function stepTimers(state: State, dt: number)
 	state.Weak = math.max(0, state.Weak - dt)
 	state.Steady = math.max(0, state.Steady - dt)
 	state.Antidote = math.max(0, state.Antidote - dt)
-	state.HeadBlows = math.max(0, state.HeadBlows - 2 * dt)
 	state.HeartAdd = math.max(0, state.HeartAdd - 0.5 * dt)
 	if state.Adrenaline > 0 then
 		state.Adrenaline = math.max(0, state.Adrenaline - dt)

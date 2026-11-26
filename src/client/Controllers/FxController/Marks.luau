@@ -93,40 +93,42 @@ local function weld(
 	return Flats.Weld(context.Flats, shape, host, frame, size, color, material)
 end
 
+local function skin(part: BasePart, offset: Vector3): (Vector3, Vector3)
+	local half = part.Size * 0.5
+	local round = GoreRules.Rounds[part.Name] or GoreRules.LimbRound
+	local x, y, z, nx, ny, nz = GoreRules.Rounded(half.X, half.Y, half.Z, offset.X, offset.Y, offset.Z, round)
+	return Vector3.new(x, y, z), Vector3.new(nx, ny, nz)
+end
+
 local function hole(context: Context, part: BasePart, offset: Vector3, scale: number, kind: number)
-	local normal = face(part, offset)
-	local size = GoreRules.HoleSize(30) * scale * random:NextNumber(0.85, 1.15)
-	local frame = CFrame.fromMatrix(offset + normal * 0.006, normal, across(normal))
-	local rim =
-		weld(context, "Disc", part, frame, Vector3.new(0.02, size * 1.7, size * 1.7), context.Settings.Goo)
-	local core = weld(
-		context,
-		"Disc",
+	local point, normal = skin(part, offset)
+	local thin = math.min(part.Size.X, part.Size.Y, part.Size.Z)
+	local core = GoreRules.HoleSize(30) * scale * random:NextNumber(0.85, 1.15)
+	local size = math.min(core / GoreRules.HoleCore, thin * 1.1)
+	local spin = CFrame.Angles(random:NextNumber(0, math.pi * 2), 0, 0)
+	local frame = CFrame.fromMatrix(point + normal * 0.012, normal, across(normal)) * spin
+	local exit = kind == Wire.Exit
+	local sheet = Flats.Sheet(
+		context.Flats,
 		part,
-		frame * CFrame.new(0.008, 0, 0),
-		Vector3.new(0.02, size, size),
-		context.Settings.Hole
+		frame,
+		size,
+		context.Settings.Goo,
+		if exit then 1 else 0,
+		if exit then 1 else 0
 	)
-	add(context, part, kind, { rim, core })
+	add(context, part, kind, { sheet })
 end
 
 local function slash(context: Context, part: BasePart, offset: Vector3)
-	local normal = face(part, offset)
+	local point, normal = skin(part, offset)
 	local spin = CFrame.fromAxisAngle(normal, random:NextNumber(0, math.pi))
 	local along = spin:VectorToWorldSpace(across(normal))
 	local length = GoreRules.SlashLength(40) * random:NextNumber(0.8, 1.15)
-	local frame = CFrame.fromMatrix(offset + normal * 0.006, along:Cross(normal).Unit, normal, -along)
-	local smear =
-		weld(context, "Blob", part, frame, Vector3.new(0.24, 0.03, length * 1.08), context.Settings.Goo)
-	local cut = weld(
-		context,
-		"Blob",
-		part,
-		frame * CFrame.new(0, 0.008, 0),
-		Vector3.new(0.11, 0.03, length),
-		context.Settings.Slash
-	)
-	add(context, part, Wire.Slash, { smear, cut })
+	local frame = CFrame.fromMatrix(point + normal * 0.012, normal, along)
+	local sheet =
+		Flats.Sheet(context.Flats, part, frame, length / GoreRules.SlashSpan, context.Settings.Goo, 0, 1)
+	add(context, part, Wire.Slash, { sheet })
 end
 
 local function drip(context: Context, part: BasePart, offset: Vector3)
@@ -417,12 +419,8 @@ function Marks.Recolor(context: Context)
 		if mark.Kind == Wire.Stump then
 			mark.Parts[1].Color = context.Settings.Goo
 			mark.Parts[2].Color = context.Settings.Dark
-		elseif mark.Kind == Wire.Wound or mark.Kind == Wire.Exit then
-			mark.Parts[1].Color = context.Settings.Goo
-			mark.Parts[2].Color = context.Settings.Hole
-		elseif mark.Kind == Wire.Slash then
-			mark.Parts[1].Color = context.Settings.Goo
-			mark.Parts[2].Color = context.Settings.Slash
+		elseif mark.Kind == Wire.Wound or mark.Kind == Wire.Exit or mark.Kind == Wire.Slash then
+			Flats.Tint(context.Flats, mark.Parts[1], context.Settings.Goo)
 		end
 	end
 end

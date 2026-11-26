@@ -5,8 +5,22 @@ local Types = require(script.Parent.Types)
 type Npc = Types.Npc
 
 local Joints = {}
+local tolerance = 1e-4
 
-function Joints.Add(npc: Npc, motor: Motor6D?, offset: CFrame)
+function Joints.Write(motor: Types.Motor, value: CFrame)
+	if motor:IsA("Motor6D") then
+		motor.Transform = value
+		return
+	end
+	(motor :: AnimationConstraint).Transform = value
+end
+
+function Joints.Kept(npc: Npc, motor: Types.Motor, current: CFrame): boolean
+	local written: CFrame? = npc.Written[motor]
+	return if written then current:FuzzyEq(written, tolerance) else false
+end
+
+function Joints.Add(npc: Npc, motor: Types.Motor?, offset: CFrame)
 	if not motor then
 		return
 	end
@@ -20,10 +34,10 @@ function Joints.Add(npc: Npc, motor: Motor6D?, offset: CFrame)
 end
 
 function Joints.Commit(npc: Npc)
-	for motor, written in npc.Written do
+	for motor in npc.Written do
 		if not npc.Offsets[motor] then
-			if motor.Transform == written then
-				motor.Transform = npc.Bases[motor]
+			if Joints.Kept(npc, motor, motor.Transform) then
+				Joints.Write(motor, npc.Bases[motor])
 			end
 			npc.Written[motor] = nil
 			npc.Bases[motor] = nil
@@ -32,9 +46,9 @@ function Joints.Commit(npc: Npc)
 	for _, motor in npc.Touched do
 		local offset = npc.Offsets[motor]
 		local current = motor.Transform
-		local base = if npc.Written[motor] == current then npc.Bases[motor] else current
+		local base = if Joints.Kept(npc, motor, current) then npc.Bases[motor] else current
 		local result = base * offset
-		motor.Transform = result
+		Joints.Write(motor, result)
 		npc.Bases[motor] = base
 		npc.Written[motor] = result
 		npc.Offsets[motor] = nil
@@ -43,9 +57,9 @@ function Joints.Commit(npc: Npc)
 end
 
 function Joints.Release(npc: Npc)
-	for motor, written in npc.Written do
-		if motor.Transform == written then
-			motor.Transform = npc.Bases[motor]
+	for motor in npc.Written do
+		if Joints.Kept(npc, motor, motor.Transform) then
+			Joints.Write(motor, npc.Bases[motor])
 		end
 	end
 	table.clear(npc.Written)
@@ -56,9 +70,12 @@ end
 
 function Joints.Snapshot(npc: Npc)
 	for _, motor in npc.MotorList do
-		local part0, part1 = motor.Part0, motor.Part1
-		if part0 and part1 and motor.Name ~= "Root" then
-			npc.Snapshot[motor] = motor.C0:Inverse() * part0.CFrame:Inverse() * part1.CFrame * motor.C1
+		local link = npc.Links[motor]
+		if link and motor.Name ~= "Root" then
+			npc.Snapshot[motor] = link.C0:Inverse()
+				* link.Part0.CFrame:Inverse()
+				* link.Part1.CFrame
+				* link.C1
 		end
 	end
 	npc.FaceUp = npc.Torso.CFrame.LookVector.Y > 0

@@ -21,7 +21,6 @@ local natives: { [string]: number } = {
 	Hop = NpcLook.LimpSpeed,
 	ZombieWalk = NpcLook.ZombieSpeed,
 	Swim = 12,
-	Climb = 8,
 }
 local styleNatives: { [string]: number } = {
 	Stroll = 0.85,
@@ -46,8 +45,6 @@ local function special(npc: Npc): string?
 	local state = npc.Humanoid:GetState()
 	if state == Enum.HumanoidStateType.Swimming then
 		return if npc.Speed > NpcLook.MoveAbove then "Swim" else "SwimIdle"
-	elseif state == Enum.HumanoidStateType.Climbing then
-		return "Climb"
 	end
 	return nil
 end

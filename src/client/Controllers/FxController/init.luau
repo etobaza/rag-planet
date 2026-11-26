@@ -199,6 +199,7 @@ end
 handlers[Wire.Goo] = Goo.Hit
 handlers[Wire.Gush] = Goo.Gush
 handlers[Wire.Gibs] = Goo.Gibs
+handlers[Wire.Shards] = Goo.Shards
 handlers[Wire.Splat] = Goo.Splat
 handlers[Wire.Wipe] = Goo.Wipe
 handlers[Wire.Blast] = Blasts.Blast

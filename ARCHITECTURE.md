@@ -15,6 +15,7 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 - [Ragdoll sandbox](docs/architecture/Sandbox.md) covers the park playground, its NPCs, tools, toys, gore and sandbox HUD.
 - [City folk](docs/architecture/CityFolk.md) covers real dummies around walking players in the city, their server floor, long throws and the far walkers.
 - [Dummy minds and bodies](docs/architecture/Dummies.md) covers the dummy body model, brain, caring crowd, zombies, fights, talk orders, medic tools and graves.
+- [Ring bouts](docs/architecture/RingBouts.md) covers dummy boxing in the fight ring; written but auto bouts are off until dummies can reach the mat.
 - [NPC presentation](docs/architecture/NpcPresentation.md) covers how clients animate, voice and show sandbox dummies, and the scan data.
 - [Sandbox effects and sound](docs/architecture/SandboxFx.md) covers client gore, particles, marks, projectiles in flight and the sound engine.
 - [Sandbox gadgets and Lab](docs/architecture/SandboxGadgets.md) covers beam and gadget tools, darts, Lab click modes and local time controls.

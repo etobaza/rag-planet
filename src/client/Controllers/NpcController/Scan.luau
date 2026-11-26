@@ -78,6 +78,30 @@ function Scan.Mode(npc: Npc, before: string, after: string)
 	end
 end
 
+local inward: { [string]: string } = {}
+for _, side in { "Left", "Right" } do
+	inward[side .. "Hand"] = side .. "LowerArm"
+	inward[side .. "LowerArm"] = side .. "UpperArm"
+	inward[side .. "Foot"] = side .. "LowerLeg"
+	inward[side .. "LowerLeg"] = side .. "UpperLeg"
+end
+
+local function lost(npc: Npc): { [string]: boolean }
+	local gone: { [string]: boolean } = {}
+	for part in Summary.PartLimbs do
+		local current: string? = part
+		while current do
+			local limb = npc.Parts[current]
+			if not limb or limb.Parent ~= npc.Model or limb:GetAttribute("Severed") == true then
+				gone[part] = true
+				break
+			end
+			current = inward[current]
+		end
+	end
+	return gone
+end
+
 local function number(model: Model, name: string): number?
 	local value = model:GetAttribute(name)
 	return if type(value) == "number" then value elseif value == true then 50 else nil
@@ -91,6 +115,7 @@ end
 function Scan.Read(npc: Npc): Summary.Summary
 	local model = npc.Model
 	local limbs = model:GetAttribute("Limbs")
+	local anatomy = model:GetAttribute("Anatomy")
 	local attributes: Summary.Attributes = {
 		Limbs = if type(limbs) == "string" then limbs else nil,
 		Blood = number(model, "Blood"),
@@ -106,6 +131,8 @@ function Scan.Read(npc: Npc): Summary.Summary
 		Pain = number(model, "Pain"),
 		Oxygen = number(model, "Oxygen"),
 		Char = npc.Status.Char,
+		Anatomy = if type(anatomy) == "string" then anatomy else nil,
+		Lost = lost(npc),
 	}
 	return Summary.Build(npc.Name, attributes, table.clone(npc.Events))
 end

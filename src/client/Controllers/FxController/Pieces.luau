@@ -2,6 +2,8 @@
 
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AnatomyRig = require(ReplicatedStorage.Sandbox.AnatomyRig)
+local Innards = require(ReplicatedStorage.Sandbox.Innards)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Types = require(script.Parent.Types)
 
@@ -328,6 +330,74 @@ function Pieces.Spawn(
 	}
 	table.insert(live, piece)
 	return true
+end
+
+local function shard(state: Types.Pieces, name: string): BasePart
+	local idle = state.Idle[name]
+	local ready = idle and table.remove(idle)
+	if ready then
+		return ready
+	end
+	local store = ReplicatedStorage:FindFirstChild("Anatomy")
+	local source = store and store:FindFirstChild(name)
+	local part: BasePart
+	if source and source:IsA("BasePart") then
+		part = source:Clone()
+	else
+		part = Instance.new("WedgePart")
+	end
+	part.Name = name
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Massless = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.8, 0.1, 1, 1)
+	if state.Group == nil then
+		state.Group = PhysicsService:IsCollisionGroupRegistered(groupName)
+	end
+	if state.Group then
+		part.CollisionGroup = groupName
+	end
+	state.Kind[part] = name
+	return part
+end
+
+function Pieces.Shatter(context: Context, frame: CFrame, size: Vector3, color: Color3, push: Vector3)
+	local state = context.Pieces
+	local live = state.Live.Gore
+	local store = ReplicatedStorage:FindFirstChild("Anatomy")
+	for _, name in Innards.Shards do
+		local rig = AnatomyRig[name]
+		while #live >= caps.Gore do
+			park(state, table.remove(live, 1) :: Piece)
+		end
+		local part = shard(state, name)
+		local source = store and store:FindFirstChild(name)
+		local turn = if source and source:IsA("BasePart") then source.CFrame.Rotation else CFrame.identity
+		local center = rig.Center * size
+		part.Size = rig.Size * size
+		part.Color = color
+		part.Transparency = 0
+		part.CFrame = frame * CFrame.new(center) * turn
+		part.Anchored = false
+		part.CanCollide = true
+		part.Parent = context.Folder
+		local out = frame:VectorToWorldSpace(if center.Magnitude > 0.01 then center.Unit else Vector3.yAxis)
+		part.AssemblyLinearVelocity = out * random:NextNumber(9, 18)
+			+ push
+			+ Vector3.yAxis * random:NextNumber(4, 12)
+		part.AssemblyAngularVelocity = random:NextUnitVector() * random:NextNumber(4, 10)
+		table.insert(live, {
+			Part = part,
+			Born = context.Now,
+			Life = 7 * random:NextNumber(0.9, 1.1),
+			Fade = 0.3,
+			Group = "Gore",
+			Fading = false,
+			Base = 0,
+		})
+	end
 end
 
 function Pieces.Burst(

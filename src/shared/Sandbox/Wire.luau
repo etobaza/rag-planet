@@ -40,6 +40,7 @@ local Wire = {
 	Confetti = 30,
 	Bolt = 31,
 	Shake = 32,
+	Shards = 33,
 	Size = 17,
 	Stump = 1,
 	Wound = 2,

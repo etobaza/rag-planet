@@ -69,3 +69,16 @@ assert(not GoreRules.Reddish(230 / 255, 160 / 255, 30 / 255), "amber is allowed"
 assert(not GoreRules.Reddish(230 / 255, 90 / 255, 170 / 255), "pink is allowed")
 assert(not GoreRules.Reddish(0.5, 0.5, 0.5), "grey is allowed")
 assert(not GoreRules.Reddish(0.05, 0.01, 0.01), "near black is allowed")
+
+do
+	local x, y, z, nx, ny, nz = GoreRules.Rounded(1, 1, 1, 1, 0, 0, 0.5)
+	assert(near(x, 1) and near(y, 0) and near(z, 0), "a face centre stays on the face")
+	assert(near(nx, 1) and near(ny, 0) and near(nz, 0), "a face centre points along its axis")
+	x, y, z, nx, ny, nz = GoreRules.Rounded(1, 1, 1, 1, 1, 0, 0.5)
+	local reach = 0.5 + 0.5 * math.sqrt(0.5)
+	assert(near(x, reach) and near(y, reach) and near(z, 0), "an edge hit moves onto the rounded edge")
+	assert(near(nx, math.sqrt(0.5)) and near(ny, math.sqrt(0.5)), "an edge hit faces out diagonally")
+	x, y, z, nx, ny, nz = GoreRules.Rounded(0.4, 0.6, 0.4, 0.1, 0.05, 0.02, 0.85)
+	assert(near(nx * nx + ny * ny + nz * nz, 1), "an inside point still gets a unit normal")
+	assert(near(x, 0.4) and near(nx, 1), "an inside point leaves through the nearest face")
+end

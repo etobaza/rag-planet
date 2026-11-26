@@ -22,6 +22,7 @@ local Images = {
 	},
 	Goo = {
 		Drops = "rbxassetid://101660803958945",
+		Marks = "rbxassetid://129011943492194",
 		Spray = "rbxassetid://133518193705817",
 	},
 	Icons = {

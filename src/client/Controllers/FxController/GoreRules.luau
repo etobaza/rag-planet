@@ -63,6 +63,49 @@ function GoreRules.Segment(level: number, stops: { number }): (number, number)
 	return #stops, 1
 end
 
+GoreRules.Rounds = table.freeze({
+	Head = 0.6,
+	UpperTorso = 0.45,
+	LowerTorso = 0.6,
+	LeftHand = 0.6,
+	RightHand = 0.6,
+	LeftFoot = 0.6,
+	RightFoot = 0.6,
+})
+GoreRules.LimbRound = 0.85
+GoreRules.HoleCore = 0.42
+GoreRules.SlashSpan = 0.94
+
+function GoreRules.Rounded(
+	hx: number,
+	hy: number,
+	hz: number,
+	x: number,
+	y: number,
+	z: number,
+	round: number
+): (number, number, number, number, number, number)
+	local radius = math.min(hx, hy, hz) * math.clamp(round, 0, 1)
+	local ix, iy, iz = hx - radius, hy - radius, hz - radius
+	local cx, cy, cz = math.clamp(x, -ix, ix), math.clamp(y, -iy, iy), math.clamp(z, -iz, iz)
+	local ox, oy, oz = x - cx, y - cy, z - cz
+	local length = math.sqrt(ox * ox + oy * oy + oz * oz)
+	if length < 1e-4 then
+		local rx, ry, rz = math.abs(x) / hx, math.abs(y) / hy, math.abs(z) / hz
+		if rx >= ry and rx >= rz then
+			local side = if x < 0 then -1 else 1
+			return side * hx, y, z, side, 0, 0
+		elseif ry >= rz then
+			local side = if y < 0 then -1 else 1
+			return x, side * hy, z, 0, side, 0
+		end
+		local side = if z < 0 then -1 else 1
+		return x, y, side * hz, 0, 0, side
+	end
+	local nx, ny, nz = ox / length, oy / length, oz / length
+	return cx + nx * radius, cy + ny * radius, cz + nz * radius, nx, ny, nz
+end
+
 function GoreRules.HoleSize(power: number): number
 	return math.min(0.14 + 0.004 * math.max(power, 0), 0.36)
 end

@@ -31,6 +31,10 @@ function Apply.Settings(controllers: { [string]: any }, saved: () -> any)
 			fx:SetColor(chosen)
 		end
 	end)
+	local npcs = controllers.NpcController
+	Vide.effect(function()
+		npcs:SetXray(value("XrayBones") ~= false, value("LowMode") == true)
+	end)
 	local buses: { [string]: string } = { Music = "Music", Sfx = "Sfx", Ambience = "Ambient" }
 	for bus, name in buses do
 		Vide.effect(function()

@@ -17,4 +17,5 @@ script.Destroying:Connect(function()
 end)
 
 runtime:Start()
+require(ReplicatedStorage.Utils.StudioProbe).Open(script.Parent, controllers)
 script:SetAttribute("Ready", true)

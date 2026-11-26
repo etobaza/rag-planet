@@ -1,7 +1,8 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Body = require(ReplicatedStorage.Sandbox.Body)
+local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crowd = require(script.Parent.Parent.Crowd)
@@ -13,26 +14,10 @@ local Types = require(script.Parent.Parent.Types)
 
 local FightRing = {}
 
-local gatherSeconds = 25
-local roundSeconds = 120
-local downSeconds = 6
-local celebrateSeconds = 4
-local cheerSeconds = 9
-local maxWatchers = 10
-local maxFighters = 4
-local reach = 4.5
+local firstRound = { 20, 40 }
+local half = 14
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
-
-type Fighter = {
-	Model: Model,
-	Corner: CFrame,
-	Points: number,
-	Combo: number,
-	Next: number,
-	DownSince: number?,
-	Out: boolean,
-}
 
 local function standIn(model: Model)
 	Shape.Part(
@@ -139,11 +124,6 @@ local function nameOf(model: Model): string
 	return model.Name
 end
 
-local function standing(model: Model): boolean
-	local mode = model:GetAttribute("Mode")
-	return mode ~= "Down" and mode ~= "Dead" and mode ~= "Held" and model:GetAttribute("Alive") == true
-end
-
 function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local place = Shape.Place(context, zone)
 	local model = Shape.Spawn(context, "FightRing", place, context.Root, standIn)
@@ -153,23 +133,14 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local center = Shape.At(model, "Center")
 	local corners = Shape.Numbered(model, "Corner")
 	local spawns = Shape.Numbered(model, "Spawn")
-	local token = 0
-	local phase: string = "Ready"
-	local fighters: { Fighter } = {}
-	local watchers: { Model } = {}
-	local job: Types.Job? = nil
-	local used: { [number]: boolean } = {}
 	local npcs = context.Services.NpcService
-	local driven = npcs.Brawl ~= nil
-	local paired = 0
+	local tune = NpcConfig.Ring
+	local token = 0
+	local bout: any = nil
+	local used: { [number]: boolean } = {}
 	local prompt: ProximityPrompt
-	local ringside: { CFrame } = {}
-	for index = 0, 7 do
-		local angle = index * math.pi / 4
-		local at = center.Position + Vector3.new(math.cos(angle) * 22, -4.2, math.sin(angle) * 22)
-		table.insert(ringside, CFrame.lookAt(at, Vector3.new(center.X, at.Y, center.Z)))
-	end
-	Shape.Area(context, zone.Name, "Ring", center, Vector3.new(28, 12, 28), false)
+	local nextRound = os.clock() + context.Random:NextNumber(firstRound[1], firstRound[2])
+	Shape.Area(context, zone.Name, "Ring", center, Vector3.new(half * 2, 12, half * 2), false)
 
 	local function ring()
 		Sfx.Play(context, root, "World", "Bell")
@@ -188,373 +159,120 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	end
 
 	local function release()
-		for _, fighter in fighters do
-			if fighter.Model.Parent then
-				Crowd.Free(context, fighter.Model)
-			end
-		end
-		table.clear(fighters)
-		table.clear(watchers)
-		Jobs.Stop(job)
-		job = nil
+		bout = nil
+		prompt.Enabled = true
 	end
 
-	local function inside(body: Model): boolean
-		local torso = Crowd.Torso(body)
-		if not torso then
-			return false
-		end
-		local offset = center:PointToObjectSpace(torso.Position)
-		return math.abs(offset.X) < 15.5 and math.abs(offset.Z) < 15.5 and offset.Y > -3
-	end
-
-	local function finish(winner: Fighter?)
-		phase = "Celebrate"
+	local function finish(winner: Model?, loser: Model?)
+		token += 1
 		ring()
-		if winner and winner.Model.Parent then
-			Crowd.Caption(model, `{nameOf(winner.Model)} wins!`)
-			Crowd.Caption(winner.Model, "Champion!")
-			Crowd.Say(context, winner.Model, "Victory")
-			local torso = Crowd.Torso(winner.Model)
+		nextRound = os.clock() + tune.RoundGap
+		if winner and winner.Parent then
+			Crowd.Caption(model, `{nameOf(winner)} wins!`)
+			Crowd.Caption(winner, "Champion!")
+			local torso = Crowd.Torso(winner)
 			if torso then
 				Crowd.Fx(context, Wire.Confetti, torso.Position + Vector3.new(0, 4, 0), Vector3.yAxis, 12)
-			end
-			local humanoid = winner.Model:FindFirstChildOfClass("Humanoid")
-			local current = token
-			for beat = 0, 2 do
-				task.delay(beat * 1.2, function()
-					if humanoid and current == token and standing(winner.Model) then
-						humanoid.Jump = true
-					end
-				end)
 			end
 		else
 			Crowd.Caption(model, "It's a draw!")
 		end
-		for _, fighter in fighters do
-			if fighter ~= winner and fighter.Model.Parent and fighter.Model:GetAttribute("Awake") == true then
-				Crowd.Say(context, fighter.Model, "Defeat")
-			end
+		if loser and loser.Parent then
+			Crowd.Caption(loser, "Down for the count!")
 		end
-		for _, watcher in watchers do
-			if watcher.Parent then
-				Crowd.Say(context, watcher, "Cheer")
-			end
-		end
-		Crowd.Seen(context, center.Position, "Cheer", 90)
-		local current = token
-		task.delay(celebrateSeconds, function()
-			if current == token then
-				release()
-				phase = "Ready"
-				prompt.Enabled = true
-			end
-		end)
+		Crowd.Seen(context, center.Position, "Cheer", tune.CallRadius)
+		release()
 	end
 
-	local function punch(attacker: Fighter, target: Fighter, now: number)
-		attacker.Next = now + 0.8 + context.Random:NextNumber(0, 0.3)
-		local body = target.Model
-		local head = body:FindFirstChild("Head")
-		local torso = Crowd.Torso(body)
-		local part = if head
-				and head:IsA("BasePart")
-				and context.Random:NextNumber() < 0.35
-			then head
-			else torso
-		local from = Crowd.Torso(attacker.Model)
-		if not part or not from then
-			return
-		end
-		local direction = ((part.Position - from.Position) * Vector3.new(1, 0, 1)).Unit
-		attacker.Points += 1
-		attacker.Combo += 1
-		Crowd.Hurt(context, body, part, Body.Blunt, context.Random:NextNumber(5, 10), Vector3.zero)
-		Crowd.Fx(context, Wire.Thud, part.Position, -direction, 14)
-		Sfx.Play(context, part, "Hit", "Punch")
-		if attacker.Combo >= 3 then
-			attacker.Combo = 0
-			Crowd.Launch(context, body, direction * 26 + Vector3.yAxis * 12, nil, "Fight")
-			Crowd.Shake(context, part.Position, 0.15)
-			Crowd.Caption(body, "Knocked down!")
-			Crowd.Say(context, body, "Hurt")
-		elseif context.Random:NextNumber() < 0.3 then
-			Crowd.Say(context, attacker.Model, "Fight")
-		end
-	end
+	local arena = {
+		Center = center.Position,
+		Half = half,
+		Corners = {
+			(corners[1] or center * CFrame.new(-half * 0.7, 0, -half * 0.7)).Position,
+			(corners[2] or center * CFrame.new(half * 0.7, 0, half * 0.7)).Position,
+		},
+		Exit = (center * CFrame.new(0, 0, -(half + 14))).Position,
+		Bell = function()
+			ring()
+			Crowd.Caption(model, "FIGHT!")
+			Crowd.Seen(context, center.Position, "Fight", tune.CallRadius)
+		end,
+		Finish = finish,
+	}
 
-	local function brawl(current: number, started: number): boolean?
-		if current ~= token or phase ~= "Fight" then
-			return false
-		end
-		local now = os.clock()
-		local active: { Fighter } = {}
-		for _, fighter in fighters do
-			local body = fighter.Model
-			if fighter.Out then
-				continue
-			end
-			if not body.Parent or body:GetAttribute("Alive") ~= true or not inside(body) then
-				fighter.Out = true
-				if body.Parent then
-					Crowd.Free(context, body)
-					Crowd.Caption(
-						body,
-						if body:GetAttribute("Alive") == true then "Out of the ring!" else "K.O.!"
-					)
-				end
-				continue
-			end
-			if standing(body) then
-				fighter.DownSince = nil
-			else
-				fighter.DownSince = fighter.DownSince or now
-				if now - (fighter.DownSince :: number) >= downSeconds then
-					fighter.Out = true
-					Crowd.Free(context, body)
-					Crowd.Caption(body, "Down for the count!")
-					continue
-				end
-			end
-			table.insert(active, fighter)
-		end
-		if #active <= 1 or now - started >= roundSeconds then
-			local winner: Fighter? = nil
-			for _, fighter in active do
-				if not winner or fighter.Points > (winner :: Fighter).Points then
-					winner = fighter
-				end
-			end
-			finish(winner)
-			return false
-		end
-		if driven then
-			if now - paired >= 4 then
-				paired = now
-				for index = 1, #active, 2 do
-					local first, second = active[index], active[index + 1] or active[1]
-					if first ~= second then
-						npcs:Brawl(first.Model, second.Model)
-					end
-				end
-			end
-			for _, fighter in active do
-				local body = npcs:Body(fighter.Model)
-				fighter.Points = if body then body.Blood else 0
-			end
-		end
-		for _, fighter in active do
-			if driven or fighter.DownSince then
-				continue
-			end
-			local torso = Crowd.Torso(fighter.Model)
-			local humanoid = fighter.Model:FindFirstChildOfClass("Humanoid")
-			local target: Fighter? = nil
-			local gap = math.huge
-			for _, other in active do
-				local otherTorso = Crowd.Torso(other.Model)
-				if other ~= fighter and torso and otherTorso then
-					local distance = (otherTorso.Position - torso.Position).Magnitude
-					if distance < gap then
-						target, gap = other, distance
-					end
-				end
-			end
-			if target and humanoid and torso then
-				local targetTorso = Crowd.Torso(target.Model)
-				if targetTorso then
-					humanoid.WalkSpeed = 12
-					humanoid:MoveTo(targetTorso.Position)
-					if gap <= reach and now >= fighter.Next then
-						punch(fighter, target, now)
-					end
-				end
-			end
-		end
-		if math.floor((now - started) / cheerSeconds) ~= math.floor((now - started - 0.4) / cheerSeconds) then
-			for _ = 1, math.min(3, #watchers) do
-				local watcher = watchers[context.Random:NextInteger(1, #watchers)]
-				if watcher.Parent then
-					Crowd.Say(context, watcher, "Cheer")
-				end
-			end
-		end
-		return true
-	end
-
-	local function begin(current: number)
-		if current ~= token or phase ~= "Gather" then
-			return
-		end
-		for index, fighter in fighters do
-			local body = fighter.Model
-			if body.Parent and not inside(body) then
-				local torso = Crowd.Torso(body)
-				Crowd.Fx(context, Wire.Pop, fighter.Corner.Position, Vector3.yAxis, 1)
-				if torso then
-					body:PivotTo(
-						fighter.Corner
-							* CFrame.new(0, 3, 0)
-							* torso.CFrame:ToObjectSpace(body:GetPivot()).Rotation
-					)
-				end
-			end
-			if driven then
-				Crowd.Free(context, body)
-			else
-				Crowd.Hold(context, body, "Fight")
-			end
-			fighter.Next = os.clock() + 1 + index * 0.2
-		end
-		paired = 0
-		phase = "Fight"
-		ring()
-		Crowd.Caption(model, "FIGHT!")
-		Crowd.Seen(context, center.Position, "Fight", 100)
-		local started = os.clock()
-		job = Jobs.Every(context, "FightRing", 0.4, function()
-			return brawl(current, started)
-		end)
-	end
-
-	local function gatherWatchers()
-		local spots: { CFrame } = table.clone(context.Spots.Ring or {})
-		for _, spot in ringside do
-			table.insert(spots, spot)
-		end
-		local taken: { [number]: boolean } = {}
-		for _, body in context.Services.NpcService:Each() do
-			if #watchers >= maxWatchers then
-				break
-			end
-			local torso = Crowd.Torso(body)
-			if torso and Crowd.Calm(context, body) and (torso.Position - center.Position).Magnitude < 90 then
-				local best, gap = nil, math.huge
-				for index, spot in spots do
-					local distance = (spot.Position - torso.Position).Magnitude
-					if not taken[index] and distance < gap then
-						best, gap = index, distance
-					end
-				end
-				if best then
-					taken[best] = true
-					table.insert(watchers, body)
-					Crowd.Send(context, body, spots[best].Position, function() end)
-				end
-			end
-		end
-	end
-
-	local function recruit(): { Model }
-		local chosen: { Model } = {}
-		local models = Crowd.Query(context, center * CFrame.new(0, 3, 0), Vector3.new(28, 8, 28))
-		for _, body in models do
-			if #chosen < maxFighters and standing(body) and context.Busy[body] == nil then
-				table.insert(chosen, body)
-			end
-		end
-		if #chosen >= 2 then
-			return chosen
-		end
-		local candidates: { { Model: Model, Distance: number } } = {}
-		for _, body in context.Services.NpcService:Each() do
-			local torso = Crowd.Torso(body)
-			if torso and Crowd.Calm(context, body) and not table.find(chosen, body) then
-				local distance = (torso.Position - center.Position).Magnitude
-				if distance < 120 then
-					table.insert(candidates, { Model = body, Distance = distance })
-				end
-			end
-		end
-		table.sort(candidates, function(a, b)
-			return a.Distance < b.Distance
-		end)
-		for _, candidate in candidates do
-			if #chosen >= 2 then
-				break
-			end
-			table.insert(chosen, candidate.Model)
-		end
+	local function recruit(): (Model?, Model?)
+		local first, second = npcs:RingPair(center.Position)
 		local index = 1
-		while #chosen < 2 and index <= #spawns do
-			local made = context.Services.NpcService:Spawn(spawns[index].Position, nil)
-			if made then
-				table.insert(chosen, made)
+		while not (first and second) and index <= math.min(2, #spawns) do
+			local made = npcs:Spawn(spawns[index].Position, nil)
+			if made and not first then
+				first = made
+			elseif made then
+				second = made
 			end
 			index += 1
 		end
-		return chosen
+		return first, second
 	end
 
-	local function start(player: Player)
-		if phase ~= "Ready" then
-			Crowd.Caption(model, "Round in progress!")
+	local function start(player: Player?)
+		if bout then
+			if player then
+				Crowd.Caption(model, "Round in progress!")
+			end
 			return
 		end
-		if not used[player.UserId] then
+		if player and not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "FightRing")
 		end
-		local chosen = recruit()
-		if #chosen < 2 then
-			Crowd.Caption(model, "Need two fighters!")
+		local first, second = recruit()
+		local made = if first and second then npcs:RingBout(first, second, arena) else nil
+		if not (made and first and second) then
+			if player then
+				Crowd.Caption(model, "Need two fighters!")
+			end
 			return
 		end
 		token += 1
-		local current = token
-		phase = "Gather"
+		bout = made
 		prompt.Enabled = false
 		ring()
 		Crowd.Caption(model, "Fighters, to your corners!")
-		local waiting = #chosen
-		for index, body in chosen do
-			local corner = corners[(index - 1) % #corners + 1] or center
-			local fighter: Fighter = {
-				Model = body,
-				Corner = corner,
-				Points = 0,
-				Combo = 0,
-				Next = 0,
-				DownSince = nil,
-				Out = false,
-			}
-			table.insert(fighters, fighter)
-			Crowd.Say(context, body, "Fight")
-			if inside(body) then
-				waiting -= 1
-				Crowd.Hold(context, body, "Fight")
-			else
-				Crowd.Send(context, body, corner.Position, function()
-					waiting -= 1
-					if current == token then
-						Crowd.Hold(context, body, "Fight")
-						if waiting <= 0 then
-							begin(current)
-						end
-					end
-				end)
-			end
-		end
-		gatherWatchers()
-		if waiting <= 0 then
-			task.delay(1, function()
-				begin(current)
-			end)
-		end
-		task.delay(gatherSeconds, function()
-			begin(current)
-		end)
+		Crowd.Say(context, first, "Fight")
+		Crowd.Say(context, second, "Fight")
 	end
 
 	prompt =
 		Shape.Prompt(Shape.Attachment(model, "Bell") or root, "Ring the bell", "Fight ring", 0.3, 14, start)
 
+	local function audience(): boolean
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
+			local body = character and character.PrimaryPart
+			if body and (body.Position - center.Position).Magnitude < tune.Audience then
+				return true
+			end
+		end
+		return false
+	end
+
+	Jobs.Every(context, "RingBout", 1, function()
+		if tune.Auto and not bout and os.clock() >= nextRound and audience() then
+			nextRound = os.clock() + tune.RoundGap
+			start(nil)
+		end
+		return true
+	end)
+
 	local function reset()
 		token += 1
+		if bout then
+			npcs:RingStop(bout)
+		end
 		release()
 		Motion.Park(bell)
-		phase = "Ready"
-		prompt.Enabled = true
+		nextRound = os.clock() + tune.RoundGap
 	end
 
 	return { Name = zone.Name, Model = model, Reset = reset, Stop = reset }

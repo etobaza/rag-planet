@@ -5,15 +5,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local Names = require(ReplicatedStorage.Sandbox.Names)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Rig = require(ReplicatedStorage.Sandbox.Joints)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local NpcLook = require(ReplicatedStorage.Config.NpcLook)
 local Packets = require(ReplicatedStorage.Packets)
 local Bubbles = require(script.Bubbles)
 local Clips = require(script.Clips)
+local Face = require(script.Face)
 local Fade = require(script.Fade)
 local Feet = require(script.Feet)
 local Flinch = require(script.Flinch)
 local Gait = require(script.Gait)
+local Gestures = require(script.Gestures)
+local Internals = require(script.Internals)
 local Joints = require(script.Joints)
 local LookAt = require(script.LookAt)
 local Moods = require(script.Moods)
@@ -27,6 +32,8 @@ local Voice = require(script.Voice)
 type Npc = Types.Npc
 
 local NpcController = { Name = "NpcController" }
+local sweepParams = RaycastParams.new()
+sweepParams.RespectCanCollide = true
 local controllers: { [string]: any } = {}
 local tracked: { Npc } = {}
 local order: { Npc } = {}
@@ -144,6 +151,7 @@ local function applyMode(npc: Npc, now: number)
 		Joints.Release(npc)
 		Clips.StopAll(npc, if mode == "Dead" then 0.35 else 0.1)
 		npc.SnapshotAt = 0
+		Poses.Refresh(npc)
 		if mode == "Held" and npc.Awake and npc.Alive then
 			Voice.Say(npc, "Scared", now)
 		end
@@ -213,6 +221,7 @@ local function onLine(npc: Npc, now: number)
 	local shown = if text ~= "" and emoji ~= "" then `{emoji}  {text}` elseif text ~= "" then text else emoji
 	local seconds = Moods.Duration(text)
 	Bubbles.Show(npc, shown, Color3.fromRGB(Moods.Rgb(tone)), seconds, now, cameraPosition)
+	Face.Talk(npc, tone, if text ~= "" then seconds else 0.6, now)
 	if npc.Tier < 1 or not npc.Alive then
 		return
 	end
@@ -234,7 +243,7 @@ local function onLimbs(npc: Npc, now: number)
 	npc.Limbs = limbs
 	updateLegs(npc)
 	for _, limb in Scan.Limbs(npc, before, limbs) do
-		if npc.Tier >= 1 then
+		if npc.Tier >= 1 and not Internals.Enabled() then
 			Status.BoneFlash(npc, limb, now)
 		end
 	end
@@ -266,6 +275,7 @@ local function onAlive(npc: Npc, now: number)
 	else
 		Voice.Forget(npc)
 	end
+	Poses.Refresh(npc)
 end
 
 local function onAwake(npc: Npc, _now: number)
@@ -273,6 +283,7 @@ local function onAwake(npc: Npc, _now: number)
 	if value ~= npc.Awake then
 		npc.Awake = value
 		Scan.Flag(npc, "Awake", value)
+		Poses.Refresh(npc)
 	end
 end
 
@@ -305,7 +316,7 @@ local function onFrozen(npc: Npc, now: number)
 	if npc.Status.Frozen then
 		if wasRagdolled then
 			for motor, pose in npc.Snapshot do
-				motor.Transform = pose
+				Joints.Write(motor, pose)
 			end
 		end
 		Joints.Release(npc)
@@ -339,6 +350,19 @@ local function onPose(npc: Npc, _now: number)
 	local value = attribute(npc.Model, "Pose")
 	npc.PoseName = if type(value) == "string" then value else ""
 	Poses.Refresh(npc)
+end
+
+local function onAct(npc: Npc, now: number)
+	local value = attribute(npc.Model, "Act")
+	if type(value) ~= "string" or npc.Ragdolled or npc.Tier < 1 or npc.Status.Frozen then
+		return
+	end
+	local name = string.match(value, "^[^#]+") or value
+	if Gestures.Has(name) then
+		Gestures.Start(npc, name, now)
+	elseif Clips.Resolve(name) == name then
+		Poses.Action(npc, name, 4, Enum.AnimationPriority.Action2, now)
+	end
 end
 
 local function onDespawnCleared(npc: Npc, now: number)
@@ -384,6 +408,7 @@ local function endPulse(npc: Npc)
 	Status.Return(list)
 	if xrayNpc ~= npc then
 		Fade.Xray(npc, false)
+		Internals.Xray(npc, false)
 	end
 end
 
@@ -401,6 +426,7 @@ local function onXray(npc: Npc, _now: number)
 	local list = Status.Xray(npc)
 	pulses[npc] = list
 	Fade.Xray(npc, true)
+	Internals.Xray(npc, true)
 	task.delay(NpcLook.XrayPulse, function()
 		if pulses[npc] == list then
 			endPulse(npc)
@@ -420,6 +446,10 @@ local handlers: { [string]: (npc: Npc, now: number) -> () } = {
 	GetUp = onGetUp,
 	Look = onLook,
 	Pose = onPose,
+	Anatomy = function(npc: Npc, now: number)
+		Internals.Refresh(npc, now)
+	end,
+	Act = onAct,
 	Despawn = onDespawn,
 	Gibbed = onGibbed,
 	Scale = onScale,
@@ -439,9 +469,14 @@ local function collect(model: Model, npc: Npc)
 			if item ~= npc.Root then
 				table.insert(npc.PartList, item)
 			end
-		elseif item:IsA("Motor6D") then
-			npc.Motors[item.Name] = item
-			table.insert(npc.MotorList, item)
+		else
+			local joint = Rig.Of(item)
+			if joint then
+				local motor = joint.Instance
+				npc.Motors[item.Name] = motor
+				table.insert(npc.MotorList, motor)
+				npc.Links[motor] = { Part0 = joint.Part0, Part1 = joint.Part1, C0 = joint.C0, C1 = joint.C1 }
+			end
 		end
 	end
 end
@@ -472,6 +507,7 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 		PartList = {},
 		Motors = {},
 		MotorList = {},
+		Links = {},
 		Connection = nil,
 		Scale = model:GetScale(),
 		Variant = id % 2,
@@ -491,6 +527,9 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 		ActionName = "",
 		ActionTrack = nil,
 		ActionUntil = 0,
+		Gesture = "",
+		Face = Face.Blank(),
+		GestureAt = 0,
 		Paused = false,
 		Ragdolled = false,
 		Mode = "Idle",
@@ -531,6 +570,7 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 	}
 	collect(model, npc)
 	npc.Head = npc.Parts.Head
+	Face.Bind(npc)
 	npc.Torso = npc.Parts.UpperTorso or root
 	return npc
 end
@@ -550,6 +590,7 @@ local function prime(npc: Npc, now: number)
 	end
 	Feet.Measure(npc)
 	onLook(npc, now)
+	Internals.Note(npc)
 	local mode = attribute(model, "Mode")
 	npc.Mode = if type(mode) == "string" then mode else "Idle"
 	npc.Ragdolled = ragdollModes[npc.Mode] == true and not npc.Status.Frozen
@@ -572,8 +613,9 @@ local function track(child: Instance)
 	if type(id) ~= "number" or not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+	for _, state in Ragdoll.QuietStates do
+		humanoid:SetStateEnabled(state, false)
+	end
 	local now = os.clock()
 	local npc = create(child, id, humanoid, root)
 	byModel[child] = npc
@@ -606,6 +648,7 @@ local function untrack(child: Instance, removed: boolean)
 	endPulse(npc)
 	Voice.Forget(npc)
 	Bubbles.Forget(npc)
+	Internals.Forget(npc)
 	Status.Clear(npc)
 	local folder = ghostFolder
 	if removed and folder and npc.Distance < NpcLook.GhostDistance and npc.Fade.Value < 0.5 then
@@ -783,7 +826,7 @@ local function anchorRoot(npc: Npc)
 	local root = npc.Motors.Root
 	if root and Clips.Drifting(npc) then
 		local current = root.Transform
-		local base = if npc.Written[root] == current then npc.Bases[root] else current
+		local base = if Joints.Kept(npc, root, current) then npc.Bases[root] else current
 		Joints.Add(npc, root, CFrame.new(base.Rotation:PointToObjectSpace(Vector3.new(-base.X, 0, -base.Z))))
 	end
 end
@@ -797,6 +840,7 @@ local function procedural(npc: Npc, now: number, dt: number)
 		Poses.Blend(npc, now)
 	end
 	Flinch.Apply(npc, now)
+	Gestures.Apply(npc, now)
 	if npc.Status.Shocked then
 		Flinch.Twitch(npc)
 	end
@@ -865,8 +909,18 @@ local function step(dt: number)
 		end
 	end
 	debug.profileend()
+	debug.profilebegin("Sandbox Npc Faces")
+	for _, npc in tracked do
+		Face.Step(npc, now, dt)
+		if npc.Ragdolled and npc.Torso.ReceiveAge == 0 and not npc.Torso.Anchored then
+			Ragdoll.Calm(npc.PartList)
+			Ragdoll.Sweep(npc.PartList, dt, sweepParams)
+		end
+	end
+	debug.profileend()
 	debug.profilebegin("Sandbox Npc Effects")
 	updateEffects(now, dt)
+	Internals.Step(now)
 	debug.profileend()
 end
 
@@ -901,6 +955,8 @@ local function filterFeet()
 		end
 	end
 	Feet.Filter(list)
+	Bubbles.Filter(list)
+	sweepParams.FilterDescendantsInstances = list
 end
 
 local function watch(folder: Instance)
@@ -960,6 +1016,7 @@ function NpcController.Destroy(_self: any)
 		untrack(npc.Model, false)
 	end
 	Bubbles.Destroy()
+	Internals.Clear()
 	Status.Destroy()
 	Fade.Destroy()
 	Voice.Reset()
@@ -994,6 +1051,10 @@ function NpcController.LastHit(_self: any): Model?
 	return lastHit
 end
 
+function NpcController.SetXray(_self: any, on: boolean, low: boolean)
+	Internals.Enable(on, low)
+end
+
 function NpcController.Xray(_self: any, model: Model?)
 	local npc = if model then byModel[model] else nil
 	if npc == xrayNpc then
@@ -1003,6 +1064,7 @@ function NpcController.Xray(_self: any, model: Model?)
 	if previous then
 		Status.Return(xrayList)
 		Fade.Xray(previous, false)
+		Internals.Xray(previous, false)
 	end
 	xrayNpc = npc
 	if npc then
@@ -1010,6 +1072,7 @@ function NpcController.Xray(_self: any, model: Model?)
 			table.insert(xrayList, highlight)
 		end
 		Fade.Xray(npc, true)
+		Internals.Xray(npc, true)
 	end
 end
 

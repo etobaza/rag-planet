@@ -233,7 +233,7 @@ function Impacts.Dig(context: Context, position: Vector3, direction: Vector3, am
 	local result = workspace:Raycast(position + Vector3.yAxis, Vector3.new(0, -4, 0), context.Params)
 	local spot = if result then result.Position else position
 	if result and result.Instance.Anchored then
-		Splats.Ground(context, result.Position, result.Normal, radius, true)
+		Splats.Scar(context, result, radius, true)
 	end
 	local up = (Vector3.yAxis + direction * 0.3).Unit
 	Pieces.Burst(context, "Clod", spot, up, 5, 16, 0.6)

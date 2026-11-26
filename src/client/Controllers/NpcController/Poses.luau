@@ -32,7 +32,7 @@ local reactions: { [string]: string } = {
 
 local function wantedPose(npc: Npc): string?
 	local name = npc.PoseName
-	if name == "" or npc.Ragdolled then
+	if name == "" or (npc.Ragdolled and not (npc.Alive and npc.Awake)) then
 		return nil
 	end
 	if name == "Dance" then
@@ -167,8 +167,13 @@ function Poses.GetUp(npc: Npc, now: number)
 		return
 	end
 	local name = if npc.FaceUp then "GetUpBack" else "GetUpFront"
-	if not Poses.Action(npc, name, 2.2, Enum.AnimationPriority.Action3, now) then
+	if not Poses.Action(npc, name, NpcLook.RiseSeconds, Enum.AnimationPriority.Action3, now) then
 		return
+	end
+	local track = npc.ActionTrack
+	if track and track.Length > 0 then
+		track:AdjustSpeed(track.Length / NpcLook.RiseSeconds)
+		npc.ActionUntil = now + NpcLook.RiseSeconds
 	end
 	riseEnds[slot] = npc.ActionUntil
 	npc.Rise = now

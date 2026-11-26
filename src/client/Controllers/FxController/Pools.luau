@@ -2,6 +2,7 @@
 
 local Flats = require(script.Parent.Flats)
 local GoreRules = require(script.Parent.GoreRules)
+local Settle = require(script.Parent.Settle)
 local Types = require(script.Parent.Types)
 
 type Context = Types.Context
@@ -98,7 +99,7 @@ function Pools.Add(context: Context, position: Vector3, normal: Vector3, radius:
 		right = normal:Cross(Vector3.zAxis)
 	end
 	local turn = CFrame.fromAxisAngle(normal, random:NextNumber(0, math.pi * 2))
-	local lift = 0.012 + (state.Serial % 40) * 0.006
+	local lift = 0.032 + (state.Serial % 8) * 0.004
 	local frame = CFrame.fromMatrix(position + normal * lift, turn:VectorToWorldSpace(right.Unit), normal)
 	local shape = random:NextInteger(1, #shapes)
 	local parts: { BasePart } = {}
@@ -125,6 +126,16 @@ function Pools.Add(context: Context, position: Vector3, normal: Vector3, radius:
 	table.insert(state.Growing, pool)
 end
 
+function Pools.Drop(context: Context, result: RaycastResult, radius: number)
+	if not result.Instance.Anchored then
+		return
+	end
+	local position, fit = Settle.On(context, result, radius)
+	if position then
+		Pools.Add(context, position, result.Normal, fit)
+	end
+end
+
 function Pools.Bleed(context: Context, position: Vector3, bleed: number)
 	local state = context.Pools
 	local cell = Vector3.new(math.floor(position.X / 2), 0, math.floor(position.Z / 2))
@@ -140,8 +151,8 @@ function Pools.Bleed(context: Context, position: Vector3, bleed: number)
 	end
 	state.Drips[cell] = context.Now
 	local result = workspace:Raycast(position, Vector3.new(0, -9, 0), context.Params)
-	if result and result.Instance.Anchored then
-		Pools.Add(context, result.Position, result.Normal, GoreRules.PoolRadius(bleed))
+	if result then
+		Pools.Drop(context, result, GoreRules.PoolRadius(bleed))
 	end
 end
 

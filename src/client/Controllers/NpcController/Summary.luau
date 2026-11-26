@@ -15,6 +15,8 @@ export type Attributes = {
 	Oxygen: number?,
 	Gibbed: boolean?,
 	Char: number?,
+	Anatomy: string?,
+	Lost: { [string]: boolean }?,
 }
 
 export type LimbState = string
@@ -55,6 +57,8 @@ export type Summary = {
 	Limbs: { [string]: LimbState },
 	Parts: { [string]: Level },
 	Bones: { [string]: Bone },
+	Lost: { [string]: boolean },
+	Anatomy: string,
 	Injuries: { Injury },
 	Events: { Event },
 }
@@ -308,6 +312,8 @@ function Summary.Build(name: string, attributes: Attributes, events: { Event }):
 		Limbs = limbs,
 		Parts = parts,
 		Bones = bones,
+		Lost = attributes.Lost or {},
+		Anatomy = attributes.Anatomy or "",
 		Injuries = injuries,
 		Events = events,
 	}

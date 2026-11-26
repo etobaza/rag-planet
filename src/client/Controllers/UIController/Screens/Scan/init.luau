@@ -10,6 +10,7 @@ local Bar = require(script.Parent.Parent.Widgets.Bar)
 local Button = require(script.Parent.Parent.Widgets.Button)
 local Icon = require(script.Parent.Parent.Widgets.Icon)
 local Label = require(script.Parent.Parent.Widgets.Label)
+local Figure = require(script.Figure)
 
 local create = Vide.create
 
@@ -29,7 +30,8 @@ type Summary = {
 	Systolic: number,
 	Diastolic: number,
 	Parts: { [string]: string },
-	Bones: { [string]: string },
+	Lost: { [string]: boolean },
+	Anatomy: string,
 	Injuries: { Injury },
 	Events: { Event },
 }
@@ -47,18 +49,6 @@ local monitor = {
 	Header = ColorSequence.new(Color3.fromRGB(16, 26, 20), Color3.fromRGB(10, 18, 13)),
 }
 
-local partColors: { [string]: Color3 } = {
-	Ok = Color3.fromRGB(90, 95, 102),
-	Hurt = Color3.fromRGB(138, 88, 34),
-	Bad = Color3.fromRGB(154, 70, 18),
-	Gone = Color3.fromRGB(30, 32, 34),
-}
-local boneColors: { [string]: Color3 } = {
-	Ok = Color3.fromRGB(220, 214, 200),
-	Broken = Color3.fromRGB(245, 160, 48),
-	Shattered = Color3.fromRGB(212, 106, 18),
-	Gone = Color3.fromRGB(60, 62, 64),
-}
 local levelColors: { [string]: Color3 } = {
 	Ok = monitor.Green,
 	Hurt = monitor.Amber,
@@ -66,16 +56,10 @@ local levelColors: { [string]: Color3 } = {
 	Gone = monitor.Orange,
 }
 
-local figure: { { any } } = {
-	{ "Head", 0.5, 0.1, 0.22, 0.16 },
-	{ "Torso", 0.5, 0.36, 0.34, 0.32 },
-	{ "LeftArm", 0.2, 0.36, 0.14, 0.32 },
-	{ "RightArm", 0.8, 0.36, 0.14, 0.32 },
-	{ "LeftLeg", 0.37, 0.75, 0.15, 0.4 },
-	{ "RightLeg", 0.63, 0.75, 0.15, 0.4 },
-}
-
 local width = 420
+local roomy = { Figure = 180, Body = 250, Rows = 10 }
+local tight = { Figure = 108, Body = 150, Rows = 6 }
+local roomyHeight = 640
 local miniSeconds = 4
 
 local function toneColor(tone: string): Color3
@@ -218,51 +202,6 @@ local function ecg(summary: () -> Summary?): GuiObject
 	})
 end
 
-local function bodyFigure(summary: () -> Summary?): GuiObject
-	local parts: { GuiObject } = {}
-	for _, spec in figure do
-		local name = spec[1] :: string
-		table.insert(
-			parts,
-			create("Frame")({
-				Name = name,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(spec[2] :: number, spec[3] :: number),
-				Size = UDim2.fromScale(spec[4] :: number, spec[5] :: number),
-				BackgroundColor3 = function()
-					local current = summary()
-					return partColors[if current then current.Parts[name] or "Ok" else "Ok"]
-				end,
-				BorderSizePixel = 0,
-				[1] = {
-					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-					create("Frame")({
-						Name = "Bone",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(0.22, 0.78),
-						BackgroundColor3 = function()
-							local current = summary()
-							return boneColors[if current then current.Bones[name] or "Ok" else "Ok"]
-						end,
-						BorderSizePixel = 0,
-						[1] = { create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }) },
-					}),
-				},
-			})
-		)
-	end
-	return create("Frame")({
-		Name = "Figure",
-		Size = UDim2.new(0, 110, 1, 0),
-		BackgroundTransparency = 1,
-		[1] = {
-			create("UIAspectRatioConstraint")({ AspectRatio = 0.6 }),
-			parts,
-		},
-	})
-end
-
 local Scan: Types.Screen = {
 	Layer = "Hud",
 	StartsOpen = true,
@@ -370,6 +309,15 @@ local Scan: Types.Screen = {
 			end
 		end))
 
+		local function room(): typeof(roomy)
+			return if context.Size().Y / context.Scale() >= roomyHeight then roomy else tight
+		end
+		local function listSize(): UDim2
+			return UDim2.new(1, -room().Figure - 8, 1, 0)
+		end
+		local function listPosition(): UDim2
+			return UDim2.fromOffset(room().Figure + 8, 0)
+		end
 		local function compact(): boolean
 			return folded() or mini()
 		end
@@ -402,8 +350,8 @@ local Scan: Types.Screen = {
 
 		local injuries = create("Frame")({
 			Name = "Injuries",
-			Size = UDim2.new(1, -118, 1, 0),
-			Position = UDim2.fromOffset(118, 0),
+			Size = listSize,
+			Position = listPosition,
 			BackgroundTransparency = 1,
 			Visible = function()
 				return tab() == "Injuries"
@@ -414,7 +362,7 @@ local Scan: Types.Screen = {
 					local current = summary()
 					local list = if current then current.Injuries else {}
 					local shownList = {}
-					for index = 1, math.min(7, #list) do
+					for index = 1, math.min(room().Rows, #list) do
 						shownList[index] = list[index]
 					end
 					return shownList
@@ -439,7 +387,7 @@ local Scan: Types.Screen = {
 					Name = "More",
 					Text = function()
 						local current = summary()
-						local extra = if current then #current.Injuries - 7 else 0
+						local extra = if current then #current.Injuries - room().Rows else 0
 						return if extra > 0 then `+{extra} more` else ""
 					end,
 					Size = UDim2.new(1, 0, 0, 20),
@@ -452,8 +400,8 @@ local Scan: Types.Screen = {
 		})
 		local log = create("Frame")({
 			Name = "Log",
-			Size = UDim2.new(1, -118, 1, 0),
-			Position = UDim2.fromOffset(118, 0),
+			Size = listSize,
+			Position = listPosition,
 			BackgroundTransparency = 1,
 			Visible = function()
 				return tab() == "Log"
@@ -464,7 +412,7 @@ local Scan: Types.Screen = {
 					local current = summary()
 					local list = if current then current.Events else {}
 					local recent = {}
-					for index = #list, math.max(1, #list - 6), -1 do
+					for index = #list, math.max(1, #list - room().Rows + 1), -1 do
 						table.insert(recent, list[index])
 					end
 					return recent
@@ -752,11 +700,22 @@ local Scan: Types.Screen = {
 								}),
 								create("Frame")({
 									Name = "Body",
-									Size = UDim2.new(1, 0, 0, 180),
+									Size = function()
+										return UDim2.new(1, 0, 0, room().Body)
+									end,
 									BackgroundTransparency = 1,
 									LayoutOrder = 5,
 									[1] = {
-										bodyFigure(summary),
+										create("Frame")({
+											Name = "Anatomy",
+											Size = function()
+												return UDim2.new(0, room().Figure, 1, 0)
+											end,
+											BackgroundTransparency = 1,
+											[1] = {
+												Figure({ Reading = summary, Size = UDim2.fromScale(1, 1) }),
+											},
+										}),
 										injuries,
 										log,
 									},

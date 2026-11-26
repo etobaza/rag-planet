@@ -1,5 +1,7 @@
 --!strict
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Images = require(ReplicatedStorage.Assets.Images)
 local Types = require(script.Parent.Types)
 
 type Flats = Types.Flats
@@ -26,6 +28,12 @@ local function make(flats: Flats, kind: Kind, welded: boolean): BasePart
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.Sphere
 		mesh.Parent = part
+	elseif kind == "Sheet" then
+		local skin = Instance.new("Texture")
+		skin.Face = Enum.NormalId.Right
+		skin.Texture = (Images.Goo :: any).Marks
+		skin.Parent = part
+		flats.Skins[part] = skin
 	end
 	if welded then
 		local weld = Instance.new("WeldConstraint")
@@ -38,7 +46,7 @@ local function make(flats: Flats, kind: Kind, welded: boolean): BasePart
 end
 
 function Flats.New(folder: Folder): Flats
-	return { Folder = folder, Idle = {}, Welded = {}, Fading = {}, Kinds = {}, Welds = {} }
+	return { Folder = folder, Idle = {}, Welded = {}, Fading = {}, Kinds = {}, Welds = {}, Skins = {} }
 end
 
 local function list(map: { [Kind]: { BasePart } }, kind: Kind): { BasePart }
@@ -87,6 +95,39 @@ function Flats.Weld(
 	return part
 end
 
+function Flats.Sheet(
+	flats: Flats,
+	host: BasePart,
+	frame: CFrame,
+	size: number,
+	color: Color3,
+	column: number,
+	row: number
+): BasePart
+	local part = table.remove(list(flats.Welded, "Sheet")) or make(flats, "Sheet", true)
+	local skin = flats.Skins[part]
+	part.Transparency = 1
+	part.Size = Vector3.new(0.02, size, size)
+	part.CFrame = host.CFrame * frame
+	skin.Color3 = color
+	skin.Transparency = 0
+	skin.StudsPerTileU, skin.StudsPerTileV = size * 2, size * 2
+	skin.OffsetStudsU, skin.OffsetStudsV = column * size, row * size
+	part.Parent = flats.Folder
+	local weld = flats.Welds[part] :: WeldConstraint
+	weld.Part1 = host
+	return part
+end
+
+function Flats.Tint(flats: Flats, part: BasePart, color: Color3)
+	local skin = flats.Skins[part]
+	if skin then
+		skin.Color3 = color
+	else
+		part.Color = color
+	end
+end
+
 function Flats.Give(flats: Flats, part: BasePart)
 	local kind: Kind? = flats.Kinds[part]
 	if kind == nil then
@@ -103,6 +144,7 @@ function Flats.Give(flats: Flats, part: BasePart)
 	else
 		flats.Kinds[part] = nil
 		flats.Welds[part] = nil
+		flats.Skins[part] = nil
 		part:Destroy()
 	end
 end
@@ -110,7 +152,8 @@ end
 function Flats.Fade(flats: Flats, parts: { BasePart }, duration: number, now: number)
 	local from = table.create(#parts, 0)
 	for index, part in parts do
-		from[index] = part.Transparency
+		local skin = flats.Skins[part]
+		from[index] = if skin then skin.Transparency else part.Transparency
 	end
 	table.insert(flats.Fading, { Parts = parts, Start = now, Duration = duration, From = from })
 end
@@ -130,7 +173,12 @@ function Flats.Step(flats: Flats, now: number)
 		end
 		for slot, part in fade.Parts do
 			local from = fade.From[slot]
-			part.Transparency = from + (1 - from) * alpha
+			local skin = flats.Skins[part]
+			if skin then
+				skin.Transparency = from + (1 - from) * alpha
+			else
+				part.Transparency = from + (1 - from) * alpha
+			end
 		end
 	end
 end
@@ -141,6 +189,7 @@ function Flats.Clear(flats: Flats)
 	end
 	table.clear(flats.Kinds)
 	table.clear(flats.Welds)
+	table.clear(flats.Skins)
 	table.clear(flats.Idle)
 	table.clear(flats.Welded)
 	table.clear(flats.Fading)

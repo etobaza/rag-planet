@@ -44,6 +44,8 @@ export type Viewer = {
 	Medic: boolean,
 	Armed: boolean,
 	Blade: boolean,
+	HurtMe: boolean,
+	FightBack: boolean,
 }
 
 export type Stimulus = {
@@ -55,7 +57,36 @@ export type Stimulus = {
 	Radius: number,
 }
 
+export type Boxer = {
+	Bout: any,
+	Foe: Npc,
+	Corner: Vector3?,
+	DownFor: number,
+	SwingUntil: number,
+	BoxAt: number,
+	CircleAt: number,
+	CircleSide: number,
+	DefendAt: number,
+	DodgeUntil: number,
+	GuardUntil: number,
+	StaggerUntil: number,
+	Lunge: string?,
+	LungeUntil: number,
+	TalkAt: number,
+	Stalled: number,
+	Last: Vector3,
+	Home: Vector3,
+}
+
+export type Ringside = {
+	Bout: any,
+	Spot: Vector3,
+	CheerAt: number,
+}
+
 export type Npc = {
+	Boxer: Boxer?,
+	Ringside: Ringside?,
 	Id: number,
 	Rig: Ragdoll.Rig,
 	Body: Body.State,
@@ -101,6 +132,7 @@ export type Npc = {
 	Pounce: number,
 	Bite: number,
 	Stuck: number,
+	Moved: number,
 	LastHurtBy: Player?,
 	Tint: Color3,
 	Scale: number,
@@ -125,7 +157,7 @@ export type Npc = {
 	AngryUntil: number,
 	Strikes: number,
 	Swing: number,
-	Hits: { [string]: number },
+	Hits: { [string]: number? },
 	HitAt: number,
 	Born: number,
 	TouchedAt: number,
@@ -168,7 +200,10 @@ export type World = {
 	Charges: { Vector3 },
 	Reputation: { [number]: number },
 	Chats: number,
+	Chatter: number,
 	NoDeath: boolean,
+	Fighters: boolean,
+	Brawl: boolean,
 	Graveyard: CFrame,
 	Near: (at: Vector3, radius: number, into: { Npc }) -> { Npc },
 	Say: (npc: Npc, key: string, now: number, force: boolean?) -> (),
@@ -181,6 +216,8 @@ export type World = {
 	Treat: (npc: Npc, key: string, part: BasePart?, by: Player?, helper: Npc?) -> boolean,
 	Wake: (npc: Npc) -> (),
 	Set: (npc: Npc, name: string, value: any) -> (),
+	Act: (npc: Npc, name: string) -> (),
+	Seats: { [number]: Npc },
 }
 
 return nil

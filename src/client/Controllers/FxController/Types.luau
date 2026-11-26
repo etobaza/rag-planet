@@ -54,7 +54,7 @@ export type Bank = {
 
 export type Fade = { Parts: { BasePart }, Start: number, Duration: number, From: { number } }
 
-export type FlatKind = "Blob" | "Disc" | "Block"
+export type FlatKind = "Blob" | "Disc" | "Block" | "Sheet"
 
 export type Flats = {
 	Folder: Folder,
@@ -63,6 +63,7 @@ export type Flats = {
 	Fading: { Fade },
 	Kinds: { [BasePart]: FlatKind },
 	Welds: { [BasePart]: WeldConstraint },
+	Skins: { [BasePart]: Texture },
 }
 
 export type Pool = {

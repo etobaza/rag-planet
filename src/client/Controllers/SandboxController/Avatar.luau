@@ -281,7 +281,16 @@ function Avatar.Down(state: State, velocity: Vector3?, tumble: number?, tell: bo
 			track:Stop(0.1)
 		end
 	end
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 	Ragdoll.Set(rig, true)
+	if grounded and not velocity then
+		Ragdoll.Buckle(rig, true)
+		task.delay(Ragdoll.BuckleSeconds, function()
+			if state.Rig == rig then
+				Ragdoll.Buckle(rig, false)
+			end
+		end)
+	end
 	grip(state, false)
 	for index, limb in state.Limbs do
 		if velocity then
@@ -345,9 +354,11 @@ function Avatar.Up(state: State, tell: boolean)
 	if flat.Magnitude < 0.1 then
 		flat = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	end
-	local yaw = if flat.Magnitude > 0.01 then math.atan2(-flat.X, -flat.Z) else 0
+	local head = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	local facing = if faceUp then -head else head
+	local yaw = math.atan2(-facing.X, -facing.Z)
 	local height = humanoid.HipHeight + root.Size.Y / 2
-	local spot = standSpot(state, torso.Position, height)
+	local spot = standSpot(state, torso.Position - head * (Ragdoll.RiseOffset * rig.Model:GetScale()), height)
 	ungrip(state)
 	Ragdoll.Set(rig, false)
 	root.CFrame = CFrame.new(spot) * CFrame.Angles(0, yaw, 0)
@@ -447,6 +458,8 @@ local function downStep(state: State, dt: number, now: number)
 		return
 	end
 	local torso = Ragdoll.Torso(rig)
+	Ragdoll.Calm(state.Limbs)
+	Ragdoll.Sweep(state.Limbs, dt, state.Params)
 	state.Speed = Feel.Ease(state.Speed, torso.AssemblyLinearVelocity.Magnitude, 1 / 0.4, dt)
 	local still = state.Speed < Avatar.StillSpeed
 	state.Still = if still then state.Still + dt else 0

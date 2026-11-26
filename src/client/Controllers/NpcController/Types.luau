@@ -2,6 +2,15 @@
 
 local Summary = require(script.Parent.Summary)
 
+export type Motor = Motor6D | AnimationConstraint
+
+export type Link = {
+	Part0: BasePart,
+	Part1: BasePart,
+	C0: CFrame,
+	C1: CFrame,
+}
+
 export type Flinch = {
 	Start: number,
 	Duration: number,
@@ -25,6 +34,22 @@ export type Look = {
 	Yaw: number,
 	Pitch: number,
 	NextScan: number,
+}
+
+export type Face = {
+	Controls: FaceControls?,
+	Name: string,
+	Dirty: boolean,
+	Values: { [string]: number },
+	Written: { [string]: number },
+	PickAt: number,
+	Next: number,
+	Last: number,
+	BlinkAt: number,
+	BlinkUntil: number,
+	TalkUntil: number,
+	Tone: string,
+	ToneUntil: number,
 }
 
 export type Feet = {
@@ -93,8 +118,9 @@ export type Npc = {
 	Torso: BasePart,
 	Parts: { [string]: BasePart },
 	PartList: { BasePart },
-	Motors: { [string]: Motor6D },
-	MotorList: { Motor6D },
+	Motors: { [string]: Motor },
+	MotorList: { Motor },
+	Links: { [Motor]: Link },
 	Connection: RBXScriptConnection?,
 	Scale: number,
 	Variant: number,
@@ -114,6 +140,9 @@ export type Npc = {
 	ActionName: string,
 	ActionTrack: AnimationTrack?,
 	ActionUntil: number,
+	Gesture: string,
+	Face: Face,
+	GestureAt: number,
 	Paused: boolean,
 	Ragdolled: boolean,
 	Mode: string,
@@ -133,15 +162,15 @@ export type Npc = {
 	LastPosition: Vector3,
 	Airborne: number,
 	NextGait: number,
-	Snapshot: { [Motor6D]: CFrame },
+	Snapshot: { [Motor]: CFrame },
 	SnapshotAt: number,
 	FaceUp: boolean,
 	Rise: number,
-	RiseDelta: { [Motor6D]: CFrame },
-	Offsets: { [Motor6D]: CFrame },
-	Written: { [Motor6D]: CFrame },
-	Bases: { [Motor6D]: CFrame },
-	Touched: { Motor6D },
+	RiseDelta: { [Motor]: CFrame },
+	Offsets: { [Motor]: CFrame },
+	Written: { [Motor]: CFrame },
+	Bases: { [Motor]: CFrame },
+	Touched: { Motor },
 	Flinches: { Flinch },
 	Twitch: number,
 	Look: Look,

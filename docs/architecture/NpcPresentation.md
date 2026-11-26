@@ -24,6 +24,8 @@ How clients show sandbox dummies: clips, procedural layers, bubbles, voice, stat
 - Animation LOD: full within 90 studs (at most 16 dummies), clip-only to 220 (at most 40 animated), frozen beyond; tracks stop while `Mode` is Down, Held or Dead.
 - Procedural layers write Motor6D transforms once per motor per frame through `Joints.luau`, after the Animator.
 - Bubbles are 10 pooled Vide BillboardGuis under PlayerGui, one per head.
+- Bones are never shown constantly: `Internals.luau` flashes the limb whose bone just broke (glass limb, bone inside, about 1.3 s, at most 3 bodies at once) and shows the whole skeleton only while that dummy is scanned; the `XrayBones` setting turns both off.
+- The server's `Anatomy` attribute is one code per `Innards` slot; the scan figure in `src/client/Controllers/UIController/Screens/Scan/Figure.luau` and the x-ray both read it.
 - Status particles, body tints and the ice look belong to `src/client/Controllers/FxController/Status.luau` and `Marks.luau`; this controller adds only the shock flash, bone flashes, mend glow, x-ray and fire light, as pooled Highlights and PointLights capped in `NpcLook.luau`, and never writes part colours.
 
 ## Common changes
@@ -33,5 +35,4 @@ How clients show sandbox dummies: clips, procedural layers, bubbles, voice, stat
 
 ## Known limitations
 
-- No face rig: moods show through bubbles, poses, voice and tints, not expressions.
 - Ragdolled bodies are physics only; flails and get-up clips play only while motors are on.

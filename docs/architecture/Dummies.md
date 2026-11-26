@@ -26,6 +26,12 @@ Server simulation of the sandbox dummies: the medical body model, the brain, the
 - One Heartbeat runs everything: viewer snapshot every 0.1 s, spatial grid every 0.2 s, jobs (care assignment, help the player, tour group, recycling, walk home) every 1 s, pilot wake every 0.33 s, and at most 6 thinks per frame by distance LOD (0.1, 0.33 or 1 s).
 - Every attribute write goes through a per-dummy cache, so unchanged values never replicate; vitals are rounded first.
 - Settled limp bodies anchor every part (sleep) and wake on any hit, push, grab, treatment or rescue.
+- A ragdolled humanoid sits in the Physics state with its state machine off; `Ragdoll.Set` turns both back. Climbing is disabled on every dummy, or walkers mount downed bodies and fly off. Disabled states do not replicate and a nearby client simulates walkers, so both sides apply `Ragdoll.QuietStates`.
+- A walking dummy's root is in the `SandboxWalk` collision group, which does not collide with downed bodies (`SandboxDown`).
+- Getting up needs a floor and headroom from `Ragdoll.StandSpot`, or the dummy stays down and retries; the root is anchored for the whole rise.
+- A crawling dummy runs at a lowered hip height; any dummy that leaves `Crawl` mode is stood up or put back to crawling in the same think, never left low.
+- Fast ragdoll limbs are swept ahead each step (`Ragdoll.Sweep`) on whichever side simulates them, so they cannot tunnel through anchored geometry.
+- The player settings `Fighters`, `Brawl`, `FightBack` and `HurtMe` gate fighter roles, free brawling, one-hit retaliation and shoves on the player; all default off.
 - At most 57 dummies; a new spawn first recycles the farthest downed body away from players, dead before downed, or is refused.
 - A death opens a 60 s revive window; brain, head-off, head wound, halved, shattered, dissolved, burns and gibbed are final.
 - The server never damages players from dummy fights or bites; they only shove or knock down.

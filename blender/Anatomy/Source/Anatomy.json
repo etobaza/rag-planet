@@ -1,0 +1,854 @@
+{
+ "Brain": {
+  "center": [
+   0.0002,
+   0.0376,
+   0.06
+  ],
+  "host": "Head",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.7365,
+   0.8246,
+   0.7372
+  ],
+  "tissues": [
+   "Brain"
+  ],
+  "triangles": 814,
+  "wear": false
+ },
+ "Femur": {
+  "center": [
+   0.0167,
+   0.0677,
+   0.03
+  ],
+  "host": "UpperLeg",
+  "kind": "Bone",
+  "sided": true,
+  "size": [
+   0.5223,
+   1.2347,
+   0.2693
+  ],
+  "tissues": [
+   "Femur",
+   "Knee"
+  ],
+  "triangles": 1538,
+  "wear": true
+ },
+ "FemurBroken": {
+  "center": [
+   0.0168,
+   0.0674,
+   0.03
+  ],
+  "host": "UpperLeg",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.523,
+   1.2348,
+   0.2698
+  ],
+  "tissues": [],
+  "triangles": 1538,
+  "wear": false
+ },
+ "FemurShatter": {
+  "center": [
+   0.0177,
+   0.0675,
+   0.03
+  ],
+  "host": "UpperLeg",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.5238,
+   1.2349,
+   0.2694
+  ],
+  "tissues": [],
+  "triangles": 1656,
+  "wear": false
+ },
+ "Forearm": {
+  "center": [
+   0.065,
+   0.0048,
+   0.0
+  ],
+  "host": "LowerArm",
+  "kind": "Bone",
+  "sided": true,
+  "size": [
+   0.3178,
+   0.9796,
+   0.2172
+  ],
+  "tissues": [
+   "Forearm"
+  ],
+  "triangles": 1068,
+  "wear": true
+ },
+ "ForearmBroken": {
+  "center": [
+   0.065,
+   0.0051,
+   0.0
+  ],
+  "host": "LowerArm",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.3162,
+   0.9798,
+   0.2171
+  ],
+  "tissues": [],
+  "triangles": 1122,
+  "wear": false
+ },
+ "ForearmShatter": {
+  "center": [
+   0.0639,
+   0.005,
+   0.0
+  ],
+  "host": "LowerArm",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.3282,
+   0.9799,
+   0.2189
+  ],
+  "tissues": [],
+  "triangles": 1380,
+  "wear": false
+ },
+ "Gut": {
+  "center": [
+   -0.0003,
+   0.0832,
+   -0.144
+  ],
+  "host": "LowerTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   1.224,
+   0.8947,
+   0.2575
+  ],
+  "tissues": [
+   "Gut"
+  ],
+  "triangles": 824,
+  "wear": false
+ },
+ "Heart": {
+  "center": [
+   -0.1566,
+   0.2346,
+   -0.005
+  ],
+  "host": "UpperTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.421,
+   0.6679,
+   0.4654
+  ],
+  "tissues": [
+   "Heart"
+  ],
+  "triangles": 692,
+  "wear": false
+ },
+ "Humerus": {
+  "center": [
+   0.0513,
+   0.0569,
+   -0.02
+  ],
+  "host": "UpperArm",
+  "kind": "Bone",
+  "sided": true,
+  "size": [
+   0.5961,
+   1.0233,
+   0.2572
+  ],
+  "tissues": [
+   "Humerus",
+   "Elbow"
+  ],
+  "triangles": 612,
+  "wear": true
+ },
+ "HumerusBroken": {
+  "center": [
+   0.0485,
+   0.0572,
+   -0.02
+  ],
+  "host": "UpperArm",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.5965,
+   1.0243,
+   0.2581
+  ],
+  "tissues": [],
+  "triangles": 624,
+  "wear": false
+ },
+ "HumerusShatter": {
+  "center": [
+   0.0494,
+   0.0571,
+   -0.02
+  ],
+  "host": "UpperArm",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.5956,
+   1.024,
+   0.2578
+  ],
+  "tissues": [],
+  "triangles": 738,
+  "wear": false
+ },
+ "Jaw": {
+  "center": [
+   -0.0001,
+   -0.3535,
+   -0.1499
+  ],
+  "host": "Head",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.9111,
+   0.5266,
+   0.814
+  ],
+  "tissues": [
+   "Jaw"
+  ],
+  "triangles": 682,
+  "wear": true
+ },
+ "LeftBlade": {
+  "center": [
+   -0.587,
+   0.4576,
+   0.2915
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.4916,
+   0.6109,
+   0.4057
+  ],
+  "tissues": [
+   "LeftShoulder"
+  ],
+  "triangles": 330,
+  "wear": false
+ },
+ "LeftCollarbone": {
+  "center": [
+   -0.4497,
+   0.7151,
+   -0.1739
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.9378,
+   0.2089,
+   0.5858
+  ],
+  "tissues": [
+   "Collarbones"
+  ],
+  "triangles": 490,
+  "wear": false
+ },
+ "LeftFootBones": {
+  "center": [
+   -0.039,
+   -0.0671,
+   -0.0558
+  ],
+  "host": "LeftFoot",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.525,
+   0.2941,
+   1.1013
+  ],
+  "tissues": [
+   "FootBones"
+  ],
+  "triangles": 1526,
+  "wear": true
+ },
+ "LeftHandBones": {
+  "center": [
+   0.0613,
+   -0.1442,
+   -0.0479
+  ],
+  "host": "LeftHand",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.5416,
+   0.5783,
+   0.2912
+  ],
+  "tissues": [
+   "HandBones"
+  ],
+  "triangles": 1060,
+  "wear": true
+ },
+ "LeftKidney": {
+  "center": [
+   -0.2943,
+   0.0555,
+   0.22
+  ],
+  "host": "LowerTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.348,
+   0.3688,
+   0.1661
+  ],
+  "tissues": [
+   "LeftKidney"
+  ],
+  "triangles": 392,
+  "wear": false
+ },
+ "LeftLung": {
+  "center": [
+   -0.4101,
+   0.2294,
+   0.0286
+  ],
+  "host": "UpperTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.4376,
+   0.898,
+   0.5159
+  ],
+  "tissues": [
+   "LeftLung"
+  ],
+  "triangles": 614,
+  "wear": false
+ },
+ "Liver": {
+  "center": [
+   0.249,
+   -0.5301,
+   -0.0846
+  ],
+  "host": "UpperTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.8569,
+   0.4191,
+   0.5283
+  ],
+  "tissues": [
+   "Liver"
+  ],
+  "triangles": 706,
+  "wear": false
+ },
+ "Pelvis": {
+  "center": [
+   -0.0004,
+   -0.0093,
+   0.0257
+  ],
+  "host": "LowerTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   1.4165,
+   0.6383,
+   0.8082
+  ],
+  "tissues": [
+   "Pelvis"
+  ],
+  "triangles": 1544,
+  "wear": true
+ },
+ "PelvisBroken": {
+  "center": [
+   0.1003,
+   -0.0552,
+   0.0251
+  ],
+  "host": "LowerTorso",
+  "kind": "Variant",
+  "sided": false,
+  "size": [
+   1.6138,
+   0.7296,
+   0.8071
+  ],
+  "tissues": [],
+  "triangles": 1516,
+  "wear": false
+ },
+ "PelvisShatter": {
+  "center": [
+   -0.0104,
+   -0.1048,
+   0.035
+  ],
+  "host": "LowerTorso",
+  "kind": "Variant",
+  "sided": false,
+  "size": [
+   1.8387,
+   0.6485,
+   0.7856
+  ],
+  "tissues": [],
+  "triangles": 1482,
+  "wear": false
+ },
+ "Ribcage": {
+  "center": [
+   -0.0,
+   0.1181,
+   -0.038
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   1.5658,
+   1.3737,
+   0.8777
+  ],
+  "tissues": [
+   "FrontRibs",
+   "BackRibs"
+  ],
+  "triangles": 2200,
+  "wear": true
+ },
+ "RibcageBroken": {
+  "center": [
+   -0.0,
+   0.1181,
+   -0.038
+  ],
+  "host": "UpperTorso",
+  "kind": "Variant",
+  "sided": false,
+  "size": [
+   1.5658,
+   1.3737,
+   0.8777
+  ],
+  "tissues": [],
+  "triangles": 2264,
+  "wear": false
+ },
+ "RibcageShatter": {
+  "center": [
+   0.0097,
+   0.1181,
+   -0.038
+  ],
+  "host": "UpperTorso",
+  "kind": "Variant",
+  "sided": false,
+  "size": [
+   1.5464,
+   1.3737,
+   0.8777
+  ],
+  "tissues": [],
+  "triangles": 2532,
+  "wear": false
+ },
+ "RightBlade": {
+  "center": [
+   0.5885,
+   0.4574,
+   0.2916
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.4887,
+   0.6115,
+   0.4059
+  ],
+  "tissues": [
+   "RightShoulder"
+  ],
+  "triangles": 294,
+  "wear": false
+ },
+ "RightCollarbone": {
+  "center": [
+   0.4496,
+   0.7155,
+   -0.1757
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.9377,
+   0.2091,
+   0.5864
+  ],
+  "tissues": [
+   "Collarbones"
+  ],
+  "triangles": 480,
+  "wear": false
+ },
+ "RightFootBones": {
+  "center": [
+   0.0401,
+   -0.0671,
+   -0.0557
+  ],
+  "host": "RightFoot",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.5256,
+   0.2941,
+   1.1016
+  ],
+  "tissues": [
+   "FootBones"
+  ],
+  "triangles": 1506,
+  "wear": true
+ },
+ "RightHandBones": {
+  "center": [
+   -0.0612,
+   -0.1442,
+   -0.0469
+  ],
+  "host": "RightHand",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.5417,
+   0.5783,
+   0.2933
+  ],
+  "tissues": [
+   "HandBones"
+  ],
+  "triangles": 1060,
+  "wear": true
+ },
+ "RightKidney": {
+  "center": [
+   0.295,
+   0.0555,
+   0.22
+  ],
+  "host": "LowerTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.3495,
+   0.3687,
+   0.1667
+  ],
+  "tissues": [
+   "RightKidney"
+  ],
+  "triangles": 378,
+  "wear": false
+ },
+ "RightLung": {
+  "center": [
+   0.4102,
+   0.2284,
+   0.0298
+  ],
+  "host": "UpperTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.4356,
+   0.8964,
+   0.5176
+  ],
+  "tissues": [
+   "RightLung"
+  ],
+  "triangles": 556,
+  "wear": false
+ },
+ "Shard1": {
+  "center": [
+   -0.1951,
+   0.1765,
+   0.0
+  ],
+  "host": "Any",
+  "kind": "Shard",
+  "sided": false,
+  "size": [
+   0.6097,
+   0.647,
+   1.0
+  ],
+  "tissues": [],
+  "triangles": 80,
+  "wear": false
+ },
+ "Shard2": {
+  "center": [
+   -0.2034,
+   -0.143,
+   0.0
+  ],
+  "host": "Any",
+  "kind": "Shard",
+  "sided": false,
+  "size": [
+   0.5933,
+   0.7141,
+   1.0
+  ],
+  "tissues": [],
+  "triangles": 80,
+  "wear": false
+ },
+ "Shard3": {
+  "center": [
+   0.2089,
+   0.0,
+   0.1259
+  ],
+  "host": "Any",
+  "kind": "Shard",
+  "sided": false,
+  "size": [
+   0.5823,
+   1.0,
+   0.7483
+  ],
+  "tissues": [],
+  "triangles": 80,
+  "wear": false
+ },
+ "Shard4": {
+  "center": [
+   0.1665,
+   0.1888,
+   -0.2738
+  ],
+  "host": "Any",
+  "kind": "Shard",
+  "sided": false,
+  "size": [
+   0.6671,
+   0.6224,
+   0.4524
+  ],
+  "tissues": [],
+  "triangles": 52,
+  "wear": false
+ },
+ "Shard5": {
+  "center": [
+   0.1527,
+   -0.2147,
+   -0.2043
+  ],
+  "host": "Any",
+  "kind": "Shard",
+  "sided": false,
+  "size": [
+   0.6945,
+   0.5707,
+   0.5915
+  ],
+  "tissues": [],
+  "triangles": 52,
+  "wear": false
+ },
+ "Shin": {
+  "center": [
+   0.0749,
+   -0.0298,
+   0.0
+  ],
+  "host": "LowerLeg",
+  "kind": "Bone",
+  "sided": true,
+  "size": [
+   0.3981,
+   1.1197,
+   0.2772
+  ],
+  "tissues": [
+   "Shin"
+  ],
+  "triangles": 1158,
+  "wear": true
+ },
+ "ShinBroken": {
+  "center": [
+   0.0736,
+   -0.0296,
+   0.0
+  ],
+  "host": "LowerLeg",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.402,
+   1.1188,
+   0.2768
+  ],
+  "tissues": [],
+  "triangles": 1212,
+  "wear": false
+ },
+ "ShinShatter": {
+  "center": [
+   0.072,
+   -0.0297,
+   0.0
+  ],
+  "host": "LowerLeg",
+  "kind": "Variant",
+  "sided": true,
+  "size": [
+   0.4024,
+   1.1192,
+   0.277
+  ],
+  "tissues": [],
+  "triangles": 1324,
+  "wear": false
+ },
+ "Skull": {
+  "center": [
+   -0.0,
+   0.0502,
+   0.0309
+  ],
+  "host": "Head",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.9191,
+   0.9796,
+   1.0282
+  ],
+  "tissues": [
+   "Skull",
+   "Face",
+   "LeftEye",
+   "RightEye"
+  ],
+  "triangles": 1330,
+  "wear": false
+ },
+ "SpineLower": {
+  "center": [
+   0.0015,
+   0.0959,
+   0.3259
+  ],
+  "host": "LowerTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.2309,
+   0.5744,
+   0.2732
+  ],
+  "tissues": [
+   "LowerSpine"
+  ],
+  "triangles": 92,
+  "wear": false
+ },
+ "SpineUpper": {
+  "center": [
+   0.0015,
+   0.05,
+   0.3248
+  ],
+  "host": "UpperTorso",
+  "kind": "Bone",
+  "sided": false,
+  "size": [
+   0.23,
+   1.8397,
+   0.2788
+  ],
+  "tissues": [
+   "UpperSpine"
+  ],
+  "triangles": 300,
+  "wear": false
+ },
+ "Stomach": {
+  "center": [
+   -0.2681,
+   -0.3967,
+   -0.0927
+  ],
+  "host": "UpperTorso",
+  "kind": "Organ",
+  "sided": false,
+  "size": [
+   0.5833,
+   0.757,
+   0.4324
+  ],
+  "tissues": [
+   "Stomach"
+  ],
+  "triangles": 588,
+  "wear": false
+ }
+}

@@ -39,9 +39,11 @@ end
 
 function Feet.Measure(npc: Npc)
 	local hip, knee, ankle = npc.Motors.LeftHip, npc.Motors.LeftKnee, npc.Motors.LeftAnkle
-	if hip and knee and ankle then
-		npc.Feet.Thigh = (hip.C1.Position - knee.C0.Position).Magnitude
-		npc.Feet.Shin = (knee.C1.Position - ankle.C0.Position).Magnitude
+	local links = npc.Links
+	local top, middle, bottom = hip and links[hip], knee and links[knee], ankle and links[ankle]
+	if top and middle and bottom then
+		npc.Feet.Thigh = (top.C1.Position - middle.C0.Position).Magnitude
+		npc.Feet.Shin = (middle.C1.Position - bottom.C0.Position).Magnitude
 	end
 end
 
@@ -89,9 +91,9 @@ end
 
 local function leg(
 	npc: Npc,
-	hipMotor: Motor6D?,
-	kneeMotor: Motor6D?,
-	ankleMotor: Motor6D?,
+	hipMotor: Types.Motor?,
+	kneeMotor: Types.Motor?,
+	ankleMotor: Types.Motor?,
 	lift: number,
 	pitch: number,
 	roll: number
