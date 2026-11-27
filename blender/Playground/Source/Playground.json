@@ -4011,7 +4011,7 @@
    {
     "Center": [
      0.0,
-     1.95,
+     1.66,
      0.0
     ],
     "Owner": "Post",
@@ -4027,9 +4027,33 @@
      1.0
     ],
     "Size": [
-     2.4,
-     3.9,
-     2.4
+     2.42,
+     3.32,
+     1.82
+    ]
+   },
+   {
+    "Center": [
+     0.0,
+     0.23,
+     0.0
+    ],
+    "Owner": "Post",
+    "Rotation": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "Size": [
+     2.94,
+     0.46,
+     2.28
     ]
    }
   ],
@@ -4071,6 +4095,90 @@
   },
   "Meta": {},
   "Parts": {
+   "Base": {
+    "Center": [
+     0.0,
+     0.23,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     60,
+     65,
+     71
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     2.94,
+     0.46,
+     2.28
+    ],
+    "Triangles": 44
+   },
+   "Bezel": {
+    "Center": [
+     0.0,
+     3.38,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     71,
+     76,
+     83
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.98,
+     0.23,
+     1.54
+    ],
+    "Triangles": 144
+   },
+   "BezelBolts": {
+    "Center": [
+     0.0,
+     3.4215,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     160,
+     165,
+     170
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.74,
+     0.263,
+     1.28
+    ],
+    "Triangles": 272
+   },
+   "BezelShoulder": {
+    "Center": [
+     0.0,
+     3.525,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     71,
+     76,
+     83
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.42,
+     0.17,
+     1.42
+    ],
+    "Triangles": 240
+   },
    "Cap": {
     "Axis": [
      0.0,
@@ -4079,14 +4187,14 @@
     ],
     "Center": [
      0.0,
-     4.115,
+     3.995,
      0.0
     ],
     "Collide": "None",
     "Color": [
-     190,
-     38,
-     34
+     176,
+     32,
+     31
     ],
     "Material": "SmoothPlastic",
     "Motion": "Slide",
@@ -4098,61 +4206,103 @@
     "Range": 0.35,
     "Shadow": false,
     "Size": [
-     1.48,
-     0.73,
-     1.48
+     1.58,
+     0.89,
+     1.58
     ],
-    "Triangles": 198
+    "Triangles": 380
+   },
+   "Collar": {
+    "Center": [
+     0.0,
+     3.635,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     160,
+     165,
+     170
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.22,
+     0.19,
+     1.22
+    ],
+    "Triangles": 336
+   },
+   "Panel": {
+    "Center": [
+     0.0,
+     1.59,
+     -0.894
+    ],
+    "Collide": "None",
+    "Color": [
+     65,
+     69,
+     73
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.34,
+     1.68,
+     0.18
+    ],
+    "Triangles": 44
+   },
+   "PanelBolts": {
+    "Center": [
+     0.0,
+     1.59,
+     -0.957
+    ],
+    "Collide": "None",
+    "Color": [
+     160,
+     165,
+     170
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     0.242,
+     1.402,
+     0.19
+    ],
+    "Triangles": 248
    },
    "Post": {
     "Center": [
      0.0,
-     1.925,
+     1.815,
      0.0
     ],
     "Collide": "Boxes",
     "Color": [
-     236,
-     178,
-     30
-    ],
-    "Material": "SmoothPlastic",
-    "Shadow": true,
-    "Size": [
-     2.4,
-     3.85,
-     2.4
-    ],
-    "Triangles": 124
-   },
-   "Stripe": {
-    "Center": [
-     0.0,
-     2.5225,
-     0.0
-    ],
-    "Collide": "Boxes",
-    "Color": [
-     34,
-     35,
-     38
+     233,
+     164,
+     33
     ],
     "Material": "SmoothPlastic",
     "Shadow": false,
     "Size": [
-     1.96,
-     3.095,
-     1.96
+     2.68,
+     2.99,
+     2.06
     ],
-    "Triangles": 224
+    "Triangles": 188
    }
   },
   "Size": [
-   2.4,
-   4.48,
-   2.4
+   2.94,
+   4.44,
+   2.28
   ],
-  "Triangles": 546
+  "Triangles": 1896
  },
  "Cannon": {
   "Boxes": [
@@ -13429,7 +13579,7 @@
    {
     "Center": [
      0.0,
-     1.8,
+     1.66,
      0.0
     ],
     "Owner": "Box",
@@ -13445,9 +13595,33 @@
      1.0
     ],
     "Size": [
-     3.0,
-     3.6,
-     2.2
+     2.42,
+     3.32,
+     1.82
+    ]
+   },
+   {
+    "Center": [
+     0.0,
+     0.23,
+     0.0
+    ],
+    "Owner": "Box",
+    "Rotation": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "Size": [
+     2.94,
+     0.46,
+     2.28
     ]
    }
   ],
@@ -13461,7 +13635,7 @@
     "Position": [
      0.0,
      5.2,
-     -0.6
+     -0.46
     ],
     "Up": [
      0.0,
@@ -13472,59 +13646,89 @@
   },
   "Meta": {},
   "Parts": {
+   "AxleCaps": {
+    "Center": [
+     0.0,
+     3.84,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     160,
+     165,
+     170
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.685,
+     0.474,
+     0.474
+    ],
+    "Triangles": 312
+   },
+   "Base": {
+    "Center": [
+     0.0,
+     0.23,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     60,
+     65,
+     71
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     2.94,
+     0.46,
+     2.28
+    ],
+    "Triangles": 44
+   },
+   "Bearing": {
+    "Center": [
+     0.0,
+     3.735,
+     0.0
+    ],
+    "Collide": "None",
+    "Color": [
+     71,
+     76,
+     83
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     1.68,
+     0.99,
+     1.43
+    ],
+    "Triangles": 108
+   },
    "Box": {
     "Center": [
      0.0,
-     1.725,
+     1.815,
      0.0
     ],
     "Collide": "Boxes",
     "Color": [
-     236,
-     178,
-     30
+     233,
+     164,
+     33
     ],
     "Material": "SmoothPlastic",
     "Shadow": false,
     "Size": [
-     3.0,
-     3.45,
-     2.2
+     2.68,
+     2.99,
+     2.06
     ],
-    "Triangles": 140
-   },
-   "Knob": {
-    "Axis": [
-     1.0,
-     0.0,
-     0.0
-    ],
-    "Center": [
-     0.0,
-     6.18,
-     -0.93
-    ],
-    "Collide": "None",
-    "Color": [
-     190,
-     38,
-     34
-    ],
-    "Material": "SmoothPlastic",
-    "Motion": "Hinge",
-    "Pivot": [
-     0.0,
-     3.7,
-     0.0
-    ],
-    "Range": 40.0,
-    "Shadow": false,
-    "Size": [
-     0.7228,
-     0.76,
-     0.76
-    ],
-    "Triangles": 80
+    "Triangles": 92
    },
    "Lever": {
     "Axis": [
@@ -13534,59 +13738,80 @@
     ],
     "Center": [
      0.0,
-     4.7646,
-     -0.3596
+     4.854,
+     -0.339
     ],
     "Collide": "None",
     "Color": [
-     72,
-     76,
-     82
+     255,
+     255,
+     255
     ],
-    "Material": "Metal",
+    "Material": "SmoothPlastic",
     "Motion": "Hinge",
     "Pivot": [
      0.0,
-     3.7,
+     3.84,
      0.0
     ],
     "Range": 40.0,
     "Shadow": false,
     "Size": [
-     0.9,
-     2.7692,
-     1.3431
+     1.7,
+     2.566,
+     1.216
     ],
-    "Triangles": 132
+    "Triangles": 516
    },
-   "Trim": {
+   "Panel": {
     "Center": [
      0.0,
-     2.35,
-     -0.09
+     1.59,
+     -0.894
     ],
-    "Collide": "Boxes",
+    "Collide": "None",
     "Color": [
-     34,
-     35,
-     38
+     65,
+     69,
+     73
     ],
-    "Material": "SmoothPlastic",
+    "Material": "Metal",
     "Shadow": false,
     "Size": [
-     1.8,
-     2.7,
-     1.68
+     1.34,
+     1.68,
+     0.18
     ],
-    "Triangles": 88
+    "Triangles": 44
+   },
+   "PanelBolts": {
+    "Center": [
+     0.0,
+     1.59,
+     -0.957
+    ],
+    "Collide": "None",
+    "Color": [
+     160,
+     165,
+     170
+    ],
+    "Material": "Metal",
+    "Shadow": false,
+    "Size": [
+     0.242,
+     1.402,
+     0.19
+    ],
+    "Triangles": 248
    }
   },
   "Size": [
-   3.0,
-   6.56,
-   2.41
+   2.94,
+   6.137,
+   2.28
   ],
-  "Triangles": 440
+  "Triangles": 1364
  },
  "LogBench": {
   "Boxes": [

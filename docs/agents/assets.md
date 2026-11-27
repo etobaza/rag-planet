@@ -40,7 +40,7 @@ Rule these out up front in whatever describes or builds the asset, such as fully
 ## Uploading
 
 - Upload with `./scripts/sync-assets.ps1`, never bare `asphalt sync` (project settings deny it). It refuses to upload while any sound is not `.ogg` or is above -19 LUFS or -2 dBTP, then runs `asphalt sync`, which uploads new or changed files and rewrites `asphalt.lock.toml` and the modules in `src/shared/Assets`. Commit all of them; `check.ps1` runs the same audio check and fails until assets are synced.
-- Once files pass the moderation check, upload them without asking. If the user asks for batches or approval, upload step by step: list each batch's files, wait for their go-ahead, then sync. Asphalt uploads everything new or changed under `assets/`, so keep files that are not ready or not yet approved outside `assets/` until their batch.
+- Upload images and sounds after moderation checks unless the user asks to approve them first. For models, follow the explicit approval rule below. If the user asks to approve each batch, list its files and wait for their go-ahead. Asphalt uploads everything new or changed under `assets/`, so keep files outside it until they are ready for the approved batch.
 - Before the first sync, set `[creator]` in `asphalt.toml` to the user or group that owns the game. Asphalt needs an [Open Cloud API key](https://create.roblox.com/dashboard/credentials) for that creator with `asset:read` and `asset:write`, in the `ASPHALT_API_KEY` environment variable or a Git-ignored `.env` file at the project root (`ASPHALT_API_KEY=...`). Never commit the key, and never read or edit `.env` (project settings deny it).
 - `asphalt sync studio` writes paths that only work in your own Studio. Run `./scripts/sync-assets.ps1` before committing.
 

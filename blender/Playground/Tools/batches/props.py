@@ -1,44 +1,99 @@
 import math
 
-from propkit import beam, box, cyl, lathe, model, ring, rock, rod, span, sphere, torus
+import bmesh
 
-
-def square_band(y, half, height, inner):
-    return ring((0, y, 0), half * math.sqrt(2), inner * math.sqrt(2), height, seg=4, rot=(0, 45, 0))
+from propkit import beam, box, cyl, lathe, model, prism, ring, rock, rod, span, sphere, torus
 
 
 @model
 def ButtonPost(m):
-    post = m.part("Post", "Yellow")
-    post.add(box((0, 0.2, 0), (2.4, 0.4, 2.4), bevel=0.08))
-    post.add(box((0, 1.9, 0), (1.4, 3.2, 1.4), bevel=0.06))
-    post.add(box((0, 3.6, 0), (2.0, 0.5, 2.0), bevel=0.1))
-    stripe = m.part("Stripe", "Black", shadow=False)
-    stripe.add(square_band(1.2, 0.84, 0.45, 0.62), square_band(2.4, 0.84, 0.45, 0.62))
-    stripe.add(ring((0, 3.92, 0), 0.98, 0.84, 0.3, seg=20))
-    cap = m.part("Cap", "Red", collide="None", motion="Slide", axis=(0, -1, 0), pivot=(0, 3.85, 0), travel=0.35)
-    cap.add(lathe([(0.6, 3.75), (0.6, 4.05), (0.74, 4.1), (0.74, 4.25), (0.55, 4.42), (0.0, 4.48)], seg=20))
-    m.collide("Post", (0, 1.95, 0), (2.4, 3.9, 2.4))
+    housing = control_housing(m, "Post")
+    housing.cut(cyl((0, 3.13, 0), .66, .46, seg=24))
+
+    bezel = m.part("Bezel", "SteelDark", color=(71, 76, 83), collide="None", shadow=False, sharp=34)
+    bezel.add(box((0, 3.38, 0), (1.98, .23, 1.54), bevel=.075))
+    bezel.cut(cyl((0, 3.44, 0), .50, .50, seg=24))
+    shoulder = m.part("BezelShoulder", "SteelDark", color=(71, 76, 83), collide="None", shadow=False, sharp=34)
+    shoulder.add(lathe([(.56, 3.44), (.71, 3.44), (.70, 3.54), (.68, 3.61), (.56, 3.61)], seg=24, closed=True))
+
+    collar = m.part("Collar", "Steel", collide="None", shadow=False, sharp=34)
+    collar.add(lathe([(.51, 3.54), (.59, 3.54), (.61, 3.59), (.57, 3.72),
+                      (.50, 3.73), (.465, 3.69), (.465, 3.57)], seg=24, closed=True))
+    bolts = m.part("BezelBolts", "Steel", collide="None", shadow=False)
+    for x in (-.77, .77):
+        for z in (-.54, .54):
+            bolts.add(lathe([(.10, 3.29), (.10, 3.53), (.077, 3.553)], center=(x, 0, z), seg=12))
+
+    cap = m.part("Cap", "Red", color=(176, 32, 31), collide="None", motion="Slide", axis=(0, -1, 0),
+                 pivot=(0, 3.85, 0), travel=.35, sharp=38)
+    cap.add(lathe([
+        (.38, 3.55), (.38, 4.045), (.43, 4.10), (.70, 4.10),
+        (.79, 4.16), (.79, 4.33), (.72, 4.41), (.64, 4.44),
+    ], seg=24))
+    m.collide("Post", (0, 1.66, 0), (2.42, 3.32, 1.82))
+    m.collide("Post", (0, .23, 0), (2.94, .46, 2.28))
     m.marker("Button", (0, 4.4, 0), look=(0, 1, 0), up=(0, 0, -1))
     m.marker("Top", (0, 3.85, 0))
 
 
+def control_housing(m, part_name):
+    body = bmesh.new()
+    sections = []
+    profile = (
+        (0.32, 1.12, .84), (0.43, 1.20, .91), (2.64, 1.20, .91),
+        (2.82, 1.34, 1.03), (3.16, 1.34, 1.03), (3.31, 1.22, .91),
+    )
+    corner = 0.16
+    for height, x, z in profile:
+        outline = ((-x + corner, -z), (x - corner, -z), (x, -z + corner), (x, z - corner),
+                   (x - corner, z), (-x + corner, z), (-x, z - corner), (-x, -z + corner))
+        sections.append([body.verts.new((px, height, pz)) for px, pz in outline])
+    body.faces.new(sections[0])
+    for lower, upper in zip(sections, sections[1:]):
+        for index in range(len(lower)):
+            after = (index + 1) % len(lower)
+            body.faces.new((lower[index], lower[after], upper[after], upper[index]))
+    body.faces.new(list(reversed(sections[-1])))
+    housing = m.part(part_name, "Yellow", color=(233, 164, 33), sharp=32)
+    housing.add(body)
+
+    base = m.part("Base", "SteelDark", color=(60, 65, 71), collide="None", shadow=False, sharp=32)
+    base.add(box((0, .23, 0), (2.94, .46, 2.28), bevel=.14))
+
+    panel = m.part("Panel", "SteelDark", color=(65, 69, 73), collide="None", shadow=False, sharp=32)
+    panel.add(box((0, 1.59, -.894), (1.34, 1.68, .18), bevel=.073))
+    fasteners = m.part("PanelBolts", "Steel", collide="None", shadow=False)
+    for y in (1.01, 2.17):
+        fasteners.add(cyl((0, y, -.957), .121, .19, axis="Z", seg=16, bevel=.029))
+    return housing
+
+
 @model
 def LeverPost(m):
-    housing = m.part("Box", "Yellow")
-    housing.add(box((0, 0.2, 0), (3.0, 0.4, 2.2), bevel=0.08))
-    housing.add(box((0, 1.6, 0), (2.4, 2.8, 1.6), bevel=0.1))
-    housing.add(box((0, 3.2, 0), (2.8, 0.5, 2.0), bevel=0.1))
-    trim = m.part("Trim", "Black", shadow=False)
-    trim.add(box((0, 3.55, 0), (0.5, 0.3, 1.5), bevel=0.05))
-    trim.add(box((0, 1.6, -0.83), (1.8, 1.2, 0.2), bevel=0.04))
-    lever = m.part("Lever", "SteelDark", collide="None", motion="Hinge", axis=(1, 0, 0), pivot=(0, 3.7, 0), travel=40)
-    lever.add(cyl((0, 3.7, 0), 0.32, 0.9, axis="X", seg=14))
-    lever.add(rod((0, 3.7, 0), (0, 6.1, -0.9), 0.14, seg=10))
-    knob = m.part("Knob", "Red", collide="None", motion="Hinge", axis=(1, 0, 0), pivot=(0, 3.7, 0), travel=40, shadow=False)
-    knob.add(sphere((0, 6.18, -0.93), 0.38, subdiv=2))
-    m.collide("Box", (0, 1.8, 0), (3.0, 3.6, 2.2))
-    m.marker("Lever", (0, 5.2, -0.6))
+    control_housing(m, "Box")
+
+    pivot = (0, 3.84, 0)
+    bearing = m.part("Bearing", "SteelDark", color=(71, 76, 83), collide="None", shadow=False)
+    bearing.add(box((0, 3.35, 0), (1.68, .22, 1.43), bevel=.075))
+    ear = ((-.59, 3.37), (.59, 3.37), (.45, 3.75), (.31, 4.07), (.18, 4.23),
+           (-.18, 4.23), (-.31, 4.07), (-.45, 3.75))
+    axle_caps = m.part("AxleCaps", "Steel", collide="None", shadow=False)
+    for side in (-1, 1):
+        center = side * .61
+        bearing.add(prism(ear, center - .16, center + .16, axis="X", split=False))
+        axle_caps.add(cyl((side * .79, pivot[1], 0), .237, .105, axis="X", seg=20, bevel=.035))
+
+    grip = (0, 5.88, -.69)
+    lever = m.part("Lever", "SmoothPlastic", collide="None", motion="Hinge", axis=(1, 0, 0),
+                   pivot=pivot, travel=40, union=False, sharp=36,
+                   paint=lambda point, face, normal: (176, 32, 31) if face.y > 5.6 and abs(face.x) > .20 else (188, 197, 205))
+    lever.add(lathe([(.235, -.51), (.269, -.393), (.269, .393), (.235, .51)], center=pivot, axis="X", seg=20))
+    lever.add(rod((0, 3.98, -.047), (0, 5.80, -.663), .15, seg=16))
+    lever.add(lathe([(.156, -.85), (.224, -.799), (.257, -.72), (.257, .72), (.224, .799), (.156, .85)],
+                   center=grip, axis="X", seg=20))
+    m.collide("Box", (0, 1.66, 0), (2.42, 3.32, 1.82))
+    m.collide("Box", (0, .23, 0), (2.94, .46, 2.28))
+    m.marker("Lever", (0, 5.2, -.46))
 
 
 @model

@@ -27,7 +27,7 @@
 
 - Machines knock players down or bounce them but never damage them; only lava (8/s) and acid (4/s) surfaces hurt players.
 - Idle machines run no jobs: work starts from a prompt, a sensor touch or an attribute change and stops when done; active jobs tick at 10 Hz or less with capped body counts.
-- Moving parts move through `Motion` constraints, server-owned while running and anchored at rest; the server never writes CFrames every frame.
+- Machine mechanisms use server-owned `Motion` constraints. Control handles animate at their authored pivots on welds to anchored posts.
 - Zones never overlap and stay 8 studs inside the rim; `Layout.Sunken()` is the only source of holes for the server lawn and the client ground, walk slabs and far-ground pit lining (through `Site.Pits`). A hole's `Depth` must match its pit floor.
 - The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and shown only once it streams out. `tests/Pits.luau` checks cuts, slabs and lining.
 - Toys damage breakables by lowering a model's `Health` attribute or through `Props.Damage`.
