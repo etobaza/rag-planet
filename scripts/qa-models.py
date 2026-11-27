@@ -2,6 +2,7 @@ import argparse
 import math
 import sys
 import time
+from pathlib import Path
 
 import bmesh
 import bpy
@@ -391,13 +392,43 @@ def view_matrix(elevation, azimuth):
     return Matrix.Rotation(math.radians(elevation), 4, "X") @ Matrix.Rotation(math.radians(azimuth), 4, "Z")
 
 
-def sheet(objects, path, width=2400):
+def review_lighting(scene):
+    world = bpy.data.worlds.new("_QA_LitWorld")
+    if not world.use_nodes:
+        world.use_nodes = True
+    background = world.node_tree.nodes.get("Background")
+    background.inputs["Color"].default_value = (0.18, 0.21, 0.26, 1)
+    background.inputs["Strength"].default_value = 0.7
+    scene.world = world
+    lights = []
+    for direction, energy in (((-3, -4, 6), 2.1), ((4, -5, 2), 1.0), ((2, 3, 4), 1.1), ((-2, -3, -4), 0.65)):
+        data = bpy.data.lights.new("_QA_Sun", "SUN")
+        data.energy = energy
+        data.use_shadow = False
+        light = bpy.data.objects.new("_QA_Sun", data)
+        light.rotation_euler = (-Vector(direction)).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(light)
+        lights.append(light)
+    return world, lights
+
+
+def sheet(objects, path, width=2400, materials=False):
     scene = bpy.context.scene
     depsgraph = bpy.context.evaluated_depsgraph_get()
     meshes = [obj for obj in objects if obj.type == "MESH" and len(obj.data.polygons)]
     if not meshes:
         return
     frozen = [(obj, bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)) for obj in meshes]
+    vertex_colors = not materials and any(mesh.color_attributes.active_color for _, mesh in frozen)
+    if vertex_colors:
+        for _, mesh in frozen:
+            if mesh.color_attributes.active_color:
+                continue
+            colors = mesh.color_attributes.new(name="_QA_Tint", type="FLOAT_COLOR", domain="CORNER")
+            material = mesh.materials[0] if mesh.materials else None
+            tint = material.diffuse_color if material else (1, 1, 1, 1)
+            colors.data.foreach_set("color", np.tile(np.asarray(tint, dtype=np.float32), len(mesh.loops)))
+            mesh.color_attributes.active_color = colors
     groups = {}
     for obj, mesh in frozen:
         local = np.empty(len(mesh.vertices) * 3)
@@ -409,10 +440,11 @@ def sheet(objects, path, width=2400):
         points = np.concatenate([entry[2] for entry in groups[name]])
         centre = (points.min(axis=0) + points.max(axis=0)) / 2
         frames.append((groups[name], centre, float(np.linalg.norm(points - centre, axis=1).max()) or 1.0))
-    radius = max(frame[2] for frame in frames)
+    radius = 1.0 if materials else max(frame[2] for frame in frames)
     cell = radius * 2.2
     if len(frames) <= 6:
-        views = (view_matrix(25, -35), view_matrix(25, 145), view_matrix(0, 0), view_matrix(90, 0))
+        last = view_matrix(-25, 145) if materials else view_matrix(90, 0)
+        views = (view_matrix(25, -35), view_matrix(25, 145), view_matrix(0, 0), last)
         columns, rows = len(views), len(frames)
         slots = [(row, column, view) for row in range(rows) for column, view in enumerate(views)]
     else:
@@ -423,7 +455,13 @@ def sheet(objects, path, width=2400):
     for row, column, rotation in slots:
         members, centre, _ = frames[row] if len(frames) <= 6 else frames[row * columns + column]
         place = Matrix.Translation(((column - (columns - 1) / 2) * cell, 0, ((rows - 1) / 2 - row) * cell))
-        offset = place @ rotation @ Matrix.Translation(-Vector(centre))
+        if materials:
+            points = np.concatenate([entry[2] for entry in members]) @ np.asarray(rotation.to_3x3()).T
+            low, high = points.min(axis=0), points.max(axis=0)
+            extent = max(high[0] - low[0], high[2] - low[2], 0.01)
+            offset = place @ Matrix.Scale(1.8 / extent, 4) @ Matrix.Translation(-Vector((low + high) / 2)) @ rotation
+        else:
+            offset = place @ rotation @ Matrix.Translation(-Vector(centre))
         for obj, mesh, _ in members:
             copy = bpy.data.objects.new(f"_QA_{obj.name}", mesh)
             copy.matrix_world = offset @ obj.matrix_world
@@ -445,16 +483,21 @@ def sheet(objects, path, width=2400):
     shading = scene.display.shading
     saved = (scene.camera, render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, render.filepath, scene.view_settings.view_transform)
     saved_shading = (shading.light, shading.color_type, shading.show_cavity, shading.cavity_type, shading.show_backface_culling)
+    saved_world = scene.world
+    new_world, lights = None, []
+    if materials:
+        new_world, lights = review_lighting(scene)
     if scene.world is None:
-        scene.world = bpy.data.worlds.new("_QA_World")
+        new_world = bpy.data.worlds.new("_QA_World")
+        scene.world = new_world
     world_color = tuple(scene.world.color)
     scene.camera = camera
-    render.engine = "BLENDER_WORKBENCH"
+    render.engine = "BLENDER_EEVEE" if materials else "BLENDER_WORKBENCH"
     render.resolution_x, render.resolution_y, render.resolution_percentage = width, max(1, round(width * rows / columns)), 100
     render.filepath = str(path)
-    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.view_transform = "AgX" if materials else "Standard"
     shading.light = "STUDIO"
-    shading.color_type = "VERTEX" if any(len(mesh.color_attributes) for _, mesh in frozen) else "MATERIAL"
+    shading.color_type = "VERTEX" if vertex_colors else "MATERIAL"
     shading.show_cavity = True
     shading.cavity_type = "BOTH"
     shading.show_backface_culling = True
@@ -464,6 +507,13 @@ def sheet(objects, path, width=2400):
         bpy.ops.render.render(write_still=True)
     finally:
         scene.world.color = world_color
+        scene.world = saved_world
+        if new_world:
+            bpy.data.worlds.remove(new_world)
+        for light in lights:
+            data = light.data
+            bpy.data.objects.remove(light, do_unlink=True)
+            bpy.data.lights.remove(data)
         scene.camera, render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, render.filepath, scene.view_settings.view_transform = saved
         shading.light, shading.color_type, shading.show_cavity, shading.cavity_type, shading.show_backface_culling = saved_shading
         for obj in hidden:
@@ -487,16 +537,48 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--label", default=None)
     parser.add_argument("--sheet", default=None)
+    parser.add_argument("--material-sheet", type=Path)
+    parser.add_argument("--collection", action="append", default=[])
+    parser.add_argument("--glb")
     parser.add_argument("--width", type=int, default=2400)
     parser.add_argument("--part", default="0/1")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
+    if options.glb:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=options.glb)
     scene = bpy.context.scene
     objects = exported_meshes(scene, bpy.context.view_layer)
+    groups = {}
+    for obj in objects:
+        groups.setdefault(group_of(obj, scene), []).append(obj)
+    if options.collection:
+        missing = set(options.collection) - groups.keys()
+        if missing:
+            print(f"[error] No visible meshes in collections: {', '.join(sorted(missing))}", flush=True)
+            raise SystemExit(2)
+        groups = {name: members for name, members in groups.items() if name in options.collection}
+        objects = [obj for members in groups.values() for obj in members]
+    if options.glb:
+        if not objects:
+            print("[error] GLB has no visible meshes", flush=True)
+            raise SystemExit(2)
+        uv_count = sum(bool(obj.data.uv_layers) for obj in objects)
+        images = sorted({node.image.name for obj in objects for mat in obj.data.materials
+                         if mat and mat.node_tree for node in mat.node_tree.nodes if node.type == "TEX_IMAGE" and node.image})
+        print(f"[input] {uv_count}/{len(objects)} meshes with UVs, texture images: {', '.join(images) or 'none'}", flush=True)
     label = options.label or bpy.path.display_name_from_filepath(bpy.data.filepath) or scene.name
     part, parts = (int(value) for value in options.part.split("/"))
     problems = check(objects, label, part, parts)
     if options.sheet and part == 0:
         sheet(objects, options.sheet, options.width)
+    if options.material_sheet and part == 0:
+        names = sorted(groups, key=lambda name: name or "")
+        for page, start in enumerate(range(0, len(names), 6), start=1):
+            path = options.material_sheet
+            if len(names) > 6:
+                path = path.with_stem(f"{path.stem}_{page:02}")
+            members = [obj for name in names[start:start + 6] for obj in groups[name]]
+            sheet(members, path, width=2800, materials=True)
     if problems:
         raise SystemExit(1)
 

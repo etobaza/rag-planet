@@ -31,6 +31,7 @@
 - Zones never overlap and stay 8 studs inside the rim; `Layout.Sunken()` is the only source of holes for the server lawn and the client ground, walk slabs and far-ground pit lining (through `Site.Pits`). A hole's `Depth` must match its pit floor.
 - The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and shown only once it streams out. `tests/Pits.luau` checks cuts, slabs and lining.
 - Toys damage breakables by lowering a model's `Health` attribute or through `Props.Damage`.
+- Detonating a playground barrel releases its lid and four curved shell pieces under the shared debris allowance. Fragments expire after four seconds and clear on reset. The intact prop respawns after one second.
 - Client playground presentation is event-driven: tags, attribute signals and one-shot timers; the only loop is `Smoulder`'s 1 Hz distance check while a plume exists.
 
 ## Common changes

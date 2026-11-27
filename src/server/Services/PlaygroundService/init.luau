@@ -184,6 +184,9 @@ function PlaygroundService.Start(_self: any)
 	context.Overlap.MaxParts = 200
 	local kit = script:FindFirstChild("Kit")
 	context.Kit = if kit and kit:IsA("ModuleScript") then (require :: any)(kit) else nil
+	if context.Kit then
+		context.Kit.Preload({ "ExplosiveBarrelFragments" })
+	end
 	for _, zone in Layout.Zones do
 		context.Zones[zone.Name] = zone
 	end

@@ -2,6 +2,7 @@
 
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Textures = require(ReplicatedStorage.Assets.Images).Playground :: { [string]: string }
 local PlaygroundKit = require(ReplicatedStorage.Sandbox.PlaygroundKit)
 local ModelLibrary = require(script.Parent.Parent.Parent.Utils.ModelLibrary)
 
@@ -58,6 +59,10 @@ local function dress(part: MeshPart, spec: PlaygroundKit.Part)
 	part.Anchored = true
 	part.Material = spec.Material
 	part.Color = spec.Color
+	local texture = spec.Texture
+	if texture then
+		part.TextureID = Textures[texture]
+	end
 	part.Transparency = spec.Transparency or 0
 	part.CastShadow = spec.Shadow
 	part.CollisionGroup = group

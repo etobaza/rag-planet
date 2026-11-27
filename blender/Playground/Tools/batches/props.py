@@ -80,19 +80,6 @@ def Barrel(m):
 
 
 @model
-def ExplosiveBarrel(m):
-    body = m.part("Drum", "Red", color=(176, 34, 28))
-    drum(body, 4.0, 1.4, (0.7, 3.3))
-    band = m.part("Band", "Yellow", collide="None", shadow=False)
-    band.add(ring((0, 2.0, 0), 1.56, 1.3, 1.0, seg=20))
-    lid = m.part("Lid", "SteelDark", collide="None", shadow=False)
-    lid.add(ring((0, 4.0, 0), 1.38, 1.1, 0.24, seg=20))
-    lid.add(cyl((0.6, 4.05, 0.3), 0.22, 0.2, seg=10))
-    m.collide("Drum", (0, 2, 0), (2.8, 4, 2.8))
-    m.marker("Top", (0, 4.1, 0), look=(0, 1, 0), up=(0, 0, -1))
-
-
-@model
 def Pallet(m):
     pallet = m.part("Pallet", "Wood", material="WoodPlanks", color=(186, 150, 104))
     for x in (-1.85, 0, 1.85):

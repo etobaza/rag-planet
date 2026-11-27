@@ -55,7 +55,7 @@
     }
   },
   "Playground": {
-    "blend": "ff9e096b95f9411ad68066c194d6e622996c94227e72913580e7b02e81246a3b",
+    "blend": "68dabb59da40378f05cd8fdef93960c1889569e6cb33b9b345375036ed407f82",
     "exports": {
       "assets/models/Playground/AcidVat.fbx": "8255080fe967e6bfe2aa7fb9100a72d56ef007efbc600fb7d94839bb5e10544b",
       "assets/models/Playground/ArmArena.fbx": "70150c4c1ae7ff764a2940458670c02cf2fcf86f6d702a36c59d9a370bf7a203",
@@ -87,7 +87,8 @@
       "assets/models/Playground/ElevatorCar.fbx": "fb668721ac718af961a799044fa68a7cda7999c811e5ebc1a9047cf2a17abd8f",
       "assets/models/Playground/ElevatorHead.fbx": "4334dce7ac73ccf69afd17482c10202a150f732475b56b6592b75b530159f7cc",
       "assets/models/Playground/ElevatorMast.fbx": "d5eef55140f081b1305bad91e5b97db517d25e6adb909cb66e2f7a5a37b28877",
-      "assets/models/Playground/ExplosiveBarrel.fbx": "a07c83b8d4335589b71cb97e2edd2dfa9599f145accf28deb36db635ce6f6de8",
+      "assets/models/Playground/ExplosiveBarrel.fbx": "5e093f256989d316b5b1be99ed18e058da99143ddee4082792e21f56ebfdad9b",
+      "assets/models/Playground/ExplosiveBarrelFragments.fbx": "585f88af465e63c45532e9e4993f4584ff8db820c13c0eb58aac08b433d6529c",
       "assets/models/Playground/Fan.fbx": "7f7387628f1c9a125373d886b24aa55649f83e8b270828e15f4347c5ed5ac781",
       "assets/models/Playground/FightRing.fbx": "8307711afac7be05e62b4be41845089d1aec83ae840e62c056c333d36cb02e9d",
       "assets/models/Playground/GrandPiano.fbx": "202e26ae02fd6e9f3eab286033974b66abaf65cb31cdce1fb935a69a518bd65a",

@@ -71,6 +71,8 @@ export type Loose = {
 	Health: number,
 	Explosive: boolean,
 	Exploding: boolean,
+	Fragments: Model?,
+	Origin: CFrame,
 	Splintered: boolean,
 	BrokenAt: number?,
 	Patient: boolean,

@@ -35,6 +35,9 @@ local Images = {
 		Shadow = "rbxassetid://85111390854693",
 		Tools = "rbxassetid://95070783478356",
 	},
+	Playground = {
+		ExplosiveBarrelAlbedo = "rbxassetid://94396294339418",
+	},
 	Water = {
 		Foam = "rbxassetid://126987512013482",
 		Ripples = "rbxassetid://133552050115381",

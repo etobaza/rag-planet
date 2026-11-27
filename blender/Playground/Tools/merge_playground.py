@@ -13,21 +13,36 @@ DATA = os.path.join(ASSET, "Source", "Playground.json")
 
 
 def main():
-    batches = sys.argv[sys.argv.index("--") + 1 :]
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    arguments = sys.argv[sys.argv.index("--") + 1 :]
+    update = "--update" in arguments
+    batches = [argument for argument in arguments if argument != "--update"]
+    if update:
+        bpy.ops.wm.open_mainfile(filepath=MASTER)
+        with open(DATA, encoding="utf-8") as handle:
+            kit = json.load(handle)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        kit = {}
     scene = bpy.context.scene
     scene.unit_settings.system = "NONE"
     scene.unit_settings.scale_length = 1.0
     scene["export_split"] = True
-    kit = {}
     collections = []
+    merged = set()
     for batch in sorted(batches):
         path = os.path.join(SCRATCH, batch + ".blend")
         with open(os.path.join(SCRATCH, batch + ".json"), encoding="utf-8") as handle:
             data = json.load(handle)
-        duplicate = set(data) & set(kit)
+        duplicate = set(data) & merged
         if duplicate:
             raise SystemExit(f"[merge] duplicate models {sorted(duplicate)} in {batch}")
+        if update:
+            for collection in list(scene.collection.children):
+                if collection.name in data:
+                    for obj in list(collection.all_objects):
+                        bpy.data.objects.remove(obj, do_unlink=True)
+                    bpy.data.collections.remove(collection)
+        merged.update(data)
         kit.update(data)
         with bpy.data.libraries.load(path, link=False) as (source, target):
             target.collections = [name for name in source.collections if name in data]

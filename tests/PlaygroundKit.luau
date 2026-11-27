@@ -105,10 +105,18 @@ local required = {
 	"Bench",
 	"Crate",
 	"ExplosiveBarrel",
+	"ExplosiveBarrelFragments",
 	"Pallet",
 }
 for _, name in required do
 	assert(PlaygroundKit[name], `missing kit model {name}`)
+end
+local barrel = PlaygroundKit.ExplosiveBarrel
+assert(barrel.Parts.Drum.Texture == "ExplosiveBarrelAlbedo", "barrel warning must be painted on the drum")
+assert(not barrel.Parts.Warning, "barrel warning must use the drum texture")
+for _, name in { "Lid", "Shell1", "Shell2", "Shell3", "Shell4" } do
+	local piece = PlaygroundKit.ExplosiveBarrelFragments.Parts[name]
+	assert(piece and piece.Collide == "Mesh", `barrel fragment {name} must be a physical mesh`)
 end
 
 local motions = { Spin = true, Hinge = true, Slide = true }

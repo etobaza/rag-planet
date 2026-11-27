@@ -9,6 +9,7 @@ local Jobs = require(script.Parent.Parent.Jobs)
 local Shape = require(script.Parent.Parent.Shape)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Types = require(script.Parent.Parent.Types)
+local Debris = require(script.Parent.Debris)
 local Materials = require(script.Parent.Materials)
 local Pieces = require(script.Parent.Pieces)
 local PropTypes = require(script.Parent.Types)
@@ -33,6 +34,8 @@ local blastDamage = 62
 local blastSpeed = 135
 local blastCap = 62
 local watchRange = 45
+local fragmentKit = "ExplosiveBarrelFragments"
+local fragmentLife = 4
 
 local function single(_zone: Types.Zone, random: Random): { CFrame }
 	return { CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0) }
@@ -257,6 +260,61 @@ local function splinter(state: State, item: Item)
 	keeper(state)
 end
 
+local function clearFragments(item: Item)
+	local fragments = item.Fragments
+	if fragments then
+		fragments:Destroy()
+		item.Fragments = nil
+	end
+end
+
+local function burst(state: State, item: Item, token: number, origin: CFrame, velocity: Vector3)
+	local kit = state.Context.Kit
+	if token ~= item.Token or not item.Exploding or not kit or not Debris.Room(state) then
+		return
+	end
+	local fragments: Model? = kit.Spawn(fragmentKit, origin, state.Folder)
+	if not fragments then
+		return
+	end
+	if
+		token ~= item.Token
+		or not item.Exploding
+		or not item.Model.Parent
+		or Materials.Take(state.Bucket, os.clock(), 5) < 5
+	then
+		fragments:Destroy()
+		return
+	end
+	clearFragments(item)
+	item.Fragments = fragments
+	local random = state.Context.Random
+	local root = fragments.PrimaryPart
+	for _, part in fragments:GetChildren() do
+		if not part:IsA("BasePart") or part == root then
+			continue
+		end
+		part.CollisionGroup = "SandboxDebris"
+		part.CanTouch = false
+		part.Anchored = false
+		part:SetNetworkOwner(nil)
+		local offset = origin:PointToObjectSpace(part.Position)
+		local radial = origin:VectorToWorldSpace(Vector3.new(offset.X, 0, offset.Z))
+		local lid = part.Name == "Lid"
+		local lateral = if lid or radial.Magnitude < 0.01 then origin.RightVector else radial.Unit
+		part.AssemblyLinearVelocity = velocity * 0.3
+			+ lateral * (if lid then 5 else random:NextNumber(15, 23))
+			+ Vector3.yAxis * (if lid then 30 else random:NextNumber(13, 24))
+		part.AssemblyAngularVelocity =
+			Vector3.new(random:NextNumber(-7, 7), random:NextNumber(-6, 6), random:NextNumber(-7, 7))
+	end
+	task.delay(fragmentLife, function()
+		if item.Fragments == fragments then
+			clearFragments(item)
+		end
+	end)
+end
+
 function Loose.Detonate(state: State, item: Item, by: Player?, delay: number)
 	if item.Exploding or item.Splintered then
 		return
@@ -273,6 +331,8 @@ function Loose.Detonate(state: State, item: Item, by: Player?, delay: number)
 			return
 		end
 		local center = item.Main.Position
+		local origin = item.Main.CFrame * item.Origin
+		local velocity = item.Main.AssemblyLinearVelocity
 		Pieces.Hide(item.Parts)
 		local combat = context.Services.CombatService
 		combat.Hits.Explode(
@@ -288,6 +348,7 @@ function Loose.Detonate(state: State, item: Item, by: Player?, delay: number)
 		Crowd.Fx(context, Wire.Smoke, center, Vector3.yAxis, 14)
 		Crowd.Shake(context, center, 0.55)
 		Crowd.Seen(context, center, "Blast", 90, nil)
+		task.defer(burst, state, item, token, origin, velocity)
 		if by then
 			context.Stunt(by, "Barrel")
 		end
@@ -369,6 +430,8 @@ local function build(state: State, zone: Types.Zone, kind: Kind, offset: CFrame,
 		Health = max,
 		Explosive = kind.Explosive,
 		Exploding = false,
+		Fragments = nil,
+		Origin = main.CFrame:ToObjectSpace(model:GetPivot()),
 		Splintered = false,
 		BrokenAt = nil,
 		Patient = kind.Patient,
@@ -420,12 +483,14 @@ function Loose.Build(state: State, zone: Types.Zone): Types.Machine?
 		Reset = function()
 			for _, item in items do
 				item.Token += 1
+				clearFragments(item)
 				Loose.Home(item)
 			end
 		end,
 		Stop = function()
 			for _, item in items do
 				item.Token += 1
+				clearFragments(item)
 				for _, connection in item.Connections do
 					connection:Disconnect()
 				end

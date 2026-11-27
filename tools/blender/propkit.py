@@ -477,7 +477,7 @@ def wheel(center, radius, width, axis="X", seg=20):
 
 
 class Part:
-    def __init__(self, model, name, key, color=None, material=None, collide="Boxes", motion=None, axis=None, pivot=None, travel=0, union=True, transparency=0.0, shadow=None, qa_allow=None, sharp=None):
+    def __init__(self, model, name, key, color=None, material=None, collide="Boxes", motion=None, axis=None, pivot=None, travel=0, union=True, transparency=0.0, shadow=None, qa_allow=None, sharp=None, paint=None, texture=None):
         self.model = model
         self.name = name
         self.material, self.color = palette(key, color, material)
@@ -492,6 +492,8 @@ class Part:
         self.shadow = shadow
         self.qa_allow = qa_allow
         self.sharp = sharp
+        self.paint = paint
+        self.texture = texture
         self.pieces = []
         self.cutters = []
 
@@ -563,6 +565,49 @@ def _material(key, material, color):
     linear = [((c / 255) ** 2.2) for c in color]
     made.diffuse_color = (*linear, 1.0)
     return made
+
+
+def _paint_material(mesh, paint):
+    mesh.update()
+    layer = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+    values = np.empty((len(mesh.loops), 4), dtype=np.float32)
+    for face in mesh.polygons:
+        for index in face.loop_indices:
+            point = mesh.vertices[mesh.loops[index].vertex_index].co
+            rgb = paint(point, face.center, face.normal)
+            values[index] = (*(min(255, max(0, channel)) / 255 for channel in rgb), 1.0)
+    layer.data.foreach_set("color_srgb", values.ravel())
+    mesh.color_attributes.active_color = layer
+    mesh.color_attributes.render_color_index = mesh.color_attributes.find(layer.name)
+    material = bpy.data.materials.get("PaintedVertices")
+    if not material:
+        material = bpy.data.materials.new("PaintedVertices")
+        material.use_nodes = True
+        nodes = material.node_tree.nodes
+        attribute = nodes.new("ShaderNodeVertexColor")
+        attribute.layer_name = layer.name
+        shader = nodes.get("Principled BSDF")
+        shader.inputs["Roughness"].default_value = .48
+        material.node_tree.links.new(attribute.outputs["Color"], shader.inputs["Base Color"])
+    return material
+
+
+def _texture_material(image):
+    material = bpy.data.materials.get(image.name)
+    if material:
+        return material
+    material = bpy.data.materials.new(image.name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.interpolation = "Linear"
+    nodes.active = texture
+    shader = nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value = .72
+    shader.inputs["Specular IOR Level"].default_value = .22
+    material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+    return material
 
 
 def _object(name, bm, collection):
@@ -680,12 +725,18 @@ def build(spec_name, collection, scratch):
         if len(obj.data.polygons) == 0:
             raise ValueError(f"{spec_name}.{part.name} is empty after booleans")
         _clean(obj, part.sharp)
+        if part.texture:
+            material = _texture_material(part.texture)
+        elif part.paint:
+            material = _paint_material(obj.data, part.paint)
+        else:
+            material = _material(part.key, part.material, part.color)
         obj.data.transform(TO_BLENDER)
         obj.data.update()
         scratch.objects.unlink(obj)
         collection.objects.link(obj)
         obj.data.materials.clear()
-        obj.data.materials.append(_material(part.key, part.material, part.color))
+        obj.data.materials.append(material)
         if part.qa_allow:
             obj["qa_allow"] = part.qa_allow
         points = np.empty(len(obj.data.vertices) * 3)
@@ -696,7 +747,7 @@ def build(spec_name, collection, scratch):
         triangles = sum(len(p.vertices) - 2 for p in obj.data.polygons)
         entry = {
             "Material": part.material,
-            "Color": list(part.color),
+            "Color": [255, 255, 255] if part.paint or part.texture else list(part.color),
             "Collide": part.collide,
             "Center": [round(float(v), 4) for v in (low + high) / 2],
             "Size": [round(float(v), 4) for v in high - low],
@@ -709,6 +760,8 @@ def build(spec_name, collection, scratch):
             entry["Range"] = float(part.travel)
         if part.transparency:
             entry["Transparency"] = part.transparency
+        if part.texture:
+            entry["Texture"] = part.texture.name
         shadow = part.shadow if part.shadow is not None else max(high - low) >= 3.5
         entry["Shadow"] = bool(shadow)
         data["Parts"][part.name] = entry
@@ -791,7 +844,7 @@ def preview(groups, path, columns=None, cell_px=420, elevation=25, azimuth=-35):
     scene.view_settings.view_transform = "Standard"
     shading = scene.display.shading
     shading.light = "STUDIO"
-    shading.color_type = "MATERIAL"
+    shading.color_type = "VERTEX" if all(len(o.data.color_attributes) for group in groups.values() for o in group) else "MATERIAL"
     shading.show_cavity = True
     shading.cavity_type = "BOTH"
     shading.show_backface_culling = True

@@ -4,6 +4,7 @@ import struct
 import sys
 
 import bpy
+from io_scene_fbx.parse_fbx import parse
 from mathutils import Vector
 
 TRIANGLE_LIMIT = 20000
@@ -132,7 +133,13 @@ def same_geometry(path_a, path_b):
     with open(path_a, "rb") as file_a, open(path_b, "rb") as file_b:
         data_a, data_b = file_a.read(), file_b.read()
     end_a, end_b = first_node_end(data_a), first_node_end(data_b)
-    return end_a is not None and end_b is not None and data_a[end_a:] == data_b[end_b:]
+    if end_a is None or end_b is None:
+        return False
+    if data_a[end_a:] == data_b[end_b:]:
+        return True
+    first, first_version = parse(path_a)
+    second, second_version = parse(path_b)
+    return first_version == second_version and first.elems[1:] == second.elems[1:]
 
 
 def export(objects, view_layer, path):

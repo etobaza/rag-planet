@@ -63,6 +63,8 @@ def part(name, entry):
     ]
     if entry.get("Transparency"):
         fields.append(f"Transparency = {number(entry['Transparency'])}")
+    if entry.get("Texture"):
+        fields.append(f'Texture = "{entry["Texture"]}"')
     if entry.get("Motion"):
         fields.append(f'Motion = "{entry["Motion"]}"')
         fields.append(f"Axis = {vector(entry['Axis'])}")
@@ -110,6 +112,7 @@ export type Part = {
 \tSize: Vector3,
 \tShadow: boolean,
 \tTransparency: number?,
+\tTexture: string?,
 \tMotion: string?,
 \tAxis: Vector3?,
 \tPivot: Vector3?,
