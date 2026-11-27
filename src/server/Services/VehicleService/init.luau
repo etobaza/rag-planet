@@ -230,6 +230,7 @@ local function watch(vehicle: Vehicle)
 	table.insert(
 		list,
 		vehicle.DriverSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			Seating.PlayerCollision(vehicle.DriverSeat, vehicle.DriverSeat.Occupant)
 			driverChanged(vehicle)
 		end)
 	)
@@ -237,6 +238,7 @@ local function watch(vehicle: Vehicle)
 		table.insert(
 			list,
 			seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+				Seating.PlayerCollision(seat, seat.Occupant)
 				refreshPrompts(vehicle)
 				if not occupied(vehicle) then
 					vehicle.EmptySince = os.clock()
@@ -268,6 +270,9 @@ local function unwatch(vehicle: Vehicle)
 			connection:Disconnect()
 		end
 		watched[vehicle.Model] = nil
+	end
+	for _, seat in Seating.Seats(vehicle) do
+		Seating.PlayerCollision(seat, nil)
 	end
 end
 

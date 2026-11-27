@@ -21,8 +21,10 @@ def blender():
 
 def run(exe, name):
     out = os.path.join(SCRATCH, name + ".blend")
-    preview = os.path.join(SCRATCH, name + ".png")
-    result = subprocess.run([exe, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(TOOLS, "build_vehicles.py"), "--", name, out, preview], capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED="0"))
+    args = [exe, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(TOOLS, "build_vehicles.py"), "--", name, out]
+    if "--preview" in sys.argv:
+        args.append(os.path.join(SCRATCH, name + ".png"))
+    result = subprocess.run(args, capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1"))
     keep = ("[defect", "[mesh", "[qa", "[note", "Traceback", "  File", "Error", "ValueError", "AttributeError", "TypeError", "NameError", "KeyError", "IndexError")
     return name, result.returncode, [line for line in (result.stdout + result.stderr).splitlines() if line.startswith(keep)]
 

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Structure = require(ReplicatedStorage.World.Structure)
 local Catalog = require(script.Parent.Kit.Catalog)
@@ -125,11 +126,7 @@ local function plume(holder: Instance): Attachment
 	local nozzle = Instance.new("Attachment")
 	local steam = Instance.new("ParticleEmitter")
 	steam.Name = "Steam"
-	steam.Texture = Images.Effects.DustPuffs
-	steam.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
-	steam.FlipbookMode = Enum.ParticleFlipbookMode.Loop
-	steam.FlipbookFramerate = NumberRange.new(0)
-	steam.FlipbookStartRandom = true
+	ParticleTexture.Apply(steam, Images.Effects.DustPuffs)
 	steam.Rate = 8
 	steam.Lifetime = NumberRange.new(2.5, 4)
 	steam.Speed = NumberRange.new(4, 7)

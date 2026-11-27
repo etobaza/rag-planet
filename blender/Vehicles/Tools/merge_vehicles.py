@@ -8,10 +8,19 @@ ASSET = os.path.dirname(TOOLS)
 ROOT = os.path.abspath(os.path.join(ASSET, "..", ".."))
 SCRATCH = os.path.join(ROOT, ".cache", "vehicles-build")
 MASTER = os.path.join(ASSET, "Source", "Vehicles.blend")
+sys.dont_write_bytecode = True
+sys.path.insert(0, TOOLS)
+
+from review_vehicles import add_review_scenes
 
 
 def main():
     names = sys.argv[sys.argv.index("--") + 1 :]
+    destination = MASTER
+    if "--output" in names:
+        index = names.index("--output")
+        destination = names[index + 1]
+        names = names[:index]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "NONE"
@@ -26,11 +35,10 @@ def main():
             count += len(collection.all_objects)
     for library in list(bpy.data.libraries):
         bpy.data.libraries.remove(library)
-    os.makedirs(os.path.dirname(MASTER), exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=MASTER, compress=True)
-    leftover = MASTER + "1"
-    if os.path.exists(leftover):
-        os.remove(leftover)
+    add_review_scenes(scene, names)
+    os.makedirs(os.path.dirname(destination), exist_ok=True)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=destination, compress=True)
     print(f"[merge] {len(names)} vehicles, {count} meshes", flush=True)
 
 

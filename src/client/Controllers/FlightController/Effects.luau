@@ -3,13 +3,13 @@
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Geometry = require(script.Parent.Geometry)
 local Pace = require(script.Parent.Pace)
 
 type Recipe = {
 	Image: string,
-	Grid: number,
 	Play: number?,
 	Life: { number },
 	Speed: { number },
@@ -49,7 +49,6 @@ local foam = Color3.fromRGB(226, 240, 246)
 local recipes: { [string]: Recipe } = {
 	Spray = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 0.9, 1.6 },
 		Speed = { 40, 110 },
 		Spread = 50,
@@ -64,7 +63,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Splash = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 1.2, 2 },
 		Speed = { 90, 210 },
 		Spread = 16,
@@ -79,7 +77,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Skim = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 0.5, 1 },
 		Speed = { 12, 34 },
 		Spread = 75,
@@ -94,7 +91,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Dust = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 2.2, 3.6 },
 		Speed = { 50, 130 },
 		Spread = 42,
@@ -109,7 +105,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Surge = {
 		Image = "DustBillows",
-		Grid = 2,
 		Life = { 5, 7.5 },
 		Speed = { 60, 120 },
 		Spread = 14,
@@ -124,7 +119,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Haze = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 9, 13 },
 		Speed = { 3, 9 },
 		Spread = 80,
@@ -138,7 +132,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Chunks = {
 		Image = "Debris",
-		Grid = 4,
 		Life = { 1.6, 2.8 },
 		Speed = { 60, 190 },
 		Spread = 55,
@@ -154,7 +147,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Glass = {
 		Image = "GlassShards",
-		Grid = 4,
 		Life = { 1.2, 2.2 },
 		Speed = { 70, 210 },
 		Spread = 60,
@@ -171,7 +163,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Sparks = {
 		Image = "Sparks",
-		Grid = 2,
 		Life = { 0.3, 0.8 },
 		Speed = { 110, 320 },
 		Spread = 50,
@@ -186,7 +177,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Flash = {
 		Image = "Flare",
-		Grid = 1,
 		Life = { 0.12, 0.2 },
 		Speed = { 0, 0 },
 		Spread = 0,
@@ -201,7 +191,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Blast = {
 		Image = "Fireball",
-		Grid = 4,
 		Play = -1,
 		Life = { 0.9, 1.3 },
 		Speed = { 6, 24 },
@@ -216,7 +205,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Ring = {
 		Image = "ShockRing",
-		Grid = 1,
 		Life = { 0.9, 1.2 },
 		Speed = { 0.5, 0.5 },
 		Spread = 0,
@@ -229,7 +217,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Paper = {
 		Image = "Paper",
-		Grid = 4,
 		Play = 11,
 		Life = { 6, 10 },
 		Speed = { 30, 100 },
@@ -246,7 +233,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Plume = {
 		Image = "SmokeRoll",
-		Grid = 4,
 		Life = { 5, 7.5 },
 		Speed = { 16, 28 },
 		Spread = 12,
@@ -263,7 +249,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Fire = {
 		Image = "Flames",
-		Grid = 4,
 		Play = 18,
 		Life = { 0.55, 0.9 },
 		Speed = { 5, 11 },
@@ -277,7 +262,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Embers = {
 		Image = "Sparks",
-		Grid = 2,
 		Life = { 1.4, 2.6 },
 		Speed = { 12, 30 },
 		Spread = 35,
@@ -293,7 +277,6 @@ local recipes: { [string]: Recipe } = {
 	},
 	Wake = {
 		Image = "DustPuffs",
-		Grid = 4,
 		Life = { 1.1, 1.7 },
 		Speed = { 4, 14 },
 		Spread = 180,
@@ -317,20 +300,9 @@ end
 
 local function forge(recipe: Recipe, parent: Attachment): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
-	local play = recipe.Play or 0
 	local spin, roll = recipe.Spin or 0, recipe.Roll or 0
 	emitter.Enabled = false
-	emitter.Texture = (Images.Effects :: { [string]: string })[recipe.Image]
-	if recipe.Grid > 1 then
-		emitter.FlipbookLayout = if recipe.Grid == 2
-			then Enum.ParticleFlipbookLayout.Grid2x2
-			else Enum.ParticleFlipbookLayout.Grid4x4
-		emitter.FlipbookMode = if play < 0
-			then Enum.ParticleFlipbookMode.OneShot
-			else Enum.ParticleFlipbookMode.Loop
-		emitter.FlipbookFramerate = NumberRange.new(math.max(play, 0))
-		emitter.FlipbookStartRandom = play >= 0
-	end
+	ParticleTexture.Apply(emitter, (Images.Effects :: { [string]: string })[recipe.Image], recipe.Play)
 	emitter.Lifetime = NumberRange.new(recipe.Life[1], recipe.Life[2])
 	emitter.Speed = NumberRange.new(recipe.Speed[1], recipe.Speed[2])
 	emitter.SpreadAngle = Vector2.new(recipe.Spread, recipe.Spread)

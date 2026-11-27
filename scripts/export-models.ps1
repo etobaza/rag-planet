@@ -1,8 +1,9 @@
-param([switch]$Check, [string[]]$Publish = @())
+param([switch]$Check, [string[]]$Publish = @(), [string[]]$Stage = @())
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'blender.ps1')
 $Publish = @($Publish | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Stage = @($Stage | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path $PSScriptRoot -Parent
 $sourcesRoot = Join-Path $root 'blender'
 $modelsRoot = Join-Path $root 'assets\models'
@@ -75,7 +76,9 @@ function Test-Published($Entry) {
 }
 
 function Get-ExportFolder([string]$Name) {
-    if ($Publish -contains $Name -or (Test-Published $lock[$Name])) { return $publishedFolder }
+    if ($Publish -contains $Name) { return $publishedFolder }
+    $stored = @($lock[$Name].exports.Keys | Where-Object { $_.StartsWith("blender/$Name/Exports/") })
+    if ($Stage -notcontains $Name -and $stored.Count -eq 0 -and (Test-Published $lock[$Name])) { return $publishedFolder }
     "blender/$Name/Exports"
 }
 
@@ -90,7 +93,9 @@ function Get-OrphanProblem([string]$Orphan) {
     "${Orphan}: has no Blender source; models come from blender/<Name>/Source/<Name>.blend, so delete this file or add its source"
 }
 
-if ($Check -and $Publish.Count -gt 0) { throw '-Check and -Publish cannot be combined' }
+if (($Check -and ($Publish.Count -gt 0 -or $Stage.Count -gt 0)) -or @($Stage | Where-Object { $Publish -contains $_ }).Count -gt 0) {
+    throw '-Check, -Stage and -Publish cannot be combined for the same model'
+}
 
 $sources = @{}
 $problems = New-Object Collections.Generic.List[string]
@@ -101,8 +106,8 @@ if (Test-Path -LiteralPath $sourcesRoot) {
         else { $problems.Add("blender/$($folder.Name): has no Source/$($folder.Name).blend; one asset per folder, named alike") }
     }
 }
-foreach ($name in $Publish) {
-    if (-not $sources.ContainsKey($name)) { throw "Cannot publish ${name}: blender/${name}/Source/${name}.blend does not exist" }
+foreach ($name in @($Publish + $Stage)) {
+    if (-not $sources.ContainsKey($name)) { throw "Cannot export ${name}: blender/${name}/Source/${name}.blend does not exist" }
 }
 if ($sources.Count -eq 0 -and $problems.Count -eq 0 -and -not (Test-Path -LiteralPath $modelsRoot) -and -not (Test-Path -LiteralPath $lockPath)) { return }
 
@@ -121,6 +126,10 @@ foreach ($name in ($sources.Keys | Sort-Object)) {
         $problems.Add("${name}: the source changed since its last export")
         continue
     }
+    if ($Stage -contains $name -and -not @($entry.exports.Keys | Where-Object { $_.StartsWith("blender/$name/Exports/") }).Count) {
+        $stale.Add($name)
+        continue
+    }
     $current = $true
     foreach ($file in $entry.exports.Keys) {
         $path = Get-FullPath $file
@@ -133,7 +142,7 @@ foreach ($name in ($sources.Keys | Sort-Object)) {
         }
     }
     if (-not $current) { $stale.Add($name) }
-    elseif (@($entry.exports.Keys | Where-Object { -not $_.StartsWith("$(Get-ExportFolder $name)/") }).Count -gt 0) { $moves.Add($name) }
+    elseif ($Publish -contains $name -and @($entry.exports.Keys | Where-Object { $_.StartsWith("blender/$name/Exports/") }).Count -gt 0) { $moves.Add($name) }
 }
 foreach ($orphan in Get-Orphans $lock) { $problems.Add((Get-OrphanProblem $orphan)) }
 
@@ -187,6 +196,10 @@ if ($stale.Count -gt 0) {
         }
         if ($lock[$result.asset]) {
             foreach ($old in $lock[$result.asset].exports.Keys) {
+                if ($folder -ne $publishedFolder -and $old.StartsWith("$publishedFolder/")) {
+                    $files[$old] = $lock[$result.asset].exports[$old]
+                    continue
+                }
                 if (-not $files.ContainsKey($old) -and (Test-Path -LiteralPath (Get-FullPath $old))) {
                     Remove-Item -LiteralPath (Get-FullPath $old) -Force
                     Write-Host "Removed $old"
@@ -206,10 +219,16 @@ foreach ($name in $moves) {
     $folder = Get-ExportFolder $name
     $files = @{}
     foreach ($old in $lock[$name].exports.Keys) {
+        if ($old.StartsWith("$publishedFolder/")) { continue }
         $key = "$folder/$(Get-ExportPath $name $old)"
         New-Item -ItemType Directory -Force -Path (Split-Path (Get-FullPath $key) -Parent) | Out-Null
         Move-Item -LiteralPath (Get-FullPath $old) -Destination (Get-FullPath $key) -Force
         $files[$key] = $lock[$name].exports[$old]
+    }
+    foreach ($old in $lock[$name].exports.Keys) {
+        if ($old.StartsWith("$publishedFolder/") -and -not $files.ContainsKey($old)) {
+            Remove-Item -LiteralPath (Get-FullPath $old) -Force
+        }
     }
     $lock[$name].exports = $files
 }

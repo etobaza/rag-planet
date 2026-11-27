@@ -30,7 +30,7 @@ local function tether(player: Player, part: BasePart): { Instance }
 	line.Name = "GravityTether"
 	line.Attachment0 = from :: Attachment
 	line.Attachment1 = tip
-	line.Texture = Images.Effects.Lightning
+	line.Texture = Images.Effects.LightningBeam
 	line.TextureMode = Enum.TextureMode.Stretch
 	line.TextureSpeed = 2.5
 	line.Width0, line.Width1 = 0.5, 0.9

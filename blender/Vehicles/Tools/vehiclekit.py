@@ -19,12 +19,10 @@ TRIM = (58, 61, 67)
 DARK = (34, 35, 39)
 CHROME = (196, 200, 206)
 STEEL = (120, 125, 132)
-SEAT = (82, 62, 50)
 FABRIC = (52, 56, 64)
 TYRE = (38, 39, 42)
 RIM = (205, 208, 212)
 RED = (196, 38, 34)
-AMBER = (236, 150, 42)
 LENS = (250, 244, 214)
 WHITE = (255, 255, 255)
 
@@ -70,6 +68,13 @@ class Vehicle:
         made = Mesh(f"{self.name}_{part}", allow)
         self.meshes.append(made)
         return made
+
+    def resize(self, factor):
+        transform = Matrix.Scale(factor, 4)
+        for mesh in self.meshes:
+            for pieces in [*(pieces for _, pieces in mesh.groups), *mesh.cuts.values()]:
+                for piece in pieces:
+                    piece.transform(transform)
 
 
 def _linear(rgb):
@@ -182,20 +187,24 @@ def build(vehicle, collection, scratch, size):
 
 
 def roblox_bounds(obj):
-    points = [Vector((-v.co.x, v.co.z, v.co.y)) for v in obj.data.vertices]
+    points = [obj.matrix_world @ vertex.co for vertex in obj.data.vertices]
+    points = [Vector((-point.x, point.z, point.y)) for point in points]
     low = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
     high = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
     return low, high
 
 
-def loop_lathe(profile, center, seg):
+def loop_lathe(profile, center, seg, tread=0):
     bm = bmesh.new()
     rings = []
+    ground_radius = max(radius for radius, _ in profile)
     for radius, offset in profile:
         ring = []
         for i in range(seg):
             angle = 2 * math.pi * i / seg
-            ring.append(bm.verts.new((center[0] + offset, center[1] + radius * math.cos(angle), center[2] + radius * math.sin(angle))))
+            depth = max(0, 1 - (ground_radius - radius) / max(tread, 1e-6))
+            r = radius - (tread * depth if i % 4 in (0, 3) else 0)
+            ring.append(bm.verts.new((center[0] + offset, center[1] + r * math.cos(angle), center[2] + r * math.sin(angle))))
         rings.append(ring)
     count = len(rings)
     for k in range(count):
@@ -209,24 +218,17 @@ def loop_lathe(profile, center, seg):
 
 def tyre(center, radius, width, lug=0.0, lugs=0, seg=28, inner=0.68):
     w = width / 2
-    radius = radius - lug * 0.8 if lugs else radius
     profile = [
         (radius * inner, -w * 0.82),
         (radius * 0.9, -w),
         (radius * 0.98, -w * 0.86),
-        (radius, -w * 0.6),
-        (radius, w * 0.6),
+        (radius, -w * 0.63),
+        (radius, w * 0.63),
         (radius * 0.98, w * 0.86),
         (radius * 0.9, w),
         (radius * inner, w * 0.82),
     ]
-    pieces = [loop_lathe(profile, center, seg)]
-    for i in range(lugs):
-        angle = 2 * math.pi * (i + 0.5) / lugs
-        y, z = math.cos(angle), math.sin(angle)
-        at = (center[0], center[1] + y * (radius + lug * 0.3), center[2] + z * (radius + lug * 0.3))
-        pieces.append(propkit.box(at, (width * 0.8, lug, radius * 0.22), rot=(math.degrees(angle), 0, 0), split=False))
-    return pieces
+    return loop_lathe(profile, center, lugs * 4 if lugs else seg, tread=lug)
 
 
 def spokes(center, inner, outer, width, count, thickness, offset=0.0):
@@ -254,6 +256,45 @@ def _extrude(points, low, high):
     return bm
 
 
+def loft(sections, x=0.0, split=False):
+    bm = bmesh.new()
+    rings = []
+    for z, width, bottom, top, bevel in sections:
+        b = min(bevel, width * 0.49, (top - bottom) * 0.45)
+        ring = [
+            (-width + b, bottom), (width - b, bottom),
+            (width, bottom + b), (width, top - b),
+            (width - b, top), (-width + b, top),
+            (-width, top - b), (-width, bottom + b),
+        ]
+        rings.append([bm.verts.new((x + lateral, height, z)) for lateral, height in ring])
+    for a, b in zip(rings, rings[1:]):
+        for i, j in zip(range(8), (1, 2, 3, 4, 5, 6, 7, 0)):
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(tuple(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    if split:
+        width = max(section[1] for section in sections)
+        _slice(bm, 0, x - width, x + width, 1.4)
+        _slice(bm, 2, sections[0][0], sections[-1][0], 1.9)
+    return bm
+
+
+def panel(points, thickness):
+    bm = bmesh.new()
+    vertices = [Vector(p) for p in points]
+    normal = (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]).normalized()
+    a = [bm.verts.new(p + normal * (thickness / 2)) for p in vertices]
+    b = [bm.verts.new(p - normal * (thickness / 2)) for p in vertices]
+    bm.faces.new(a)
+    bm.faces.new(tuple(reversed(b)))
+    for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+        bm.faces.new((a[i], b[i], b[j], a[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
 def _slice(bm, axis, low, high, step):
     count = int((high - low) / step)
     for k in range(1, count):
@@ -274,15 +315,4 @@ def side_prism(points, x0, x1, step=1.2):
     _slice(bm, 0, x0, x1, step)
     _slice(bm, 2, min(zs), max(zs), step)
     _slice(bm, 1, min(ys), max(ys), step)
-    return bm
-
-
-def plan_prism(points, y0, y1, step=1.2):
-    bm = _extrude([(p[0], p[1]) for p in points], y0, y1)
-    bm.transform(Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0))).to_4x4())
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    xs = [p[0] for p in points]
-    zs = [p[1] for p in points]
-    _slice(bm, 0, min(xs), max(xs), step)
-    _slice(bm, 2, min(zs), max(zs), step)
     return bm

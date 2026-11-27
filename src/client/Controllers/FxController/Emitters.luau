@@ -3,6 +3,7 @@
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local GoreRules = require(script.Parent.GoreRules)
 local Recipes = require(script.Parent.Recipes)
 local Types = require(script.Parent.Types)
@@ -60,20 +61,9 @@ local function forge(bank: Bank, name: string, recipe: Recipe, scale: number, pa
 	nozzle.Name = "Fx"
 	nozzle.Parent = parent
 	local emitter = Instance.new("ParticleEmitter")
-	local play = recipe.Play or 0
 	local spin, roll = recipe.Spin or 0, recipe.Roll or 0
 	emitter.Enabled = false
-	emitter.Texture = sheets[recipe.Sheet][recipe.Image]
-	if recipe.Grid > 1 then
-		emitter.FlipbookLayout = if recipe.Grid == 2
-			then Enum.ParticleFlipbookLayout.Grid2x2
-			else Enum.ParticleFlipbookLayout.Grid4x4
-		emitter.FlipbookMode = if play < 0
-			then Enum.ParticleFlipbookMode.OneShot
-			else Enum.ParticleFlipbookMode.Loop
-		emitter.FlipbookFramerate = NumberRange.new(math.max(play, 0))
-		emitter.FlipbookStartRandom = play >= 0
-	end
+	ParticleTexture.Apply(emitter, sheets[recipe.Sheet][recipe.Image], recipe.Play)
 	emitter.Lifetime = NumberRange.new(recipe.Life[1], recipe.Life[2])
 	emitter.Speed = NumberRange.new(recipe.Speed[1] * scale, recipe.Speed[2] * scale)
 	emitter.SpreadAngle = Vector2.new(recipe.Spread, recipe.Spread)

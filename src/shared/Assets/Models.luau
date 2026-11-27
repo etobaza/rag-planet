@@ -263,12 +263,12 @@ local Models = {
 		ZombieDartShot = "rbxassetid://128552719429709",
 	},
 	Vehicles = {
-		Bicycle = "rbxassetid://103601711971561",
-		Car = "rbxassetid://139967800550211",
-		Scooter = "rbxassetid://75561271760401",
-		Tank = "rbxassetid://71173723783931",
-		Truck = "rbxassetid://89702142619468",
-		Wheelchair = "rbxassetid://83597128600968",
+		Bicycle = "rbxassetid://109979268519430",
+		Car = "rbxassetid://78339653173324",
+		Scooter = "rbxassetid://140401866355403",
+		Tank = "rbxassetid://86381505000576",
+		Truck = "rbxassetid://75094236182492",
+		Wheelchair = "rbxassetid://71489608938281",
 	},
 }
 

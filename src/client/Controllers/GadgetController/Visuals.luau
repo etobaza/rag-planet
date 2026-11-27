@@ -67,7 +67,7 @@ function Visuals.Ray(state: State, key: string): Types.Ray
 	main.LightEmission = if kind == 3 then 0 else 1
 	main.LightInfluence = if kind == 3 then 1 else 0
 	main.Texture = if kind == 2
-		then Images.Effects.Lightning
+		then Images.Effects.LightningBeam
 		elseif kind == 0 then Images.Effects.SmokeTrail
 		else ""
 	main.TextureMode = Enum.TextureMode.Wrap

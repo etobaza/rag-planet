@@ -284,6 +284,12 @@ function EventController.Start(_self: any)
 	table.insert(connections, Packets.EventTally.OnClientEvent:Connect(scored))
 	table.insert(connections, Packets.Headline.OnClientEvent:Connect(headline))
 	table.insert(connections, controllers.DataController:Observe({ "Settings" }, applySettings))
+	if RunService:IsStudio() then
+		table.insert(
+			connections,
+			workspace:GetAttributeChangedSignal(Weather.ClearOnlyAttribute):Connect(wake)
+		)
+	end
 	Packets.EventSync:Fire()
 	poller = task.spawn(poll)
 	wake()

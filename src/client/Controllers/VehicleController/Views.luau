@@ -2,8 +2,12 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Engine = require(script.Parent.Engine)
+local RiderPose = require(script.Parent.RiderPose)
+local RollingGear = require(script.Parent.RollingGear)
+local TankTreads = require(script.Parent.TankTreads)
 
 export type View = {
 	Model: Model,
@@ -18,7 +22,12 @@ export type View = {
 	Turret: Motor6D?,
 	Barrel: Motor6D?,
 	Fork: Motor6D?,
+	Steering: Motor6D?,
+	Pose: RiderPose.State?,
+	Gear: RollingGear.State?,
+	Treads: TankTreads.State?,
 	Front: BasePart?,
+	SteeringAngle: number,
 	Yaw: number,
 	Pitch: number,
 	Recoil: number,
@@ -46,6 +55,7 @@ local quality = 1
 local soundSlots = 4
 local soundRange = 180
 local fxRange = 420
+local steeringTravel = math.rad(145)
 local skidColor = ColorSequence.new(Color3.fromRGB(28, 28, 30))
 local skidFade = NumberSequence.new(0.35, 1)
 local params = RaycastParams.new()
@@ -85,10 +95,11 @@ local function emitter(
 	texture: string,
 	color: ColorSequence,
 	size: NumberSequence,
-	life: NumberRange
+	life: NumberRange,
+	play: number?
 ): ParticleEmitter
 	local made = Instance.new("ParticleEmitter")
-	made.Texture = texture
+	ParticleTexture.Apply(made, texture, play)
 	made.Color = color
 	made.Size = size
 	made.Lifetime = life
@@ -142,6 +153,7 @@ local function create(model: Model): View?
 		model:FindFirstChild("TurretJoint", true),
 		model:FindFirstChild("BarrelJoint", true),
 		model:FindFirstChild("ForkJoint", true)
+	local steering = model:FindFirstChild("SteeringJoint", true)
 	local front = model:FindFirstChild("Wheel1")
 	return {
 		Model = model,
@@ -156,7 +168,12 @@ local function create(model: Model): View?
 		Turret = if turret and turret:IsA("Motor6D") then turret else nil,
 		Barrel = if barrel and barrel:IsA("Motor6D") then barrel else nil,
 		Fork = if fork and fork:IsA("Motor6D") then fork else nil,
+		Steering = if steering and steering:IsA("Motor6D") then steering else nil,
+		Pose = RiderPose.Bind(model),
+		Gear = RollingGear.Bind(model, row),
+		Treads = if row.Rollers then TankTreads.Bind(model) else nil,
 		Front = if front and front:IsA("BasePart") then front else nil,
+		SteeringAngle = 0,
 		Yaw = 0,
 		Pitch = 0,
 		Recoil = 0,
@@ -196,6 +213,27 @@ function Views.Remove(model: Model)
 	if view.Skid then
 		view.Skid:Destroy()
 	end
+	for _, strip in view.Trails do
+		if strip.Attachment0 then
+			strip.Attachment0:Destroy()
+		end
+		if strip.Attachment1 then
+			strip.Attachment1:Destroy()
+		end
+		strip:Destroy()
+	end
+	if view.Smoke then
+		view.Smoke:Destroy()
+	end
+	if view.Fire then
+		view.Fire:Destroy()
+	end
+	if view.Pose then
+		RiderPose.Clear(view.Pose)
+	end
+	if view.Treads then
+		TankTreads.Clear(view.Treads)
+	end
 end
 
 function Views.Get(model: Model): View?
@@ -203,8 +241,39 @@ function Views.Get(model: Model): View?
 end
 
 function Views.Refresh(model: Model)
+	local before = views[model]
 	Views.Remove(model)
 	Views.Add(model)
+	local after = views[model]
+	if before and after then
+		after.Local = before.Local
+		after.Load = before.Load
+		after.Yaw = before.Yaw
+		after.Pitch = before.Pitch
+	end
+	Views.Stage(model)
+end
+
+local function steeringJoints(view: View, dt: number)
+	local fork, steering, front = view.Fork, view.Steering, view.Front
+	if not front or not (fork or steering) then
+		return
+	end
+	local axle = front.CFrame.RightVector
+	local frame = view.Chassis.CFrame
+	local angle = math.atan2(axle:Dot(frame.LookVector), axle:Dot(frame.RightVector))
+	if fork then
+		local bearing = frame * fork.C0
+		local steer = math.atan2(axle:Dot(bearing.LookVector), axle:Dot(bearing.RightVector))
+		fork.Transform = CFrame.Angles(0, steer, 0)
+	end
+	if steering and view.Row.SteerMax > 0 then
+		local target = math.clamp(math.deg(angle) / view.Row.SteerMax, -1, 1) * steeringTravel
+		if math.abs(view.SteeringAngle - target) > 0.002 then
+			view.SteeringAngle = Engine.Ease(view.SteeringAngle, target, 18, dt)
+			steering.Transform = CFrame.Angles(0, 0, view.SteeringAngle)
+		end
+	end
 end
 
 local function joints(view: View, dt: number)
@@ -223,12 +292,9 @@ local function joints(view: View, dt: number)
 			view.Barrel.Transform = CFrame.Angles(math.rad(view.Pitch), 0, 0) * CFrame.new(0, 0, view.Recoil)
 		end
 	end
-	local fork, front = view.Fork, view.Front
-	if fork and front then
-		local axle = front.CFrame.RightVector
-		local frame = view.Chassis.CFrame
-		local angle = math.atan2(axle:Dot(frame.LookVector), axle:Dot(frame.RightVector))
-		fork.Transform = CFrame.Angles(0, angle, 0)
+	steeringJoints(view, dt)
+	if view.Gear then
+		RollingGear.Step(view.Gear, view.Chassis, view.Row, dt)
 	end
 end
 
@@ -315,7 +381,8 @@ local function smoke(view: View)
 			Images.Effects.Flames,
 			ColorSequence.new(Color3.fromRGB(255, 196, 90), Color3.fromRGB(230, 90, 30)),
 			NumberSequence.new(2.5, 0.8),
-			NumberRange.new(0.5, 0.9)
+			NumberRange.new(0.5, 0.9),
+			18
 		)
 		fire.LightEmission = 0.8
 		fire.LightInfluence = 0
@@ -372,15 +439,25 @@ function Views.Step(dt: number, origin: Vector3)
 	debug.profilebegin("Sandbox Vehicles Views")
 	slowClock += dt
 	midClock += dt
+	local treadSlots = 2
 	for _, view in order do
 		local distance = (view.Chassis.Position - origin).Magnitude
 		view.Distance = distance
 		if distance < 220 then
 			joints(view, dt)
 		end
+		if view.Treads then
+			local near = treadSlots > 0 and distance < 105
+			if TankTreads.Step(view.Treads, view.Chassis, view.Row, dt, near) then
+				treadSlots -= 1
+			end
+		end
 	end
 	if midClock >= 1 / 15 then
 		for _, view in order do
+			if view.Pose then
+				RiderPose.Update(view.Pose, view.Distance < 150)
+			end
 			if view.Distance < 160 then
 				dress(view)
 				sounds(view)

@@ -19,6 +19,7 @@ One-tap park events (the reference's 24 plus earthquake, lightning storm, firewo
 - The giant clones `ReplicatedStorage.Rigs.Dummy` and plays `Walk`, `Idle`, `Kick`, `Throw` and `SwingTwoHand` from `Rigs.Animations`.
 - Without `NpcService` `Emote` and `Scare` methods, dance, cheer and scare set the NPC `Pose` attribute (`Dance`, `Cheer`, `Cower`) for their length.
 - Player settings read on the client: `Weather` (1 Auto, 2 Clear, 3 Rain, 4 Fog, 5 Storm, 6 Wind, 7 Snow), `TimeOfDay` (1 Morning, 2 Dusk, 3 Day, 4 Night), `LowMode`, `SpiderFree`, `SnakeFree`.
+- Studio Play tests use the `Workspace.OnlyGoodWeather` Boolean attribute. `true` forces clear weather and `false` restores normal weather selection.
 
 ## Invariants
 

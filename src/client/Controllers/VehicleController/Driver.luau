@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Packets = require(ReplicatedStorage.Packets)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
@@ -16,7 +17,7 @@ export type State = {
 	Rig: Drive.Rig,
 	BaseFov: number,
 	Fov: number,
-	Hood: boolean,
+	Cockpit: boolean,
 	Scoped: boolean,
 	Upside: number,
 	FallSpeed: number,
@@ -27,11 +28,13 @@ export type State = {
 	Pitch: number,
 	Fired: number,
 	Mode: Enum.CameraMode,
-	Zoom: { number },
+	StartZoom: number,
+	Body: { [BasePart]: number },
 }
 
 local Driver = {}
 
+local cockpitBind = "VehicleCockpit"
 local gun = Vehicles.Gun
 local actions = { Leave = 1, Horn = 2, Aim = 3, Fire = 4 }
 local aimParams = RaycastParams.new()
@@ -57,6 +60,7 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 		return nil
 	end
 	local player = Players.LocalPlayer
+	local startZoom = (camera.CFrame.Position - camera.Focus.Position).Magnitude
 	camera.CameraSubject = seat
 	zoom(row.Camera[1])
 	local view = Views.Get(model)
@@ -70,7 +74,7 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 		Rig = rig,
 		BaseFov = camera.FieldOfView,
 		Fov = camera.FieldOfView,
-		Hood = false,
+		Cockpit = false,
 		Scoped = false,
 		Upside = 0,
 		FallSpeed = 0,
@@ -81,12 +85,22 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 		Pitch = 0,
 		Fired = 0,
 		Mode = player.CameraMode,
-		Zoom = { player.CameraMinZoomDistance, player.CameraMaxZoomDistance },
+		StartZoom = startZoom,
+		Body = {},
 	}
+end
+
+local function clearCockpit(state: State)
+	RunService:UnbindFromRenderStep(cockpitBind)
+	for part, transparency in state.Body do
+		part.LocalTransparencyModifier = transparency
+	end
+	table.clear(state.Body)
 end
 
 function Driver.End(state: State)
 	local player = Players.LocalPlayer
+	clearCockpit(state)
 	local camera = workspace.CurrentCamera
 	if camera then
 		camera.FieldOfView = state.BaseFov
@@ -97,6 +111,9 @@ function Driver.End(state: State)
 		end
 	end
 	player.CameraMode = state.Mode
+	if state.Mode == Enum.CameraMode.Classic and (state.Cockpit or state.Scoped) then
+		zoom(state.StartZoom)
+	end
 	local view = Views.Get(state.Model)
 	if view then
 		view.Local = false
@@ -104,14 +121,48 @@ function Driver.End(state: State)
 	end
 end
 
-function Driver.ToggleView(state: State)
-	state.Hood = not state.Hood
-	Players.LocalPlayer.CameraMode = if state.Hood or state.Scoped
-		then Enum.CameraMode.LockFirstPerson
-		else state.Mode
-	if not state.Hood and not state.Scoped then
+local function updateView(state: State)
+	clearCockpit(state)
+	local player = Players.LocalPlayer
+	if not state.Cockpit and not state.Scoped then
+		player.CameraMode = state.Mode
 		zoom(state.Row.Camera[1])
+		return
 	end
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not character or not head or not head:IsA("BasePart") then
+		return
+	end
+	for _, part in character:GetChildren() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			state.Body[part] = part.LocalTransparencyModifier
+		end
+	end
+	player.CameraMode = Enum.CameraMode.LockFirstPerson
+	local enclosed = #state.Row.Seats == 2
+	local faceOffset =
+		Vector3.new(0, if enclosed then 0.17 else 0.08, -head.Size.Z * (if enclosed then 0.79 else 0.55))
+	RunService:BindToRenderStep(cockpitBind, Enum.RenderPriority.Camera.Value + 1, function()
+		local camera = workspace.CurrentCamera
+		if not camera or not head.Parent then
+			return
+		end
+		local rotation = camera.CFrame.Rotation
+		local eye = if state.Scoped
+			then state.Seat.CFrame * Vector3.new(0, 5.1, -1.3)
+			else head.Position + state.Seat.CFrame:VectorToWorldSpace(faceOffset)
+		camera.CFrame = rotation + eye
+		camera.Focus = CFrame.new(eye + rotation.LookVector)
+		for part, transparency in state.Body do
+			part.LocalTransparencyModifier = if part == head or state.Scoped then 1 else transparency
+		end
+	end)
+end
+
+function Driver.ToggleView(state: State)
+	state.Cockpit = not state.Cockpit
+	updateView(state)
 end
 
 function Driver.ToggleSight(state: State)
@@ -119,12 +170,7 @@ function Driver.ToggleSight(state: State)
 		return
 	end
 	state.Scoped = not state.Scoped
-	Players.LocalPlayer.CameraMode = if state.Hood or state.Scoped
-		then Enum.CameraMode.LockFirstPerson
-		else state.Mode
-	if not state.Hood and not state.Scoped then
-		zoom(state.Row.Camera[1])
-	end
+	updateView(state)
 end
 
 local function pivot(state: State): CFrame
@@ -251,6 +297,7 @@ function Driver.Step(state: State, handbrake: boolean, dt: number, audio: any)
 		local speed = math.abs(Drive.Forward(state.Rig))
 		local target = if state.Scoped
 			then 24
+			elseif state.Cockpit then state.BaseFov
 			else state.BaseFov + row.Camera[3] * math.clamp(speed / row.Top, 0, 1)
 		state.Fov = Engine.Ease(state.Fov, target, 5, dt)
 		camera.FieldOfView = state.Fov

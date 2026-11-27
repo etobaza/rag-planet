@@ -16,6 +16,8 @@ Seating.RiderGroup = "VehicleRider"
 
 local downModes = { Down = true, Dead = true }
 local saved: { [BasePart]: string } = {}
+local playerOccupants: { [BasePart]: Model } = {}
+local playerSeats: { [Model]: BasePart } = {}
 
 local function humanoidOf(model: Model): Humanoid?
 	return model:FindFirstChildOfClass("Humanoid")
@@ -43,6 +45,30 @@ local function group(model: Model, on: boolean)
 			end
 		end
 	end
+end
+
+function Seating.PlayerCollision(seat: BasePart, humanoid: Humanoid?)
+	local character = humanoid and humanoid.Parent
+	local player = if character and character:IsA("Model")
+		then Players:GetPlayerFromCharacter(character)
+		else nil
+	local occupant = if player then player.Character else nil
+	local previous = playerOccupants[seat]
+	if previous == occupant then
+		return
+	end
+	if previous and playerSeats[previous] == seat then
+		playerSeats[previous] = nil
+		group(previous, false)
+	end
+	if occupant then
+		playerOccupants[seat] = occupant
+		playerSeats[occupant] = seat
+		group(occupant, true)
+	else
+		playerOccupants[seat] = nil
+	end
+	seat:SetAttribute("Rider", if player then player.UserId else nil)
 end
 
 local function clearWeld(seat: BasePart)

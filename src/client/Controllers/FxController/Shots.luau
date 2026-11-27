@@ -68,12 +68,12 @@ end
 
 local beamStyles: { [BeamStyle]: Look } = {
 	Laser = look(0.12, Color3.fromRGB(170, 240, 255), 1, ""),
-	Water = look(0.35, Color3.fromRGB(200, 228, 240), 0.2, "DustPuffs"),
+	Water = look(0.35, Color3.fromRGB(200, 228, 240), 0.2, Images.Effects.DustBeam),
 	Line = look(0.04, Color3.fromRGB(220, 226, 230), 0, ""),
-	Freeze = look(0.3, Color3.fromRGB(190, 225, 245), 0.6, "DustPuffs"),
-	Zap = look(0.6, Color3.fromRGB(170, 210, 255), 1, "Lightning"),
+	Freeze = look(0.3, Color3.fromRGB(190, 225, 245), 0.6, Images.Effects.DustBeam),
+	Zap = look(0.6, Color3.fromRGB(170, 210, 255), 1, Images.Effects.LightningBeam),
 	Tether = look(0.08, Color3.fromRGB(150, 120, 80), 0, ""),
-	Heal = look(0.25, Color3.fromRGB(150, 240, 180), 0.8, "Sparkle"),
+	Heal = look(0.25, Color3.fromRGB(150, 240, 180), 0.8, Images.Effects.SparkleBeam),
 }
 
 function Shots.New(): Types.Shots
@@ -540,7 +540,7 @@ function Shots.Beam(context: Context, from: Attachment, to: Attachment, style: B
 	beam.Color = ColorSequence.new(chosen.Color)
 	beam.LightEmission = chosen.Glow
 	beam.LightInfluence = 1 - chosen.Glow
-	beam.Texture = if chosen.Texture == "" then "" else (Images.Effects :: any)[chosen.Texture]
+	beam.Texture = chosen.Texture
 	beam.TextureMode = Enum.TextureMode.Wrap
 	beam.TextureLength = 4
 	beam.TextureSpeed = if chosen.Texture == "" then 0 else 2

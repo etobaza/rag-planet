@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserGameSettings = UserSettings():GetService("UserGameSettings")
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 
 export type Preset =
 	"Smoke"
@@ -169,7 +170,7 @@ end
 
 local presets: { [string]: (ParticleEmitter) -> () } = {
 	Smoke = function(emitter)
-		emitter.Texture = Images.Effects.SmokeRoll
+		ParticleTexture.Apply(emitter, Images.Effects.SmokeRoll)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(70, 66, 64), Color3.fromRGB(150, 146, 140))
 		emitter.Size = sequence({ 4, 10, 16 })
 		emitter.Transparency = sequence({ 0.35, 0.55, 1 })
@@ -181,7 +182,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, 4, 0)
 	end,
 	Fire = function(emitter)
-		emitter.Texture = Images.Effects.Fireball
+		ParticleTexture.Apply(emitter, Images.Effects.Fireball, -1)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 226, 150), Color3.fromRGB(255, 92, 30))
 		emitter.LightEmission = 0.9
 		emitter.Size = sequence({ 3, 6, 1 })
@@ -193,7 +194,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, 14, 0)
 	end,
 	Sparks = function(emitter)
-		emitter.Texture = Images.Effects.Sparks
+		ParticleTexture.Apply(emitter, Images.Effects.Sparks)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 240, 200))
 		emitter.LightEmission = 1
 		emitter.Size = sequence({ 0.5, 0.2 })
@@ -205,7 +206,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
 	end,
 	Dust = function(emitter)
-		emitter.Texture = Images.Effects.DustPuffs
+		ParticleTexture.Apply(emitter, Images.Effects.DustPuffs)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(176, 160, 136))
 		emitter.Size = sequence({ 3, 9 })
 		emitter.Transparency = sequence({ 0.4, 1 })
@@ -217,7 +218,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, 2, 0)
 	end,
 	Debris = function(emitter)
-		emitter.Texture = Images.Effects.Debris
+		ParticleTexture.Apply(emitter, Images.Effects.Debris)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(90, 80, 72))
 		emitter.Size = sequence({ 1.2, 0.8 })
 		emitter.Lifetime = NumberRange.new(1.2, 2)
@@ -228,7 +229,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, -60, 0)
 	end,
 	Embers = function(emitter)
-		emitter.Texture = Images.Effects.Sparks
+		ParticleTexture.Apply(emitter, Images.Effects.Sparks)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 170, 70), Color3.fromRGB(255, 80, 20))
 		emitter.LightEmission = 1
 		emitter.Size = sequence({ 0.35, 0.1 })
@@ -238,7 +239,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, 6, 0)
 	end,
 	Splash = function(emitter)
-		emitter.Texture = Images.Water.Foam
+		ParticleTexture.Apply(emitter, Images.Water.Foam)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(225, 240, 245))
 		emitter.Size = sequence({ 2, 6 })
 		emitter.Transparency = sequence({ 0.2, 1 })
@@ -249,7 +250,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Rotation = NumberRange.new(0, 360)
 	end,
 	Confetti = function(emitter)
-		emitter.Texture = Images.Effects.Paper
+		ParticleTexture.Apply(emitter, Images.Effects.Paper, 11)
 		emitter.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 120)),
 			ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 220, 80)),
@@ -266,7 +267,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, -14, 0)
 	end,
 	Ring = function(emitter)
-		emitter.Texture = Images.Effects.ShockRing
+		ParticleTexture.Apply(emitter, Images.Effects.ShockRing)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 240, 220))
 		emitter.LightEmission = 0.4
 		emitter.Size = sequence({ 2, 40 })
@@ -277,7 +278,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.EmissionDirection = Enum.NormalId.Top
 	end,
 	Frost = function(emitter)
-		emitter.Texture = Images.Effects.GlassShards
+		ParticleTexture.Apply(emitter, Images.Effects.GlassShards)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(210, 240, 255))
 		emitter.LightEmission = 0.3
 		emitter.Size = sequence({ 0.8, 0.3 })
@@ -288,7 +289,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, -40, 0)
 	end,
 	Goo = function(emitter)
-		emitter.Texture = Images.Effects.DustPuffs
+		ParticleTexture.Apply(emitter, Images.Effects.DustPuffs)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(122, 38, 196), Color3.fromRGB(70, 18, 120))
 		emitter.Size = sequence({ 1.5, 3 })
 		emitter.Transparency = sequence({ 0.1, 1 })
@@ -298,7 +299,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Acceleration = Vector3.new(0, -50, 0)
 	end,
 	Shell = function(emitter)
-		emitter.Texture = Images.Effects.Sparks
+		ParticleTexture.Apply(emitter, Images.Effects.Sparks)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 240, 210))
 		emitter.LightEmission = 1
 		emitter.Size = sequence({ 1.6, 1.1, 0.2 })
@@ -311,7 +312,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
 	end,
 	Swarm = function(emitter)
-		emitter.Texture = Images.Effects.Flare
+		ParticleTexture.Apply(emitter, Images.Effects.Flare)
 		emitter.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 206, 40)),
 			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 30, 20)),
@@ -325,7 +326,7 @@ local presets: { [string]: (ParticleEmitter) -> () } = {
 		emitter.LockedToPart = true
 	end,
 	Glow = function(emitter)
-		emitter.Texture = Images.Effects.Flare
+		ParticleTexture.Apply(emitter, Images.Effects.Flare)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 236, 200))
 		emitter.LightEmission = 1
 		emitter.Size = sequence({ 6, 14 })

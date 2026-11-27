@@ -1,5 +1,7 @@
 --!strict
 
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local Crash = require("../src/server/Services/VehicleService/Crash")
 local Lanes = require("../src/server/Services/VehicleService/Lanes")
 local Engine = require("../src/client/Controllers/VehicleController/Engine")
@@ -9,12 +11,64 @@ local function near(a: number, b: number, epsilon: number?): boolean
 	return math.abs(a - b) <= (epsilon or 1e-6)
 end
 
+local function matches(actual: { number }?, expected: { number }?, field: string)
+	if not expected then
+		assert(not actual, `unexpected {field} in runtime fit`)
+		return
+	end
+	assert(actual, `missing {field} in runtime fit`)
+	for index, value in expected do
+		assert(near(actual[index], value), `{field} differs from the Blender fit at index {index}`)
+	end
+end
+
+local fit = serde.decode("json", fs.readFile("blender/Vehicles/References/Fit.json"))
 for _, kind in Vehicles.Kinds do
 	local row = Vehicles.Rows[kind]
+	local authored = fit[kind]
 	assert(row and row.Name == kind, `row {kind} missing or misnamed`)
-	assert(#row.Wheels >= 2 and #row.Seats >= 1, `{kind} needs wheels and a seat`)
+	assert(#row.Wheels >= 2, `{kind} needs wheels`)
+	local seats = if kind == "Car" or kind == "Truck" then 2 else 1
+	assert(#row.Seats == seats, `{kind} needs {seats} seats`)
+	if seats == 2 then
+		assert(row.Seats[1][3] == row.Seats[2][3], `{kind} passenger seat must be beside the driver`)
+	end
 	assert(row.Travel >= row.Sag, `{kind} suspension travel must cover its sag`)
+	assert(
+		authored.travel == nil or near(row.Travel, authored.travel),
+		`{kind} suspension differs from Blender`
+	)
+	if row.Fork then
+		assert(row.Travel == 0 and row.Sag == 0, `{kind} rigid steering mount must stay in its bearing`)
+		assert(row.Fork[2] > row.Radius and row.Fork[3] > row.Wheels[1][2], `{kind} fork must rake forward`)
+	end
 	assert(#row.Paints > 0, `{kind} needs paints`)
+	assert(#row.Wheels == #authored.axles, `{kind} axle count differs from Blender`)
+	for index, axle in row.Wheels do
+		matches({ axle[1], row.Radius, axle[2] }, authored.axles[index], kind .. " axle")
+	end
+	assert(near(row.Width, authored.width), `{kind} wheel width differs from Blender`)
+	for index, seat in row.Seats do
+		matches(seat, authored.seats[index], kind .. " seat")
+	end
+	matches(row.FootOffset, if row.Crank then nil else authored.feet, kind .. " foot offset")
+	local grips = row.HandGrips
+	assert((authored.grips ~= nil) == (grips ~= nil), `{kind} grip definitions differ from Blender`)
+	if grips then
+		for index, grip in grips do
+			matches(grip, authored.grips[index], kind .. " hand grip")
+		end
+	end
+	assert(#row.Casters == #(authored.casters or {}), `{kind} caster count differs from Blender`)
+	for index, caster in row.Casters do
+		matches({ caster[1], caster[3], caster[2] }, authored.casters[index], kind .. " caster")
+	end
+	matches(row.CasterSwivel, authored.swivel, kind .. " caster swivel")
+	matches(row.Fork, authored.fork, kind .. " fork")
+	matches(row.Crank, authored.crank, kind .. " crank")
+	matches(row.Turret, authored.turret, kind .. " turret")
+	matches(row.Barrel, authored.barrel, kind .. " barrel")
+	matches(row.Rollers, authored.rollers, kind .. " rollers")
 end
 
 local car = Vehicles.Rows.Car

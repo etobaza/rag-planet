@@ -1,15 +1,18 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Events = require(ReplicatedStorage.Config.Events)
 local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Grade = require(script.Parent.Grade)
 local Kit = require(script.Parent.Kit)
 
-local Weather = {}
+local Weather = { ClearOnlyAttribute = "OnlyGoodWeather" }
 
+local isStudio = RunService:IsStudio()
 local kinds = { "Rain", "Storm", "Fog", "Wind", "Snow" }
 local odds = { Clear = 0.55, Rain = 0.14, Wind = 0.12, Fog = 0.09, Storm = 0.05, Snow = 0.05 }
 local weights: { [string]: number } = { Rain = 0, Storm = 0, Fog = 0, Wind = 0, Snow = 0 }
@@ -39,6 +42,9 @@ local function auto(serverTime: number): string
 end
 
 function Weather.Current(serverTime: number): string
+	if isStudio and workspace:GetAttribute(Weather.ClearOnlyAttribute) == true then
+		return "Clear"
+	end
 	local top = pushed[#pushed]
 	if top then
 		return top.Kind
@@ -74,7 +80,6 @@ local function rig()
 	local ground = Kit.Anchor(Vector3.new(70, 0.2, 70))
 	cloud, floor = sky, ground
 	local rain = Kit.Emitter("Sparks", sky, 0)
-	rain.Texture = Images.Effects.Sparks
 	rain.Color = ColorSequence.new(Color3.fromRGB(196, 214, 232))
 	rain.LightEmission = 0.1
 	rain.Size = NumberSequence.new(0.12)
@@ -88,7 +93,7 @@ local function rig()
 	rain:SetAttribute("Preset", nil)
 	emitters.Rain = rain
 	local splash = Kit.Emitter("Splash", ground, 0)
-	splash.Texture = Images.Water.Ripples
+	ParticleTexture.Apply(splash, Images.Water.Ripples)
 	splash.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
 	splash.Size = NumberSequence.new(0.3, 2.2)
 	splash.Transparency = NumberSequence.new(0.3, 1)
@@ -99,7 +104,7 @@ local function rig()
 	splash:SetAttribute("Preset", nil)
 	emitters.Splash = splash
 	local snow = Kit.Emitter("Dust", sky, 0)
-	snow.Texture = Images.Effects.Flare
+	ParticleTexture.Apply(snow, Images.Effects.Flare)
 	snow.Color = ColorSequence.new(Color3.fromRGB(250, 252, 255))
 	snow.LightEmission = 0.2
 	snow.Size = NumberSequence.new(0.35, 0.25)

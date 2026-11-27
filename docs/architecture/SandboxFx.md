@@ -37,6 +37,8 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 ## Common changes
 
 - New effect: a recipe in `Recipes.luau`, a composer in `Goo`, `Impacts` or `Blasts`, a kind in `src/shared/Sandbox/Wire.luau` and a line in the handler table in `init.luau`.
+- Register new particle atlas grids in `src/shared/Utils/ParticleTexture.luau`, shared by sandbox, vehicle, event and flight effects.
+- Use single-frame textures from `assets/images/Effects` for beams.
 - New sound key for an effect: add it to `Cues.luau` and author it under `SoundService.Sfx`.
 
 ## Known limitations

@@ -16,9 +16,34 @@ Build.WheelGroup = "VehicleWheel"
 local glassColor = Color3.fromRGB(196, 222, 238)
 local glowColor = Color3.fromRGB(255, 238, 196)
 local tyreColor = Color3.fromRGB(38, 40, 44)
-local joints = { Turret = true, Barrel = true, Fork = true }
-local unpainted = { Wheel = true, Caster = true, Glass = true, Glow = true }
-local shadowless = { Wheel = true, Caster = true, Glass = true, Glow = true, Fork = true, Barrel = true }
+local steeringAxis = Vector3.new(0, -0.45, -1)
+local joints = {
+	Turret = true,
+	Barrel = true,
+	Fork = true,
+	ForkTrim = true,
+	Steering = true,
+	Crank = true,
+	PedalL = true,
+	PedalR = true,
+}
+local templates = { Wheel = true, Roller = true, Caster = true, CasterFork = true }
+local unpainted = {
+	Glow = true,
+	Steering = true,
+	ForkTrim = true,
+	Trim = true,
+	TrackL = true,
+	TrackR = true,
+	Crank = true,
+	PedalL = true,
+	PedalR = true,
+}
+local shadowless = { Wheel = true, Caster = true, Glow = true, Fork = true, Barrel = true, Steering = true }
+
+local function doorWindow(name: string): string?
+	return string.match(name, "^(Door%a+)Glass$") or string.match(name, "^(Door%a+)Frame$")
+end
 
 local function vector(values: { number }): Vector3
 	return Vector3.new(values[1], values[2], values[3])
@@ -60,9 +85,10 @@ local function visual(item: BasePart, painted: boolean, paint: Color3, name: str
 	item.CanCollide = false
 	item.CanTouch = false
 	item.Massless = true
-	item.CanQuery = not unpainted[name]
-	item.CastShadow = not shadowless[name]
-	if name == "Glass" then
+	item.CanQuery = painted or name == "Trim" or name == "TrackL" or name == "TrackR"
+	local glass = string.sub(name, -5) == "Glass"
+	item.CastShadow = not glass and not shadowless[name] and not templates[name]
+	if glass then
 		item.Material = Enum.Material.Glass
 		item.Transparency = 0.45
 		item.Color = glassColor
@@ -165,6 +191,106 @@ local function wheelVisual(
 	return copy
 end
 
+local function copyVisual(model: Model, template: BasePart, name: string, frame: CFrame): BasePart
+	local copy = template:Clone()
+	copy.Name = name
+	copy.CFrame = frame
+	visual(copy, false, Color3.new(1, 1, 1), name)
+	copy.Parent = model
+	return copy
+end
+
+local function putCasters(vehicle: Vehicle, kit: Kit, origin: CFrame)
+	local wheel, fork = kit.Caster, kit.CasterFork
+	local first, swivel = vehicle.Row.Casters[1], vehicle.Row.CasterSwivel
+	if not wheel or not fork or not first or not swivel then
+		return
+	end
+	for index, spec in vehicle.Row.Casters do
+		local frame = origin * CFrame.new(spec[1] - first[1], 0, spec[2] - first[2])
+		local forkMesh = copyVisual(vehicle.Model, fork.Template, "CasterFork", frame * fork.Offset)
+		local wheelMesh = copyVisual(vehicle.Model, wheel.Template, "Caster", frame * wheel.Offset)
+		Build.Joint(vehicle.Chassis, forkMesh, frame * CFrame.new(vector(swivel)), "CasterSwivel" .. index)
+		local pivot = origin * CFrame.new(spec[1], spec[3], spec[2])
+		Build.Joint(forkMesh, wheelMesh, pivot, "CasterRoll" .. index)
+	end
+end
+
+local function putRollers(vehicle: Vehicle, kit: Kit, origin: CFrame)
+	local entry, spec = kit.Roller, vehicle.Row.Rollers
+	if not entry or not spec then
+		return
+	end
+	local spacing, count = spec[4], spec[5]
+	local base = Vector3.new(-spec[1], spec[2], spec[3])
+	for _, side in { -1, 1 } do
+		local turn = if side > 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
+		for index = 1, count do
+			local center = Vector3.new(side * spec[1], spec[2], spec[3] + (index - 1) * spacing)
+			local pivot = origin * CFrame.new(center)
+			local frame = pivot * turn * CFrame.new(-base) * entry.Offset
+			local mesh = copyVisual(vehicle.Model, entry.Template, "Roller", frame)
+			local joint = Build.Joint(vehicle.Chassis, mesh, pivot, "RollerJoint")
+			joint:SetAttribute("Side", side)
+		end
+	end
+end
+
+local function putGrips(vehicle: Vehicle, placed: { [string]: BasePart }, origin: CFrame)
+	local wheel = placed.Steering
+	if wheel then
+		local spread = wheel.Size.X * 0.44
+		attach(wheel, "LeftGrip", wheel.CFrame * CFrame.new(-spread, 0, 0))
+		attach(wheel, "RightGrip", wheel.CFrame * CFrame.new(spread, 0, 0))
+	elseif vehicle.Row.HandGrips then
+		local grips = vehicle.Row.HandGrips
+		local holder = placed.ForkTrim or placed.Hull or vehicle.Chassis
+		attach(holder, "LeftGrip", origin * CFrame.new(vector(grips[1])))
+		attach(holder, "RightGrip", origin * CFrame.new(vector(grips[2])))
+	end
+end
+
+local function putCrank(vehicle: Vehicle, placed: { [string]: BasePart }, origin: CFrame)
+	local crank, pivot = placed.Crank, vehicle.Row.Crank
+	if not crank or not pivot then
+		return
+	end
+	Build.Joint(vehicle.Chassis, crank, origin * CFrame.new(vector(pivot)), "CrankJoint")
+	for index, name in { "PedalL", "PedalR" } do
+		local pedal = placed[name]
+		if pedal then
+			local center = CFrame.new(origin:PointToObjectSpace(pedal.Position))
+			Build.Joint(crank, pedal, origin * center, name .. "Joint")
+			local side = if index == 1 then "Left" else "Right"
+			attach(
+				pedal,
+				"Seat1" .. side .. "Foot",
+				origin * center * CFrame.new((2 * index - 3) * 0.22, 0.22, 0)
+			)
+		end
+	end
+end
+
+local function putFeet(vehicle: Vehicle, origin: CFrame)
+	local foot = vehicle.Row.FootOffset
+	if not foot then
+		return
+	end
+	for index, spec in vehicle.Row.Seats do
+		local seatFrame = origin * CFrame.new(vector(spec))
+		attach(
+			vehicle.Chassis,
+			"Seat" .. index .. "LeftFoot",
+			seatFrame * CFrame.new(-foot[1], foot[2], foot[3])
+		)
+		attach(
+			vehicle.Chassis,
+			"Seat" .. index .. "RightFoot",
+			seatFrame * CFrame.new(foot[1], foot[2], foot[3])
+		)
+	end
+end
+
 function Build.Dress(vehicle: Vehicle, kit: Kit)
 	if vehicle.Dressed then
 		return
@@ -189,19 +315,25 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		item.Transparency = 1
 	end
 	local placed: { [string]: BasePart } = {}
+	local windows: { [string]: string } = {}
 	for name, entry in kit do
-		if name == "Wheel" or name == "Caster" then
+		if templates[name] then
 			continue
 		end
 		local copy = entry.Template:Clone()
 		copy.Name = name
 		copy.CFrame = origin * entry.Offset
-		local painted = not unpainted[name]
+		local panelName = doorWindow(name)
+		local painted = not unpainted[name] and name ~= "Glass" and not panelName
 		visual(copy, painted, vehicle.Paint, name)
 		copy.Parent = model
 		placed[name] = copy
 		if painted then
 			table.insert(vehicle.Painted, copy)
+		end
+		if panelName then
+			windows[name] = panelName
+			continue
 		end
 		if joints[name] then
 			continue
@@ -215,6 +347,20 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 				Offset = chassis.CFrame:ToObjectSpace(copy.CFrame),
 				Detached = false,
 			})
+		end
+	end
+	for window, panelName in windows do
+		local section, panel = placed[window], placed[panelName]
+		if panel then
+			section.Parent = panel
+			local joint = Instance.new("Weld")
+			joint.Name = "WindowWeld"
+			joint.Part0 = panel
+			joint.Part1 = section
+			joint.C0 = panel.CFrame:ToObjectSpace(section.CFrame)
+			joint.Parent = section
+		else
+			section:Destroy()
 		end
 	end
 	local turret, barrel, fork = row.Turret, row.Barrel, row.Fork
@@ -231,7 +377,22 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		end
 	end
 	if placed.Fork and fork then
-		Build.Joint(chassis, placed.Fork, origin * CFrame.new(vector(fork)), "ForkJoint")
+		local pivot = vector(fork)
+		local front = Vector3.new(row.Wheels[1][1], row.Radius, row.Wheels[1][2])
+		Build.Joint(
+			chassis,
+			placed.Fork,
+			origin * CFrame.fromMatrix(pivot, Vector3.xAxis, (pivot - front).Unit),
+			"ForkJoint"
+		)
+		if placed.ForkTrim then
+			weld(placed.Fork, placed.ForkTrim)
+		end
+	end
+	local steering = placed.Steering
+	if steering then
+		local pivot = CFrame.lookAlong(steering.Position, origin:VectorToWorldSpace(steeringAxis))
+		Build.Joint(chassis, steering, pivot, "SteeringJoint")
 	end
 	local wheelEntry = kit.Wheel
 	if wheelEntry then
@@ -245,24 +406,12 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 			end
 		end
 	end
-	vehicle.Model:SetAttribute("Dressed", true)
-	local casterEntry = kit.Caster
-	if casterEntry then
-		local first = row.Casters[1]
-		for index, spec in row.Casters do
-			local ball = model:FindFirstChild("Caster" .. index)
-			if ball and ball:IsA("BasePart") and first then
-				local copy = casterEntry.Template:Clone()
-				copy.Name = "CasterMesh"
-				copy.CFrame = origin
-					* CFrame.new(spec[1] - first[1], 0, spec[2] - first[2])
-					* casterEntry.Offset
-				visual(copy, false, Color3.new(1, 1, 1), "Caster")
-				weld(chassis, copy)
-				copy.Parent = model
-			end
-		end
-	end
+	putGrips(vehicle, placed, origin)
+	putFeet(vehicle, origin)
+	putCrank(vehicle, placed, origin)
+	putCasters(vehicle, kit, origin)
+	putRollers(vehicle, kit, origin)
+	model:SetAttribute("Dressed", true)
 end
 
 local function prompt(
@@ -289,7 +438,7 @@ local function prompt(
 end
 
 local function seat(vehicle: Vehicle, index: number, spec: { number }, origin: CFrame)
-	local cframe = origin * CFrame.new(spec[1], spec[2] - 0.1, spec[3])
+	local cframe = origin * CFrame.new(spec[1], spec[2] - 0.1 + (vehicle.Row.SeatLift or 0), spec[3])
 	local item: BasePart
 	if index == 1 then
 		local driver = Instance.new("VehicleSeat")
@@ -337,10 +486,11 @@ local function wheels(vehicle: Vehicle, origin: CFrame, gravity: number)
 		wheel.CollisionGroup = Build.WheelGroup
 		wheel.CustomPhysicalProperties = PhysicalProperties.new(row.WheelDensity, row.Grip, 0, 50, 50)
 		table.insert(vehicle.Physical, wheel)
-		local frame = origin * CFrame.fromMatrix(center, Vector3.yAxis, Vector3.xAxis)
-		local mount = attach(chassis, "Mount" .. index, frame)
+		local mountAxis = if index == 1 and row.Fork then (vector(row.Fork) - center).Unit else Vector3.yAxis
+		local suspensionFrame = origin * CFrame.fromMatrix(center, mountAxis, Vector3.xAxis)
+		local mount = attach(chassis, "Mount" .. index, suspensionFrame)
 		mount:SetAttribute("Base", mount.CFrame)
-		local hub = attach(wheel, "Hub", frame)
+		local hub = attach(wheel, "Hub", wheel.CFrame)
 		local axle = Instance.new("CylindricalConstraint")
 		axle.Name = "Axle"
 		axle.Attachment0 = mount

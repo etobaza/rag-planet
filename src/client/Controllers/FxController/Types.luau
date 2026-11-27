@@ -3,7 +3,6 @@
 export type Recipe = {
 	Sheet: "Effects" | "Goo",
 	Image: string,
-	Grid: number,
 	Play: number?,
 	Life: { number },
 	Speed: { number },

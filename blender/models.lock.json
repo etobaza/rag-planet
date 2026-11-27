@@ -275,14 +275,14 @@
     }
   },
   "Vehicles": {
-    "blend": "aefba19155e9916f66982c49b2790a965fc2d7887da114c5617b67e5970488bc",
+    "blend": "e3bb2f887355bda21b3a47937d9e50add85720621ba2e699d2fc07b0ff34d9d5",
     "exports": {
-      "assets/models/Vehicles/Bicycle.fbx": "d894e756df0b6dffe4ceb247c60686c83b0cddaab994ca1ca11a3a5d042917b6",
-      "assets/models/Vehicles/Car.fbx": "f463357e7731f37ba84152804a082fb83f4ef84d7617b09c6a0ebbb5433b4004",
-      "assets/models/Vehicles/Scooter.fbx": "9a0b371d760c62d5ad773c475d0deaefa7c8bdb9fe6672bf6352502899090dba",
-      "assets/models/Vehicles/Tank.fbx": "5f857ec03af45d50f9161bd9fc759b750261c2c876cb7da7fe40b30ef34ab556",
-      "assets/models/Vehicles/Truck.fbx": "6d61d0a70be5f8366bc12bc0320ce54f6a4b7010e1d75e7ef0a4da2a096e3227",
-      "assets/models/Vehicles/Wheelchair.fbx": "b1b5130165e818943f3af57288dce1de68383e1055b57125a0404b4691e62cca"
+      "assets/models/Vehicles/Bicycle.fbx": "930924add5224f3458a3c71500898ec2ba0371e4fcb1f19a0c4c0c001cc13e80",
+      "assets/models/Vehicles/Car.fbx": "34705cfbbdc48c1202f78c48ca3e0afb80103dee77bb6823707d41c965a02b64",
+      "assets/models/Vehicles/Scooter.fbx": "3c67ac827b0ce360d696865c54b5bfed886af5a7085d9a24c9aff9ff7f7b93ac",
+      "assets/models/Vehicles/Tank.fbx": "02ce9913a549d28a2cebfe37179187e71e345fc384afeea20cd7ed1289589f1a",
+      "assets/models/Vehicles/Truck.fbx": "1d026b2932190d8537c3352481966336e48a66e71d730adb00e2e354d5bbb33f",
+      "assets/models/Vehicles/Wheelchair.fbx": "467bb412e23a51d865d049338fde4048b008830e52f5bd27fe8414c5f9134cb5"
     }
   }
 }

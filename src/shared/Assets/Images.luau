@@ -3,6 +3,7 @@
 local Images = {
 	Effects = {
 		Debris = "rbxassetid://110807978669041",
+		DustBeam = "rbxassetid://105518020872207",
 		DustBillows = "rbxassetid://99020427127291",
 		DustPuffs = "rbxassetid://95442311297095",
 		Fireball = "rbxassetid://73197144912302",
@@ -12,12 +13,14 @@ local Images = {
 		HitStar = "rbxassetid://92906697608845",
 		LensGrit = "rbxassetid://118120999700450",
 		Lightning = "rbxassetid://77700924361404",
+		LightningBeam = "rbxassetid://98763348560751",
 		Muzzle = "rbxassetid://110275531593008",
 		Paper = "rbxassetid://131883221062098",
 		ShockRing = "rbxassetid://88914152442610",
 		SmokeRoll = "rbxassetid://72921390287799",
 		SmokeTrail = "rbxassetid://74452813086766",
 		Sparkle = "rbxassetid://119938360886633",
+		SparkleBeam = "rbxassetid://129564464821378",
 		Sparks = "rbxassetid://74264668342294",
 	},
 	Goo = {
