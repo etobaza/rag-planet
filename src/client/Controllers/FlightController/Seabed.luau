@@ -33,19 +33,18 @@ function Seabed.Create(parent: Folder, cleanup: any)
 		)
 	end
 	return function(state: Flight.State, anchor: Vector3)
-		if state.Altitude >= 0 then
+		if state.Altitude >= 0 or Flight.Floor(state) ~= Planet.SeaFloor then
 			model.Parent = nil
 			return
 		end
 		model.Parent = parent
-		local floor = Flight.Floor(state)
 		local scrollX = (state.Longitude * Planet.Radius * math.cos(state.Latitude) * Planet.SurfaceScale)
 			% 220
 		local scrollZ = (-state.Latitude * Planet.Radius * Planet.SurfaceScale) % 220
 		model:PivotTo(
 			CFrame.new(
 				anchor.X - scrollX,
-				Planet.RenderHeight + (floor - 2.4) * Planet.SurfaceScale,
+				Planet.RenderHeight + (Planet.SeaFloor - 2.4) * Planet.SurfaceScale,
 				anchor.Z - scrollZ
 			)
 		)

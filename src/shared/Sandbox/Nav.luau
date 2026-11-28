@@ -28,12 +28,9 @@ local draws: { [string]: number } = {
 	LogBench = 2,
 	Bleachers = 2,
 	Leaderboard = 2,
-	NewsBox = 1.5,
 	DisplayStand = 1.5,
 	FightRing = 2.5,
-	IceCream = 2,
 	Pavilion = 2,
-	Lookout = 1.5,
 	BounceCastle = 1,
 	TargetBoard = 1,
 }

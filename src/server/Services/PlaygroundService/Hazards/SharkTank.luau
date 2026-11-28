@@ -113,16 +113,25 @@ function SharkTank.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local root = Shape.Root(model)
 	local top = Shape.At(model, "Water").Position.Y - root.Position.Y
 	local box, size = Water.Volume(model, top, base)
-	local exit = Shape.At(model, "Exit")
-	local offset = root.CFrame:ToObjectSpace(exit).Position
-	local side = if offset.Z < 0 then -1 else 1
-	Bed.Truss(
-		model,
-		CFrame.new(offset.X, base + (top - base) / 2 + 0.6, side * (size.Z / 2 - 1)),
-		top - base + 1.2
-	)
+	local climbs = Shape.Numbered(model, "Climb")
+	local exits = Shape.Numbered(model, "Exit")
+	if #climbs == 0 then
+		local exit = Shape.At(model, "Exit")
+		local offset = root.CFrame:ToObjectSpace(exit).Position
+		local side = if offset.Z < 0 then -1 else 1
+		Bed.Truss(
+			model,
+			CFrame.new(offset.X, base + (top - base) / 2 + 0.6, side * (size.Z / 2 - 1)),
+			top - base + 1.2
+		)
+		exits = { exit }
+	else
+		for _, climb in climbs do
+			Bed.Truss(model, root.CFrame:ToObjectSpace(climb), 14.4)
+		end
+	end
 	Shape.Area(context, "Shark", "Animal", box, size, true)
-	local bed = Water.Attach(context, model, zone.Name, box, size, { exit }, 0)
+	local bed = Water.Attach(context, model, zone.Name, box, size, exits, tint, 0)
 	return {
 		Name = zone.Name,
 		Model = model,

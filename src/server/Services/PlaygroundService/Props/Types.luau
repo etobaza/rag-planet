@@ -1,8 +1,8 @@
 --!strict
 
-local Motion = require(script.Parent.Parent.Motion)
 local Types = require(script.Parent.Parent.Types)
 local Materials = require(script.Parent.Materials)
+local Support = require(script.Parent.Support)
 
 export type Saved = {
 	Part: BasePart,
@@ -43,6 +43,7 @@ export type Piece = {
 	Touched: number,
 	LastHit: number,
 	LastAmount: number,
+	Indices: { number },
 }
 
 export type Breakable = {
@@ -52,7 +53,7 @@ export type Breakable = {
 	Pieces: { Piece },
 	Health: number,
 	BrokenAt: number?,
-	Tree: Motion.Group?,
+	Tree: { Piece }?,
 	Toppled: boolean,
 	Wrecked: boolean,
 	Smoking: boolean,
@@ -71,7 +72,7 @@ export type Loose = {
 	Health: number,
 	Explosive: boolean,
 	Exploding: boolean,
-	Fragments: Model?,
+	Fragments: { BasePart },
 	Origin: CFrame,
 	Splintered: boolean,
 	BrokenAt: number?,
@@ -81,30 +82,65 @@ export type Loose = {
 	Connections: { RBXScriptConnection },
 }
 
-export type Record = {
-	Piece: Piece,
-	Born: number,
-	Still: number,
-	Settled: boolean,
-	Life: number,
-	Fade: number,
+export type Chunk = {
+	Index: number,
+	Name: string,
+	Kind: string,
+	Section: Section?,
+	Part: BasePart,
+	Saved: Saved,
+	Material: string,
+	Max: number,
+	Health: number,
+	Mass: number,
+	Owner: Structure,
+}
+
+export type Section = {
+	Name: string,
+	Main: BasePart?,
+	Parts: { Saved },
+	Chunks: { Chunk },
+	Open: boolean,
+	Owner: Structure,
+}
+
+export type Structure = {
+	Name: string,
+	Kind: string,
+	Model: Model,
+	Space: CFrame,
+	Chunks: { Chunk },
+	Rows: { Support.Row },
+	Order: { number },
+	Held: { [number]: boolean },
+	Sections: { [string]: Section },
+	Glue: boolean,
+	Tower: boolean,
+	Thin: Vector3?,
+	Health: number,
+	BrokenAt: number?,
+	Token: number,
+	Crash: { [Instance]: number },
+	Collapse: Types.Job?,
+	Connections: { RBXScriptConnection },
 }
 
 export type State = {
 	Context: Types.Context,
-	Folder: Folder,
-	Debris: { Record },
-	Flying: number,
-	Bucket: Materials.Bucket,
 	Carve: Materials.Bucket,
 	Carves: number,
 	Breakables: { Breakable },
+	PieceByPart: { [BasePart]: Piece },
+	Structures: { Structure },
+	ChunkByPart: { [BasePart]: Chunk },
+	SectionByPart: { [BasePart]: Section },
 	Loose: { Loose },
 	Status: { Piece },
-	DebrisJob: Types.Job?,
 	RegrowJob: Types.Job?,
 	StatusJob: Types.Job?,
 	SmokeJob: Types.Job?,
+	RebuildJob: Types.Job?,
 	KeeperJob: Types.Job?,
 }
 

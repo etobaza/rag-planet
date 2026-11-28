@@ -1,8 +1,11 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -10,6 +13,7 @@ local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
+local Drive = require(script.Drive)
 local Pieces = require(script.Pieces)
 
 type Station = {
@@ -23,13 +27,11 @@ type Station = {
 
 local Factory = {}
 
-local tile = 16.3
-local tiles = 9
-local startZ = 84
+local startZ = Drive.Start
 local beltSpeed = 8
 local runSeconds = 60
 local stampEvery = 1.5
-local tipperZ = startZ - tile * tiles - 6.3
+local tipperZ = Drive.Finish - 6.3
 local limbs = {
 	"LeftHand",
 	"RightHand",
@@ -69,54 +71,65 @@ local function nearestLimb(body: Model, point: Vector3): BasePart?
 	return best
 end
 
-local function xray(context: Types.Context, body: Model): string
+local function xray(context: Types.Context, body: Model): (string, number)
 	local state = context.Services.NpcService:Body(body)
 	if not state then
-		return "X-RAY: no signal"
+		return "X-RAY: no signal", -1
 	end
-	local broken, missing = 0, 0
-	for _, limb in state.Limbs do
+	local broken, missing, mask = 0, 0, 0
+	for index, name in Body.Limbs do
+		local limb = state.Limbs[name]
+		local severity = 0
 		if limb.Severed then
 			missing += 1
+			severity = 2
 		elseif limb.Broken then
 			broken += 1
+			severity = 1
 		end
+		mask = bit32.bor(mask, bit32.lshift(severity, (index - 1) * 2))
 	end
 	if broken == 0 and missing == 0 then
-		return "X-RAY: all clear"
+		return "X-RAY: all clear", mask
 	end
-	return `X-RAY: {broken} broken, {missing} missing`
+	return `X-RAY: {broken} broken, {missing} missing`, mask
+end
+
+local function linkRam(model: Model, rig: GlideRig.Rig, pivot: Weld, rest: CFrame)
+	local ram = Shape.Find(model, "Ram")
+	local foot = Shape.Attachment(model, "RamFoot")
+	local mount = Shape.Attachment(model, "RamMount")
+	if not ram or not foot or not mount then
+		return
+	end
+	local frame = Shape.Root(model).CFrame
+	local anchor = foot.WorldPosition
+	local stroke = rest:PointToObjectSpace(frame:PointToObjectSpace(mount.WorldPosition))
+	local size = ram.Size
+	local function align()
+		local endPoint = frame * (pivot.C0 * stroke)
+		local delta = endPoint - anchor
+		ram.Size = Vector3.new(size.X, delta.Magnitude, size.Z)
+		ram.CFrame = CFrame.fromMatrix(anchor:Lerp(endPoint, 0.5), frame.RightVector, delta.Unit)
+	end
+	pivot:GetPropertyChangedSignal("C0"):Connect(align)
+	align()
+	GlideRig.Ram(rig, ram, anchor, stroke, frame)
 end
 
 function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local base = Shape.Place(context, zone)
 	local flow = base.LookVector
-	local line = Instance.new("Model")
-	line.Name = zone.Name
-	line.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	line.Parent = context.Root
-	local belts: { BasePart } = {}
-	local kit = context.Kit
-	if kit and kit.Has("Conveyor") then
-		for index = 0, tiles - 1 do
-			local at = base * CFrame.new(0, 0, startZ - tile / 2 - tile * index)
-			local piece = Shape.Spawn(context, "Conveyor", at, line, Pieces.Conveyor(tile))
-			table.insert(belts, Shape.Need(piece, "Belt"))
-		end
-	else
-		local length = tile * tiles
-		local at = base * CFrame.new(0, 0, startZ - length / 2)
-		local piece = Shape.Spawn(context, "Conveyor", at, line, Pieces.Conveyor(length))
-		table.insert(belts, Shape.Need(piece, "Belt"))
-	end
-	local start = base * CFrame.new(0, 3.6, startZ - 2)
+	local line = Shape.Model(zone.Name, base)
+	local belt, width = Drive.Build(context, base, line)
+	local start = base * CFrame.new(0, Drive.Height, startZ - 2)
 
 	local stations: { Station } = {
 		{ Name = "Stamp", Z = 62, Half = 3.5, Active = true, Model = nil, Lever = nil },
 		{ Name = "Roller", Z = 44, Half = 2.6, Active = true, Model = nil, Lever = nil },
 		{ Name = "Saw", Z = 26, Half = 3, Active = true, Model = nil, Lever = nil },
 		{ Name = "Paint", Z = 2, Half = 7, Active = true, Model = nil, Lever = nil },
-		{ Name = "Xray", Z = -24, Half = 3, Active = true, Model = nil, Lever = nil },
+		{ Name = "Xray", Z = -25.1, Half = 3, Active = true, Model = nil, Lever = nil },
 	}
 	local kitNames: { [string]: string } = {
 		Stamp = "StampStation",
@@ -145,17 +158,73 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 	local stampModel = byName.Stamp.Model :: Model
 	local head = Motion.Group(stampModel, { "Head" })
-	local stampRange = head.Primary:GetAttribute("Range") :: number? or 5.6
+	local stampRoot = Shape.Root(stampModel)
+	local bottom = head.Primary.Position.Y - head.Primary.Size.Y * 0.5
+	local stampRange = math.clamp(
+		bottom - (base.Position.Y + Drive.Height + 0.08),
+		0,
+		head.Primary:GetAttribute("Range") :: number? or 5.6
+	)
+	local stampJoint = Instance.new("Weld")
+	stampJoint.Name = "StampStroke"
+	stampJoint.C0 = stampRoot.CFrame:ToObjectSpace(head.Pivot)
+	stampJoint.C1 = head.Primary.CFrame:ToObjectSpace(head.Pivot)
+	stampJoint.Part0, stampJoint.Part1 = stampRoot, head.Primary
+	stampJoint.Parent = head.Primary
+	for _, part in head.Parts do
+		part.Anchored = false
+	end
+	local stampRest = stampJoint.C0
+	local stampRig = GlideRig.new(stampJoint, CFrame.identity, -Vector3.yAxis, false, stampRest)
+	linkRam(stampModel, stampRig, stampJoint, stampRest)
+	local function parkStamp()
+		GlideRig.Snap(stampRig, 0)
+	end
 	local roller = Motion.Group(byName.Roller.Model :: Model, { "Roller" })
-	local blade = Motion.Group(byName.Saw.Model :: Model, { "Blade" })
+	for _, part in roller.Parts do
+		part.CanCollide, part.CanQuery = false, false
+	end
+	local sawModel = byName.Saw.Model :: Model
+	local bladeMesh = Shape.Need(sawModel, "Blade")
+	local bladeBottom = bladeMesh.Position.Y - bladeMesh.Size.Y * 0.5
+	local raisedBlade = math.max(0, base.Position.Y + Drive.Height + 0.17 - bladeBottom)
+	bladeMesh.CFrame += Vector3.yAxis * raisedBlade
+	local blade = Motion.Group(sawModel, { "Blade" })
+	local rollerLocal = base:PointToObjectSpace(roller.Pivot.Position)
+	local bladeLocal = base:PointToObjectSpace(blade.Pivot.Position)
+	local rollerRadius = math.min(roller.Primary.Size.Y, roller.Primary.Size.Z) * 0.5
+	local bladeRadius = math.max(blade.Primary.Size.Y, blade.Primary.Size.Z) * 0.5
+	local rollerRig = GlideRig.Group(roller, true)
+	local bladeRig = GlideRig.Group(blade, true)
 	local xrayModel = byName.Xray.Model :: Model
+	xrayModel:SetAttribute("ScanEnabled", true)
+	CollectionService:AddTag(xrayModel, "FactoryXray")
 	local tipperModel = Shape.Spawn(context, "Tipper", base * CFrame.new(0, 0, tipperZ), line, Pieces.Tipper)
 	local plate = Motion.Group(tipperModel, { "Plate" })
 	local tipRange = plate.Primary:GetAttribute("Range") :: number? or 50
-	Shape.Spawn(context, "Skip", base * CFrame.new(0, 0, tipperZ - 11.5), line, Pieces.Skip)
-	local sound = belts[1]
+	local plateRoot = Shape.Root(tipperModel)
+	local joint = Instance.new("Weld")
+	joint.Name = "TipperPivot"
+	joint.Part0, joint.Part1 = plateRoot, plate.Primary
+	joint.C0 = plateRoot.CFrame:ToObjectSpace(plate.Pivot)
+	joint.C1 = plate.Primary.CFrame:ToObjectSpace(plate.Pivot)
+	joint.Parent = plate.Primary
+	for _, part in plate.Parts do
+		part.Anchored = false
+	end
+	local plateRest = joint.C0
+	local plateRig = GlideRig.Joint(joint, Vector3.xAxis, true)
+	linkRam(tipperModel, plateRig, joint, plateRest)
+	local bin = base * CFrame.new(0, 0, tipperZ - 11.5)
+	Shape.Spawn(context, "Skip", bin, line, Pieces.Skip)
+	local sound = belt
+	local propQuery = OverlapParams.new()
+	propQuery.FilterType = Enum.RaycastFilterType.Include
+	propQuery.FilterDescendantsInstances = { context.Root }
+	propQuery.MaxParts = 32
 
 	local token = 0
+	local loadToken = 0
 	local running = false
 	local fetching = false
 	local launchMode = false
@@ -166,7 +235,7 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local scanned: { [Model]: boolean } = {}
 	local riders: { [Model]: boolean } = {}
 	local job: Types.Job? = nil
-	local tipAt = 0
+	local tipAt = -math.huge
 	local control: Controls.Control
 
 	local function ready(key: Instance, seconds: number): boolean
@@ -184,81 +253,157 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	local function setBelts(on: boolean)
-		for _, belt in belts do
-			belt.AssemblyLinearVelocity = if on then flow * beltSpeed else Vector3.zero
-		end
+		local speed = if on then beltSpeed else 0
+		belt.AssemblyLinearVelocity = flow * speed
+		line:SetAttribute("BeltSpeed", speed)
 		Sfx.Loop(context, sound, "World", "Motor", on, 0.8)
+	end
+
+	local function onLine(position: Vector3): Vector3?
+		local at = base:PointToObjectSpace(position)
+		if
+			math.abs(at.X) <= width / 2 + 0.25
+			and at.Y >= Drive.Height - 0.15
+			and at.Y < Drive.Height + 5.2
+		then
+			return at
+		end
+		return nil
+	end
+
+	local function accessible(body: Model): boolean
+		local owner = context.Busy[body]
+		return body.Parent ~= nil
+			and (owner == nil or owner == "Factory")
+			and body:GetAttribute("Mode") ~= "Held"
+	end
+
+	local function release(body: Model)
+		riders[body] = nil
+		if context.Busy[body] == "Factory" then
+			Crowd.Free(context, body)
+		end
 	end
 
 	local function stamp(run: number)
 		if run ~= token or not byName.Stamp.Active then
 			return
 		end
-		Motion.Slide(head, stampRange, 40)
-		task.delay(0.16, function()
-			if run ~= token then
+		GlideRig.Play(stampRig, {
+			Glide.Ease("QuadIn", 0.20, GlideRig.Value(stampRig), stampRange),
+			Glide.Hold(0.11, stampRange),
+			Glide.Ease("SineOut", 0.32, stampRange, 0),
+		})
+		task.delay(0.20, function()
+			if run ~= token or not byName.Stamp.Active then
 				return
 			end
-			local bed = base * CFrame.new(0, 5, byName.Stamp.Z)
-			local models, people = Crowd.Query(context, bed, Vector3.new(7, 6, 7), true)
+			local bed = base * CFrame.new(0, 5.52, byName.Stamp.Z)
+			local models, people = Crowd.Query(context, bed, Vector3.new(5.4, 3.8, 5.6), true)
 			for index, body in models do
 				local torso = Crowd.Torso(body)
-				if torso and index <= 4 then
+				if torso and index <= 4 and accessible(body) and onLine(torso.Position) then
 					Crowd.Hurt(context, body, torso, Body.Crush, 22, Vector3.zero, operator)
 					Crowd.Caption(body, "Stamped!")
 					Crowd.Say(context, body, "Hurt")
 				end
 			end
 			for _, player in people do
-				knock(player, "Factory")
+				local root = Crowd.Root(player)
+				if root and onLine(root.Position) then
+					knock(player, "Factory")
+				end
 			end
 			Crowd.Shake(context, bed.Position, 0.3)
 			Crowd.Fx(context, Wire.Dust, bed.Position - Vector3.yAxis, Vector3.yAxis, 5)
 			Sfx.Play(context, head.Primary, "World", "Press")
-			Motion.Slide(head, 0, 14)
 		end)
 	end
 
-	local function tip(run: number)
-		if os.clock() - tipAt < 2.2 then
+	local dump = base * CFrame.new(0, Drive.Height + 2.4, tipperZ - 0.55)
+	local dumpSize = Vector3.new(width, 4.9, 9.1)
+	local function isOnPlate(position: Vector3): boolean
+		local at = onLine(position)
+		return at ~= nil and math.abs(at.Z - tipperZ + 0.55) < 4.9
+	end
+
+	local function discharge(position: Vector3): Vector3
+		if launchMode then
+			return flow * 45 + Vector3.yAxis * 35
+		end
+		local target = bin.Position + Vector3.yAxis * 2.9
+		local flightTime = 0.50
+		return (target - position) / flightTime + Vector3.yAxis * (workspace.Gravity * flightTime / 2)
+	end
+
+	local function tip()
+		if os.clock() - tipAt < 1.9 then
 			return
 		end
-		tipAt = os.clock()
-		Motion.Swing(plate, -tipRange, 6)
-		Sfx.Play(context, plate.Primary, "World", "Hydraulic")
-		local dump = base * CFrame.new(0, 5, tipperZ)
-		local models, people = Crowd.Query(context, dump, Vector3.new(8, 8, 13), true)
+		local models, people = Crowd.Query(context, dump, dumpSize, true)
+		local loose: { [BasePart]: boolean } = {}
+		for _, part in workspace:GetPartBoundsInBox(dump, dumpSize, propQuery) do
+			local root = part.AssemblyRootPart
+			if root and not root.Anchored and not root:IsDescendantOf(line) and isOnPlate(root.Position) then
+				loose[root] = true
+			end
+		end
+		local usedPlate = next(loose) ~= nil
 		for index, body in models do
-			if index <= 6 then
-				riders[body] = nil
-				Crowd.Free(context, body)
+			local torso = Crowd.Torso(body)
+			if torso and index <= 6 and accessible(body) and isOnPlate(torso.Position) then
+				usedPlate = true
+				release(body)
+				Crowd.Launch(
+					context,
+					body,
+					discharge(torso.Position),
+					operator,
+					if launchMode then "Factory" else nil,
+					true
+				)
 				if launchMode then
-					Crowd.Launch(context, body, flow * 45 + Vector3.yAxis * 35, operator, "Factory")
 					Crowd.Caption(body, "Shipped express!")
 					Crowd.Say(context, body, "Flying")
 				else
-					Crowd.Launch(context, body, flow * 8 + Vector3.yAxis * 10, operator)
 					Crowd.Caption(body, "Binned")
 					Crowd.Say(context, body, "Dizzy")
 				end
 			end
 		end
 		for _, player in people do
-			Crowd.Knock(context, player, flow * 20 + Vector3.yAxis * 18, "Tipper")
-		end
-		task.delay(1, function()
-			if run == token then
-				Motion.Swing(plate, 0, 3)
-				task.delay(0.9, function()
-					if run == token then
-						Motion.Park(plate)
-					end
-				end)
+			local root = Crowd.Root(player)
+			if root and isOnPlate(root.Position) then
+				usedPlate = Crowd.Knock(context, player, discharge(root.Position), "Tipper") or usedPlate
 			end
-		end)
+		end
+		if not usedPlate then
+			return
+		end
+		for root in loose do
+			local combat = context.Services.CombatService
+			local delta = discharge(root.Position) - root.AssemblyLinearVelocity
+			combat.Hits.Prop(combat:Context(), root, root.Position, delta * 40, 0, nil)
+		end
+		tipAt = os.clock()
+		GlideRig.Play(plateRig, {
+			Glide.Ease("QuadOut", 0.46, GlideRig.Value(plateRig), -tipRange),
+			Glide.Hold(0.36, -tipRange),
+			Glide.Ease("SineInOut", 0.58, -tipRange, 0),
+		})
+		Sfx.Play(context, plate.Primary, "World", "Hydraulic")
 	end
 
-	local function process(body: Model, z: number, run: number)
+	local function rollerContact(at: Vector3): boolean
+		return Vector2.new(at.Y - rollerLocal.Y, at.Z - rollerLocal.Z).Magnitude <= rollerRadius + 0.8
+	end
+
+	local function bladeContact(at: Vector3, allowance: number): boolean
+		return math.abs(at.X - bladeLocal.X) <= allowance
+			and Vector2.new(at.Y - bladeLocal.Y, at.Z - bladeLocal.Z).Magnitude <= bladeRadius + allowance
+	end
+
+	local function process(body: Model, at: Vector3)
 		local torso = Crowd.Torso(body)
 		if not torso then
 			return
@@ -267,22 +412,22 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local saw = byName.Saw
 		local paint = byName.Paint
 		local scan = byName.Xray
-		if press.Active and math.abs(z - press.Z) < press.Half and ready(body, 0.8) then
+		if press.Active and rollerContact(at) and ready(body, 0.8) then
 			Crowd.Hurt(context, body, torso, Body.Crush, 10, Vector3.zero, operator)
 			Crowd.Caption(body, "Rolled flat!")
 			Crowd.Fx(context, Wire.Thud, torso.Position, Vector3.yAxis, 20)
 			Sfx.Play(context, torso, "Hit", "Squish1")
-		elseif saw.Active and math.abs(z - saw.Z) < saw.Half and ready(body, 1.2) then
-			local point = (base * CFrame.new(0, 7.2, saw.Z)).Position
+		elseif saw.Active and math.abs(at.Z - saw.Z) < saw.Half then
+			local point = base:PointToWorldSpace(Vector3.new(bladeLocal.X, Drive.Height + 0.22, bladeLocal.Z))
 			local limb = nearestLimb(body, point)
-			if limb then
+			if limb and bladeContact(base:PointToObjectSpace(limb.Position), 0.38) and ready(body, 1.2) then
 				Crowd.Hurt(context, body, limb, Body.Tear, 40, Vector3.zero, operator)
 				Crowd.Caption(body, "Sawn!")
 				Crowd.Say(context, body, "Hurt")
 				Crowd.Fx(context, Wire.Gush, limb.Position, Vector3.yAxis, 4)
 				Sfx.Play(context, limb, "Goo", "Sever")
 			end
-		elseif paint.Active and math.abs(z - paint.Z) < paint.Half and not painted[body] then
+		elseif paint.Active and math.abs(at.Z - paint.Z) < paint.Half and not painted[body] then
 			painted[body] = true
 			local color = paints[context.Random:NextInteger(1, #paints)]
 			for _, part in body:GetChildren() do
@@ -294,29 +439,33 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			Crowd.Caption(body, "Fresh coat!")
 			Crowd.Fx(context, Wire.Confetti, torso.Position, Vector3.yAxis, 6)
 			Sfx.Play(context, torso, "World", "Hiss")
-		elseif scan.Active and math.abs(z - scan.Z) < scan.Half and not scanned[body] then
+		elseif scan.Active and math.abs(at.Z - scan.Z) < scan.Half and not scanned[body] then
 			scanned[body] = true
 			body:SetAttribute("Xray", workspace:GetServerTimeNow())
-			Crowd.Caption(xrayModel, xray(context, body))
+			local result, injuries = xray(context, body)
+			xrayModel:SetAttribute("ScanMask", injuries)
+			xrayModel:SetAttribute("ScanSummary", result)
+			Crowd.Caption(xrayModel, result)
 			Sfx.Play(context, Shape.Root(xrayModel), "UI", "Scan")
-		elseif z < tipperZ + 6 and z > tipperZ - 6 then
-			tip(run)
 		end
 	end
 
 	local function stop()
 		token += 1
+		loadToken += 1
 		running = false
+		fetching = false
+		tipAt = -math.huge
 		Jobs.Stop(job)
 		job = nil
 		setBelts(false)
-		Motion.Park(head)
-		Motion.Park(roller)
-		Motion.Park(blade)
-		Motion.Park(plate)
+		parkStamp()
+		GlideRig.Snap(rollerRig, 0)
+		GlideRig.Snap(bladeRig, 0)
+		GlideRig.Snap(plateRig, 0)
 		Sfx.Loop(context, blade.Primary, "World", "Saw", false)
 		for body in riders do
-			Crowd.Free(context, body)
+			release(body)
 		end
 		table.clear(riders)
 		table.clear(cooldown)
@@ -354,10 +503,10 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			setBelts(true)
 			if byName.Roller.Active then
-				Motion.Spin(roller, 5)
+				GlideRig.Spin(rollerRig, 5)
 			end
 			if byName.Saw.Active then
-				Motion.Spin(blade, 30)
+				GlideRig.Spin(bladeRig, 30)
 				Sfx.Loop(context, blade.Primary, "World", "Saw", true)
 			end
 			local elapsed, clock = 0, 0
@@ -372,31 +521,34 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 					clock = 0
 					stamp(current)
 				end
-				local models, people = Crowd.Query(context, whole, Vector3.new(10, 12, 176), true)
+				local models, people = Crowd.Query(context, whole, Vector3.new(width + 1, 6, 176), true)
 				for index, body in models do
 					local torso = Crowd.Torso(body)
-					if torso and index <= 12 then
-						process(body, base:PointToObjectSpace(torso.Position).Z, current)
+					local at = if torso then onLine(torso.Position) else nil
+					if at and index <= 12 and accessible(body) then
+						process(body, at)
+					end
+				end
+				for body in riders do
+					local torso = Crowd.Torso(body)
+					if not torso or not accessible(body) or not onLine(torso.Position) then
+						release(body)
 					end
 				end
 				for _, person in people do
 					local rootPart = Crowd.Root(person)
-					if rootPart then
-						local z = base:PointToObjectSpace(rootPart.Position).Z
+					local at = if rootPart then onLine(rootPart.Position) else nil
+					if at then
 						local saw, roll = byName.Saw, byName.Roller
-						if
-							(saw.Active and math.abs(z - saw.Z) < saw.Half)
-							or (roll.Active and math.abs(z - roll.Z) < roll.Half)
-						then
+						if (saw.Active and bladeContact(at, 0.9)) or (roll.Active and rollerContact(at)) then
 							local character = person.Character
 							if character and ready(character, 1.5) then
 								knock(person, "Factory")
 							end
-						elseif z < tipperZ + 6 and z > tipperZ - 6 then
-							tip(current)
 						end
 					end
 				end
+				tip()
 				if elapsed >= runSeconds then
 					Crowd.Caption(line, "Shift over")
 					stop()
@@ -412,12 +564,18 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		fetching = true
+		loadToken += 1
+		local request = loadToken
 		operator = player
 		Crowd.Fetch(context, {
 			At = start,
 			Walk = (base * CFrame.new(-9, 0, startZ - 4)).Position,
 			Near = 6,
 			Owner = line,
+			IsCurrent = function()
+				return fetching and loadToken == request
+			end,
+			CanBoard = accessible,
 			Board = function(dummy: Model)
 				fetching = false
 				dummy:PivotTo(
@@ -449,10 +607,7 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		0.3,
 		run
 	)
-	local loadMarker = Instance.new("Attachment")
-	loadMarker.Name = "Load"
-	loadMarker.WorldCFrame = start
-	loadMarker.Parent = belts[1]
+	local loadMarker = Shape.Marker(line, "Load", base:ToObjectSpace(start))
 	Shape.Prompt(loadMarker, "Load a dummy", "Factory", 0.3, 16, load)
 
 	for _, station in stations do
@@ -470,19 +625,24 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 					then `Bypass {station.Name}`
 					else `Enable {station.Name}`
 				Crowd.Caption(lever.Model, `{station.Name}: {if station.Active then "ON" else "BYPASSED"}`)
+				if station.Name == "Xray" then
+					xrayModel:SetAttribute("ScanEnabled", station.Active)
+				end
 				if not station.Active then
-					if station.Name == "Saw" then
-						Motion.Park(blade)
+					if station.Name == "Stamp" then
+						parkStamp()
+					elseif station.Name == "Saw" then
+						GlideRig.Snap(bladeRig, 0)
 						Sfx.Loop(context, blade.Primary, "World", "Saw", false)
 					elseif station.Name == "Roller" then
-						Motion.Park(roller)
+						GlideRig.Snap(rollerRig, 0)
 					end
 				elseif running then
 					if station.Name == "Saw" then
-						Motion.Spin(blade, 30)
+						GlideRig.Spin(bladeRig, 30)
 						Sfx.Loop(context, blade.Primary, "World", "Saw", true)
 					elseif station.Name == "Roller" then
-						Motion.Spin(roller, 5)
+						GlideRig.Spin(rollerRig, 5)
 					end
 				end
 			end
@@ -508,6 +668,9 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		stop()
 		fetching = false
 		launchMode = false
+		xrayModel:SetAttribute("ScanEnabled", true)
+		xrayModel:SetAttribute("ScanMask", nil)
+		xrayModel:SetAttribute("ScanSummary", nil)
 		mode.Prompt.ActionText = "Tipper: launch"
 		for _, station in stations do
 			station.Active = true
@@ -518,6 +681,7 @@ function Factory.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
+	line.Parent = context.Root
 	return { Name = zone.Name, Model = line, Reset = reset, Stop = stop }
 end
 

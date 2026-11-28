@@ -33,6 +33,9 @@ export type Config = {
 	Sink: number?,
 	Hurt: number?,
 	Keep: boolean?,
+	WaterSurface: number?,
+	PlayerInside: ((BasePart) -> boolean)?,
+	VictimInside: ((BasePart) -> boolean)?,
 	Enter: (bed: Bed, victim: Victim, now: number) -> (),
 	Step: (bed: Bed, victim: Victim, dt: number, now: number) -> (),
 	Leave: ((bed: Bed, victim: Victim) -> ())?,
@@ -64,6 +67,9 @@ local function clearPlayer(bed: Bed, player: Player)
 		character:SetAttribute("Hazard", nil)
 		character:SetAttribute("HazardSlow", nil)
 		character:SetAttribute("HazardSink", nil)
+		if bed.Config.WaterSurface then
+			character:SetAttribute("PlaygroundWaterSurface", nil)
+		end
 	end
 end
 
@@ -78,6 +84,9 @@ local function markPlayer(bed: Bed, player: Player, dt: number)
 		character:SetAttribute("Hazard", config.Name)
 		character:SetAttribute("HazardSlow", config.Slow or 1)
 		character:SetAttribute("HazardSink", config.Sink or 0)
+		if config.WaterSurface then
+			character:SetAttribute("PlaygroundWaterSurface", config.WaterSurface)
+		end
 	end
 	local hurt = config.Hurt
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -95,16 +104,6 @@ local function grabber(context: Types.Context, model: Model): Player?
 		end
 	end
 	return nil
-end
-
-function Bed.Anchor(victim: Victim)
-	for _, child in victim.Model:GetChildren() do
-		if child:IsA("BasePart") and not child.Anchored and not child:GetAttribute("Severed") then
-			child.AssemblyLinearVelocity = Vector3.zero
-			child.Anchored = true
-			table.insert(victim.Anchored, child)
-		end
-	end
 end
 
 local function release(bed: Bed, victim: Victim)
@@ -194,7 +193,8 @@ end
 
 local function catch(bed: Bed, model: Model, now: number)
 	local torso = Crowd.Torso(model)
-	if not torso then
+	local inside = bed.Config.VictimInside
+	if not torso or (inside and not inside(torso)) then
 		return
 	end
 	local victim: Victim = {
@@ -250,8 +250,14 @@ local function step(bed: Bed, dt: number): boolean
 	end
 	if config.People then
 		for _, player in people do
-			seen[player] = true
-			markPlayer(bed, player, dt)
+			local root = Crowd.Root(player)
+			local surface = config.WaterSurface
+			local inside = config.PlayerInside
+			local onSurface = not surface or (root and root.Position.Y <= surface + 0.5)
+			if onSurface and (not inside or (root and inside(root))) then
+				seen[player] = true
+				markPlayer(bed, player, dt)
+			end
 		end
 		for player in bed.People do
 			if not seen[player] then

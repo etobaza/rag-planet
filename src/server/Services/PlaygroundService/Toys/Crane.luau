@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -15,10 +17,13 @@ local Types = require(script.Parent.Parent.Types)
 type Beam = {
 	Model: Model,
 	Part: BasePart,
+	Collider: BasePart,
 	Home: CFrame,
 	Offset: CFrame,
 	Falling: boolean,
 	Since: number,
+	Velocity: Vector3,
+	Previous: CFrame,
 }
 
 local Crane = {}
@@ -27,8 +32,20 @@ local reach = 20
 local slewSpeed = 0.7
 local beamLife = 20
 local colors = Shape.Colors
-local jibParts =
-	{ "Jib", "JibLattice", "Ties", "Cab", "CabGlass", "Counterweight", "Apex", "Trolley", "Cable", "Hook" }
+local jibParts = {
+	"Jib",
+	"JibLattice",
+	"JibLatticeBack",
+	"JibLatticeDeck",
+	"Ties",
+	"Cab",
+	"CabGlass",
+	"Counterweight",
+	"Apex",
+	"Trolley",
+	"Cable",
+	"Hook",
+}
 
 local function standIn(model: Model)
 	local metal = Enum.Material.Metal
@@ -119,41 +136,80 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local model = Shape.Spawn(context, "TowerCrane", base, context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part:GetAttribute("Owner") == "ServiceDeck" then
+			part.Material = Enum.Material.Metal
+		end
+	end
+	local hookPart = Shape.Find(model, "Hook")
+	local hookLoad = if hookPart and Shape.Attachment(model, "HookLoad")
+		then Shape.Follow(model, "HookLoad", hookPart)
+		else nil
 	local hookNames = present(model, { "Trolley", "Cable", "Hook" })
 	if #hookNames > 0 then
 		Motion.Shift(Motion.Group(model, hookNames), reach)
 	end
 	local jib = Motion.Group(model, present(model, jibParts))
-	local hook = Shape.Find(model, "Hook") or jib.Primary
+	local hook = hookPart or jib.Primary
+	local swivel = Instance.new("Weld")
+	swivel.Name = "SlewPivot"
+	swivel.C0 = root.CFrame:ToObjectSpace(jib.Pivot)
+	swivel.C1 = jib.Primary.CFrame:ToObjectSpace(jib.Pivot)
+	swivel.Part0, swivel.Part1 = root, jib.Primary
+	swivel.Parent = jib.Primary
+	for _, part in jib.Parts do
+		part.Anchored = false
+	end
+	local slew = GlideRig.Joint(swivel, Vector3.yAxis, true)
+
+	local bottom = Shape.At(model, "LadderBottom")
+	if Shape.Attachment(model, "LadderTop") then
+		local top = Shape.At(model, "LadderTop")
+		local ladder = Instance.new("TrussPart")
+		ladder.Name = "ClimbLadder"
+		local height = math.round((top.Position.Y - bottom.Position.Y) * 0.5) * 2
+		ladder.Size = Vector3.new(2, height, 2)
+		ladder.CFrame = bottom:Lerp(top, 0.5) * CFrame.new(0, 0, -0.89)
+		ladder.Anchored = true
+		ladder.Transparency = 1
+		ladder.CastShadow = false
+		ladder.CanTouch = false
+		ladder.Parent = model
+		Shape.Spot(context, "Climb", bottom)
+	end
 
 	local beams: { Beam } = {}
 	for index = 1, 2 do
-		local home = base * CFrame.new(13, 0.05 + (index - 1) * 2.1, 9) * CFrame.Angles(0, math.pi / 2, 0)
+		local home = base * CFrame.new(5.8 + (index - 1) * 2.85, 0.05, 22)
 		local beamModel = Shape.Spawn(context, "SteelBeam", home, model, beamStandIn)
 		beamModel.Name = "SteelBeam" .. index
 		local part = Shape.Need(beamModel, "Beam")
+		local collider = part
 		for _, child in beamModel:GetChildren() do
-			if
-				child:IsA("BasePart")
-				and child ~= part
-				and child.Name ~= "Root"
-				and not child:FindFirstChild("BeamWeld")
-			then
-				local weld = Instance.new("WeldConstraint")
-				weld.Name = "BeamWeld"
-				weld.Part0 = part
-				weld.Part1 = child
-				weld.Parent = child
-				child.Massless = true
+			if child:IsA("BasePart") and child ~= part and child.Name ~= "Root" then
+				if child:GetAttribute("Owner") == "Beam" then
+					collider = child
+				else
+					local weld = Instance.new("WeldConstraint")
+					weld.Name = "BeamWeld"
+					weld.Part0 = part
+					weld.Part1 = child
+					weld.Parent = child
+					child.Massless = true
+					child.Anchored = false
+				end
 			end
 		end
 		table.insert(beams, {
 			Model = beamModel,
 			Part = part,
+			Collider = collider,
 			Home = home,
 			Offset = home:ToObjectSpace(part.CFrame),
 			Falling = false,
 			Since = 0,
+			Velocity = Vector3.zero,
+			Previous = collider.CFrame,
 		})
 	end
 
@@ -168,18 +224,20 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local function stack(beam: Beam)
 		beam.Falling = false
 		beam.Part.Anchored = true
-		beam.Part.CanTouch = false
 		beam.Part.AssemblyLinearVelocity = Vector3.zero
 		beam.Part.AssemblyAngularVelocity = Vector3.zero
 		beam.Model:PivotTo(beam.Home)
 		beam.Part.CFrame = beam.Home * beam.Offset
+		beam.Velocity = Vector3.zero
+		beam.Previous = beam.Collider.CFrame
 	end
 
 	local function strike(beam: Beam, part: BasePart)
-		if not beam.Falling then
+		if not beam.Falling or part:IsDescendantOf(model) then
 			return
 		end
-		local velocity = beam.Part.AssemblyLinearVelocity
+		local current = beam.Part.AssemblyLinearVelocity
+		local velocity = if current.Magnitude > beam.Velocity.Magnitude then current else beam.Velocity
 		local speed = velocity.Magnitude
 		if speed < 25 then
 			return
@@ -201,21 +259,23 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				Crowd.Say(context, struck, "Dizzy")
 			end
 			Sfx.Play(context, beam.Part, "Hit", "Clang")
-		elseif part.Anchored then
+		else
 			Props.Damage(context, part, Body.Blunt, 80, beam.Part.Position, operator)
 		end
 	end
 
 	for _, beam in beams do
-		beam.Part.Touched:Connect(function(part: BasePart)
+		beam.Collider.CanTouch = true
+		beam.Collider.Touched:Connect(function(part: BasePart)
 			strike(beam, part)
 		end)
 	end
 
-	local function pickBeam(): Beam
-		local chosen = beams[1]
-		for _, beam in beams do
-			if not beam.Falling and beam.Since <= chosen.Since then
+	local function pickBeam(): Beam?
+		local chosen: Beam? = nil
+		for index = #beams, 1, -1 do
+			local beam = beams[index]
+			if not beam.Falling and (not chosen or beam.Since < chosen.Since) then
 				chosen = beam
 			end
 		end
@@ -244,17 +304,19 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		return context.Random:NextNumber(-120, 120), nil
 	end
 
-	local function drop(run: number, target: Model?)
+	local function drop(run: number, target: Model?, beam: Beam)
 		if run ~= token then
 			return
 		end
-		local beam = pickBeam()
 		stack(beam)
 		count += 1
 		beam.Model:SetAttribute("Number", count)
-		local along = (hook.Position - root.Position) * Vector3.new(1, 0, 1)
+		local releaseAt = if hookLoad
+			then hookLoad.WorldPosition - Vector3.yAxis * 2.03
+			else hook.Position - Vector3.yAxis * 4.2
+		local along = (releaseAt - root.Position) * Vector3.new(1, 0, 1)
 		local facing = if along.Magnitude > 1 then along.Unit else root.CFrame.LookVector
-		beam.Model:PivotTo(CFrame.lookAlong(hook.Position - Vector3.yAxis * 4.2, facing))
+		beam.Model:PivotTo(CFrame.lookAlong(releaseAt, facing))
 		Crowd.Caption(beam.Model, `Beam #{count}`)
 		if target then
 			Crowd.Caption(target, "Look up!")
@@ -267,17 +329,45 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			beam.Falling = true
 			beam.Since = os.clock()
-			beam.Part.CanTouch = true
 			beam.Part.Anchored = false
+			beam.Previous = beam.Collider.CFrame
 			pcall(beam.Part.SetNetworkOwner, beam.Part, nil)
 			Sfx.Play(context, beam.Part, "Blast", "Whistle")
 			Crowd.Seen(context, beam.Part.Position - Vector3.yAxis * 100, "Toy", 60)
+			local since = beam.Since
+			task.delay(beamLife, function()
+				if beam.Falling and beam.Since == since then
+					Crowd.Fx(context, Wire.Dust, beam.Part.Position, Vector3.yAxis, 4)
+					stack(beam)
+				end
+			end)
 			local fell = false
 			Jobs.Every(context, "Crane", 0.1, function()
-				if run ~= token or not beam.Falling then
+				if not beam.Falling or beam.Since ~= since then
 					return false
 				end
-				local vy = beam.Part.AssemblyLinearVelocity.Y
+				local current = beam.Collider.CFrame
+				local travel = current.Position - beam.Previous.Position
+				local delta = current:VectorToObjectSpace(travel)
+				local frame = current - travel * 0.5
+				local extent = beam.Collider.Size
+					+ Vector3.new(math.abs(delta.X), math.abs(delta.Y), math.abs(delta.Z))
+				local actors, players = Crowd.Query(context, frame, extent, true)
+				for _, actor in actors do
+					local torso = Crowd.Torso(actor)
+					if torso then
+						strike(beam, torso)
+					end
+				end
+				for _, player in players do
+					local playerRoot = Crowd.Root(player)
+					if playerRoot then
+						strike(beam, playerRoot)
+					end
+				end
+				beam.Previous = current
+				beam.Velocity = beam.Part.AssemblyLinearVelocity
+				local vy = beam.Velocity.Y
 				if vy < -30 then
 					fell = true
 				elseif fell and vy > -6 then
@@ -288,13 +378,7 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 					Sfx.Play(context, beam.Part, "Hit", "Metal")
 					Sfx.Play(context, beam.Part, "Hit", "ThudBig")
 					Crowd.Seen(context, at, "Crash", 80)
-					beam.Part.CanTouch = false
-					task.delay(beamLife, function()
-						if beam.Falling and os.clock() - beam.Since >= beamLife - 0.1 then
-							Crowd.Fx(context, Wire.Dust, beam.Part.Position, Vector3.yAxis, 4)
-							stack(beam)
-						end
-					end)
+					beam.Velocity = Vector3.zero
 					return false
 				end
 				return os.clock() - beam.Since < 6
@@ -304,6 +388,11 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	local function operate(player: Player)
 		if busy then
+			return
+		end
+		local beam = pickBeam()
+		if not beam then
+			Crowd.Caption(model, "Wait for a beam")
 			return
 		end
 		busy = true
@@ -320,37 +409,40 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Crowd.Caption(model, "Beam incoming!")
 		Sfx.Play(context, root, "World", "EngineStart")
 		Sfx.Loop(context, jib.Primary, "World", "Motor", true, 0.7)
-		Motion.Swing(jib, angle, slewSpeed)
-		task.delay(turn + 0.3, function()
+		local function turnTo(goal: number): boolean
+			local seconds = math.max(0.15, turn)
+			GlideRig.Play(slew, { Glide.Ease("SineInOut", seconds, GlideRig.Value(slew), goal) })
+			task.wait(seconds)
 			if run ~= token then
-				return
+				return false
 			end
+			GlideRig.Apply(slew, goal)
+			return true
+		end
+		if not turnTo(angle) then
+			return
+		end
+		Sfx.Loop(context, jib.Primary, "World", "Motor", false)
+		Sfx.Play(context, jib.Primary, "World", "Brakes")
+		drop(run, target, beam)
+		task.wait(2.5)
+		if run ~= token then
+			return
+		end
+		Sfx.Loop(context, jib.Primary, "World", "Motor", true, 0.7)
+		if turnTo(0) then
 			Sfx.Loop(context, jib.Primary, "World", "Motor", false)
-			Sfx.Play(context, jib.Primary, "World", "Brakes")
-			drop(run, target)
-			task.delay(2.5, function()
-				if run ~= token then
-					return
-				end
-				Sfx.Loop(context, jib.Primary, "World", "Motor", true, 0.7)
-				Motion.Swing(jib, 0, slewSpeed)
-				task.delay(turn + 0.3, function()
-					if run ~= token then
-						return
-					end
-					Sfx.Loop(context, jib.Primary, "World", "Motor", false)
-					Motion.Park(jib)
-					busy = false
-					control.Enable(true)
-				end)
-			end)
-		end)
+			busy = false
+			control.Enable(true)
+		end
 	end
 
 	control = Controls.Add(
 		context,
 		"Button",
-		base * CFrame.new(12, 0, -10),
+		if Shape.Attachment(model, "Control")
+			then Shape.At(model, "Control")
+			else base * CFrame.new(9.3, 0, -9.9),
 		"Drop beam",
 		"Tower crane",
 		0.3,
@@ -362,7 +454,7 @@ function Crane.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		busy = false
 		table.clear(hitAt)
 		Sfx.Loop(context, jib.Primary, "World", "Motor", false)
-		Motion.Park(jib)
+		GlideRig.Snap(slew, 0)
 		for _, beam in beams do
 			stack(beam)
 		end

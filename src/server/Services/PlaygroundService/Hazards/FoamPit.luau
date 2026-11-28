@@ -12,7 +12,6 @@ local Bed = require(script.Parent.Bed)
 local FoamPit = {}
 
 local depth = 7
-local soak = 0.65
 local fastFall = 20
 local cooldown = 1
 local cubes = {
@@ -54,7 +53,7 @@ local function standIn(zone: Types.Zone): (model: Model) -> ()
 				Enum.Material.SmoothPlastic
 			)
 		end
-		local foam = Shape.Part(
+		Shape.Part(
 			model,
 			"Foam",
 			Vector3.new(w - 3, depth - 2, d - 3),
@@ -63,7 +62,6 @@ local function standIn(zone: Types.Zone): (model: Model) -> ()
 			Enum.Material.Fabric,
 			false
 		)
-		foam.CanTouch = true
 		for index, color in cubes do
 			local angle = index * math.pi / 2 + 0.4
 			Shape.Part(
@@ -85,7 +83,9 @@ local function standIn(zone: Types.Zone): (model: Model) -> ()
 			Enum.Material.Metal,
 			false
 		)
-		Shape.Marker(model, "Exit", CFrame.new(0, 0, -d / 2 - 1))
+		Shape.Marker(model, "Climb1", CFrame.new(0, -2.59, -d / 2 + 1.69))
+		Shape.Marker(model, "Exit1", CFrame.new(0, 0, -d / 2 - 0.61))
+		Shape.Marker(model, "Foam", CFrame.new(0, -2.97, 0))
 	end
 end
 
@@ -94,10 +94,12 @@ function FoamPit.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	model.Name = zone.Name
 	local hole = zone.Options.Hole :: { number }
 	local root = Shape.Root(model)
-	local exit = Shape.At(model, "Exit")
-	local offset = root.CFrame:ToObjectSpace(exit).Position
-	Bed.Truss(model, CFrame.new(offset.X, -depth / 2, -hole[2] / 2 + 2.6), depth + 1)
-	Shape.Spot(context, "Climb", exit)
+	for _, climb in Shape.Numbered(model, "Climb") do
+		Bed.Truss(model, root.CFrame:ToObjectSpace(climb), 7.2)
+	end
+	for _, exit in Shape.Numbered(model, "Exit") do
+		Shape.Spot(context, "Climb", exit)
+	end
 	Shape.Area(
 		context,
 		zone.Name,
@@ -106,9 +108,14 @@ function FoamPit.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Vector3.new(hole[1], depth, hole[2]),
 		false
 	)
-	local foam = Shape.Find(model, "Foam")
+	local target = Shape.At(model, "Foam").Position
+	local sensor = Shape.Sensor(
+		model,
+		"FoamContact",
+		Vector3.new(hole[1] - 2.4, 2.4, hole[2] - 2.4),
+		root.CFrame:ToObjectSpace(CFrame.new(target - Vector3.yAxis * 0.4))
+	)
 	local recent: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
-	local touch: RBXScriptConnection? = nil
 
 	local function soften(part: BasePart)
 		local now = os.clock()
@@ -123,7 +130,9 @@ function FoamPit.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				return
 			end
 			recent[body] = now + cooldown
-			Crowd.Launch(context, body, -velocity * soak)
+			local rebound = velocity * Vector3.new(0.16, 0, 0.16)
+				+ Vector3.yAxis * math.min(-velocity.Y * 0.15, 13)
+			Crowd.Launch(context, body, rebound, nil, nil, true)
 			Crowd.Fx(context, Wire.Dust, part.Position, Vector3.yAxis, 5)
 			Sfx.Play(context, root, "Hit", "Soft", math.clamp(-velocity.Y / 80, 0.3, 1))
 			Crowd.Caption(body, "Soft landing")
@@ -139,21 +148,21 @@ function FoamPit.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		recent[player] = now + cooldown
-		Crowd.Bounce(player, -velocity * soak, 0.1)
+		local cushion = velocity * Vector3.new(-0.62, 0, -0.62)
+			+ Vector3.yAxis * math.min(-velocity.Y * 0.72, 28)
+		Crowd.Bounce(player, cushion, 0.1)
 		Crowd.Fx(context, Wire.Dust, part.Position, Vector3.yAxis, 5)
 	end
 
-	if foam then
-		touch = foam.Touched:Connect(soften)
-	end
+	local touch = sensor.Touched:Connect(soften)
 	return {
 		Name = zone.Name,
 		Model = model,
+		Reset = function()
+			table.clear(recent)
+		end,
 		Stop = function()
-			if touch then
-				touch:Disconnect()
-				touch = nil
-			end
+			touch:Disconnect()
 		end,
 	}
 end

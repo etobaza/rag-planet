@@ -1,9 +1,10 @@
-param([switch]$Check, [string[]]$Publish = @(), [string[]]$Stage = @())
+param([switch]$Check, [string[]]$Publish = @(), [string[]]$Stage = @(), [string[]]$Collections = @())
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'blender.ps1')
 $Publish = @($Publish | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Stage = @($Stage | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Collections = @($Collections | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path $PSScriptRoot -Parent
 $sourcesRoot = Join-Path $root 'blender'
 $modelsRoot = Join-Path $root 'assets\models'
@@ -77,8 +78,9 @@ function Test-Published($Entry) {
 
 function Get-ExportFolder([string]$Name) {
     if ($Publish -contains $Name) { return $publishedFolder }
+    if ($Stage -contains $Name -or -not $lock[$Name]) { return "blender/$Name/Exports" }
     $stored = @($lock[$Name].exports.Keys | Where-Object { $_.StartsWith("blender/$Name/Exports/") })
-    if ($Stage -notcontains $Name -and $stored.Count -eq 0 -and (Test-Published $lock[$Name])) { return $publishedFolder }
+    if ($stored.Count -eq 0 -and (Test-Published $lock[$Name])) { return $publishedFolder }
     "blender/$Name/Exports"
 }
 
@@ -112,6 +114,10 @@ foreach ($name in @($Publish + $Stage)) {
 if ($sources.Count -eq 0 -and $problems.Count -eq 0 -and -not (Test-Path -LiteralPath $modelsRoot) -and -not (Test-Path -LiteralPath $lockPath)) { return }
 
 $lock = Read-Lock
+$partial = $Collections.Count -gt 0
+if ($partial -and ($Check -or $Stage.Count -gt 0 -or $Publish.Count -ne 1 -or -not (Test-Published $lock[$Publish[0]]))) {
+    throw '-Collections requires one previously published split asset named by -Publish'
+}
 foreach ($name in @($lock.Keys)) {
     if (-not $sources.ContainsKey($name)) { $lock.Remove($name) }
 }
@@ -162,7 +168,8 @@ if ($stale.Count -gt 0) {
     $runs = New-Object Collections.Generic.List[object]
     for ($group = 0; $group -lt $groups; $group++) {
         $jobs = for ($i = $group; $i -lt $stale.Count; $i += $groups) { $sources[$stale[$i]]; Get-FullPath (Get-ExportFolder $stale[$i]) }
-        $runs.Add([string[]](@('--background', '--factory-startup', '--python-use-system-env', '--python-exit-code', '1', '--python', (Join-Path $PSScriptRoot 'export-models.py'), '--') + @($jobs)))
+        $selected = @(if ($partial) { '--collections'; $Publish[0]; ($Collections -join ',') })
+        $runs.Add([string[]](@('--background', '--factory-startup', '--python-use-system-env', '--python-exit-code', '1', '--python', (Join-Path $PSScriptRoot 'export-models.py'), '--') + $selected + @($jobs)))
     }
     $environment = @{ PYTHONHASHSEED = '0'; PYTHONNOUSERSITE = '1'; PYTHONPATH = $null; PYTHONHOME = $null; PYTHONSTARTUP = $null }
     $saved = @{}
@@ -196,6 +203,10 @@ if ($stale.Count -gt 0) {
         }
         if ($lock[$result.asset]) {
             foreach ($old in $lock[$result.asset].exports.Keys) {
+                if ($partial -and $result.asset -eq $Publish[0] -and -not $files.ContainsKey($old)) {
+                    $files[$old] = $lock[$result.asset].exports[$old]
+                    continue
+                }
                 if ($folder -ne $publishedFolder -and $old.StartsWith("$publishedFolder/")) {
                     $files[$old] = $lock[$result.asset].exports[$old]
                     continue

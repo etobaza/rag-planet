@@ -1,8 +1,10 @@
 --!strict
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Utils.GlideRig)
 local Motion = require(script.Parent.Motion)
 local Shape = require(script.Parent.Shape)
 local Sfx = require(script.Parent.Sfx)
@@ -88,9 +90,6 @@ function Controls.Add(
 	local root = Shape.Root(model)
 	local axis = group.Pivot:VectorToObjectSpace(group.Axis)
 	local rest = root.CFrame:ToObjectSpace(group.Pivot)
-	local stroke = if isButton
-		then CFrame.new(axis * travel)
-		else CFrame.fromAxisAngle(axis, math.rad(travel))
 	local joint = Instance.new("Weld")
 	joint.Name = "ControlJoint"
 	joint.C0 = rest
@@ -103,20 +102,12 @@ function Controls.Add(
 	end
 	local marker = Shape.Attachment(model, kind) or root
 	local profile = feel[kind]
-	local pressTween = TweenService:Create(
-		joint,
-		TweenInfo.new(
-			profile.StrokeTime,
-			if isButton then Enum.EasingStyle.Quad else Enum.EasingStyle.Sine,
-			Enum.EasingDirection.In
-		),
-		{ C0 = rest * stroke }
-	)
-	local returnTween = TweenService:Create(
-		joint,
-		TweenInfo.new(profile.ReturnTime, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
-		{ C0 = rest }
-	)
+	local rig = GlideRig.Joint(joint, axis, not isButton)
+	local stroke = {
+		Glide.Ease(if isButton then "QuadIn" else "SineIn", profile.StrokeTime, 0, travel),
+		Glide.Hold(profile.Dwell, travel),
+		Glide.Ease("CubicOut", profile.ReturnTime, travel, 0),
+	}
 	local busy = false
 	local enabled = true
 	local function press(player: Player?)
@@ -124,13 +115,12 @@ function Controls.Add(
 			return
 		end
 		busy = true
-		pressTween:Play()
+		GlideRig.Play(rig, stroke)
 		task.spawn(function()
 			task.wait(profile.StrokeTime)
 			if not model.Parent then
 				return
 			end
-			joint.C0 = rest * stroke
 			Sfx.Play(
 				context,
 				marker,
@@ -146,12 +136,10 @@ function Controls.Add(
 			if not model.Parent then
 				return
 			end
-			returnTween:Play()
 			task.wait(profile.ReturnTime)
 			if not model.Parent then
 				return
 			end
-			joint.C0 = rest
 			Sfx.Play(
 				context,
 				marker,

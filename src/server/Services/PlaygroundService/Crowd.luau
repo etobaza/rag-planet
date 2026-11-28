@@ -16,11 +16,14 @@ export type Fetch = {
 	Walk: Vector3?,
 	Near: number?,
 	Owner: Instance,
+	IsCurrent: (() -> boolean)?,
+	CanBoard: ((model: Model) -> boolean)?,
 	Board: (model: Model) -> (),
 	Fail: (() -> ())?,
 }
 
 local Crowd = {}
+local errands: { [Model]: (boolean) -> () } = {}
 
 local calm = { Idle = true, Wander = true, Watch = true }
 local knocks: { [string]: { number } } = {
@@ -337,6 +340,7 @@ function Crowd.Strike(
 end
 
 function Crowd.Free(context: Types.Context, model: Model)
+	errands[model] = nil
 	context.Busy[model] = nil
 	if model.Parent then
 		model:SetAttribute("Busy", nil)
@@ -344,8 +348,16 @@ function Crowd.Free(context: Types.Context, model: Model)
 end
 
 function Crowd.Hold(context: Types.Context, model: Model, reason: string)
+	errands[model] = nil
 	context.Busy[model] = reason
 	model:SetAttribute("Busy", reason)
+end
+
+function Crowd.Lease(context: Types.Context, model: Model?, owner: Player?)
+	if not model or model:GetAttribute("Mode") == "Held" or context.Busy[model] ~= "Strapped" then
+		return
+	end
+	context.Services.NpcService:Lease(model, if owner and owner.Parent then owner else nil)
 end
 
 function Crowd.Strap(
@@ -446,9 +458,13 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 			return
 		end
 		finished = true
-		Crowd.Free(context, model)
-		arrive(ok and model.Parent ~= nil and model:GetAttribute("Alive") == true)
+		local ownsReservation = errands[model] == finish
+		if ownsReservation then
+			Crowd.Free(context, model)
+		end
+		arrive(ownsReservation and ok and model.Parent ~= nil and model:GetAttribute("Alive") == true)
 	end
+	errands[model] = finish
 	local npcs = context.Services.NpcService
 	if npcs.Errand then
 		npcs:Errand(model, target, finish)
@@ -458,7 +474,7 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 	humanoid.WalkSpeed = 14
 	humanoid:MoveTo(target)
 	Jobs.Every(context, "Errand", 0.4, function()
-		if not model.Parent or context.Busy[model] ~= "Errand" then
+		if not model.Parent or errands[model] ~= finish then
 			finish(false)
 			return false
 		end
@@ -480,10 +496,17 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 	end)
 end
 
+local function fetchIsCurrent(fetch: Fetch): boolean
+	return fetch.Owner.Parent ~= nil and (not fetch.IsCurrent or fetch.IsCurrent())
+end
+
 local function errand(context: Types.Context, model: Model, fetch: Fetch)
 	Crowd.Say(context, model, "Curious")
 	Crowd.Send(context, model, fetch.Walk or fetch.At.Position, function(ok: boolean)
-		if ok then
+		if not fetchIsCurrent(fetch) then
+			return
+		end
+		if ok and (not fetch.CanBoard or fetch.CanBoard(model)) then
 			fetch.Board(model)
 		else
 			Crowd.Caption(fetch.Owner, "Bring a dummy!")
@@ -495,15 +518,21 @@ local function errand(context: Types.Context, model: Model, fetch: Fetch)
 end
 
 function Crowd.Fetch(context: Types.Context, fetch: Fetch): boolean
+	if not fetchIsCurrent(fetch) then
+		return false
+	end
 	local near = fetch.Near or 14
 	local models = Crowd.Query(context, fetch.At, Vector3.new(near * 2, near * 2, near * 2))
 	for _, model in models do
-		if context.Busy[model] == nil then
+		if context.Busy[model] == nil and (not fetch.CanBoard or fetch.CanBoard(model)) then
 			fetch.Board(model)
 			return true
 		end
 	end
 	local model = recruit(context, fetch.At.Position)
+	if not fetchIsCurrent(fetch) then
+		return false
+	end
 	if not model then
 		Crowd.Caption(fetch.Owner, "Bring a dummy!")
 		if fetch.Fail then

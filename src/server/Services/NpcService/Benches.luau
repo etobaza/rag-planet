@@ -1,16 +1,22 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
+local Glide = require(ReplicatedStorage.Utils.Glide)
 local Nav = require(ReplicatedStorage.Sandbox.Nav)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Move = require(script.Parent.Move)
 local Types = require(script.Parent.Types)
+local GlideRig = require(script.Parent.Parent.Parent.Utils.GlideRig)
 
 local Benches = {}
-local sit = TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-local stand = TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local sitTime, standTime = 0.45, 0.25
+
+local function glide(root: BasePart, from: CFrame, to: CFrame, seconds: number): GlideRig.Rig
+	local rig = GlideRig.Between(root, from, to)
+	GlideRig.Play(rig, { Glide.Ease("SineInOut", seconds, 0, 1) })
+	return rig
+end
 
 function Benches.Reserve(world: Types.World, npc: Types.Npc): Vector3?
 	local playground = world.Services.PlaygroundService
@@ -44,9 +50,13 @@ function Benches.Sit(npc: Types.Npc, seat: Types.BenchSeat)
 		+ (frame.LookVector * NpcConfig.BenchLean + Vector3.yAxis * NpcConfig.BenchSit) * npc.Scale
 	seat.Stand = CFrame.lookAlong(rig.Root.Position, frame.LookVector)
 	rig.Root.Anchored = true
-	local tween = TweenService:Create(rig.Root, sit, { CFrame = CFrame.lookAlong(spot, frame.LookVector) })
-	seat.Tween = tween
-	tween:Play()
+	local motion = glide(rig.Root, rig.Root.CFrame, CFrame.lookAlong(spot, frame.LookVector), sitTime)
+	seat.Glide = motion
+	task.delay(sitTime, function()
+		if seat.Glide == motion then
+			GlideRig.Apply(motion, 1)
+		end
+	end)
 end
 
 function Benches.Approach(npc: Types.Npc, goal: Vector3, speed: number, now: number): string
@@ -86,12 +96,15 @@ function Benches.Leave(world: Types.World, npc: Types.Npc, immediate: boolean)
 	if not seat or (seat.Leaving and not immediate) then
 		return
 	end
-	if seat.Tween then
-		seat.Tween:Cancel()
-		seat.Tween:Destroy()
-		seat.Tween = nil
-	end
+	local previous = seat.Glide
+	local root = npc.Rig.Root
+	local from = if previous then GlideRig.Pose(previous, GlideRig.Value(previous)) else root.CFrame
 	local function release()
+		local motion = seat.Glide
+		if motion then
+			seat.Glide = nil
+			GlideRig.Release(motion)
+		end
 		npc.Seat = nil
 		world.Seats[seat.Index] = nil
 		if seat.Stand then
@@ -106,15 +119,14 @@ function Benches.Leave(world: Types.World, npc: Types.Npc, immediate: boolean)
 		return
 	end
 	seat.Leaving = true
-	local tween = TweenService:Create(npc.Rig.Root, stand, { CFrame = seat.Stand })
-	seat.Tween = tween
-	tween.Completed:Once(function(result)
-		if result == Enum.PlaybackState.Completed and npc.Seat == seat then
+	local motion = glide(root, from, seat.Stand, standTime)
+	seat.Glide = motion
+	task.delay(standTime, function()
+		if npc.Seat == seat and seat.Glide == motion then
+			GlideRig.Apply(motion, 1)
 			release()
-			tween:Destroy()
 		end
 	end)
-	tween:Play()
 end
 
 return Benches

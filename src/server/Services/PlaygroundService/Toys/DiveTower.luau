@@ -2,16 +2,21 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
+local Jobs = require(script.Parent.Parent.Jobs)
 local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
+local TowerAccess = require(script.Parent.TowerAccess)
 
 local DiveTower = {}
 
 local lift = 18
 local out = 12
+local flat = Vector3.new(1, 0, 1)
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
 
@@ -54,42 +59,50 @@ local function standIn(model: Model)
 		Enum.Material.SmoothPlastic
 	)
 	Shape.Moving(board, "Hinge", Vector3.xAxis, 6, Shape.Root(model).CFrame * CFrame.new(0, deckY + 1.25, 2))
-	Shape.Marker(model, "Ladder", CFrame.new(0, 0, 16.5) * CFrame.Angles(0, math.pi, 0))
+	Shape.Marker(model, "Ladder", CFrame.new(0, 0.3, 16.5))
+	Shape.Marker(model, "ClimbBase", CFrame.new(0, 0, 15))
+	Shape.Marker(model, "ClimbTop", CFrame.new(0, deckY + 1, 15))
 	Shape.Marker(model, "Top", CFrame.new(0, deckY + 1, 8))
 	Shape.Marker(model, "Launch", CFrame.new(0, deckY + 1.5, -13.5))
 end
 
-local function pool(context: Types.Context): Types.Area?
+local function lane(from: number, step: number, half: number): (number, number)
+	if math.abs(step) < 1e-4 then
+		if math.abs(from) <= half then
+			return -math.huge, math.huge
+		end
+		return math.huge, -math.huge
+	end
+	local first, last = (-half - from) / step, (half - from) / step
+	return math.min(first, last), math.max(first, last)
+end
+
+local function speedOut(context: Types.Context, origin: Vector3, aim: Vector3): number
+	local best, nearest = out, math.huge
+	local gravity = workspace.Gravity
 	for _, area in context.Areas do
-		if area.Kind == "Water" and string.sub(area.Name, 1, 8) == "DeepPool" then
-			return area
+		if area.Kind ~= "Water" or string.sub(area.Name, 1, 8) ~= "DeepPool" then
+			continue
+		end
+		local half = area.Size / 2
+		if half.X <= 3 or half.Z <= 3 then
+			continue
+		end
+		local surface = area.CFrame.Position.Y + half.Y
+		local height = math.max(origin.Y - surface, 1)
+		local airtime = (lift + math.sqrt(lift * lift + 2 * gravity * height)) / gravity
+		local localAt = area.CFrame:PointToObjectSpace(origin)
+		local localAim = area.CFrame:VectorToObjectSpace(aim)
+		local xmin, xmax = lane(localAt.X, localAim.X, half.X - 3)
+		local zmin, zmax = lane(localAt.Z, localAim.Z, half.Z - 3)
+		local entry = math.max(xmin, zmin, out * airtime)
+		local exit = math.min(xmax, zmax, 44 * airtime)
+		if entry <= exit and entry < nearest then
+			nearest = entry
+			best = (entry + math.min((exit - entry) * 0.5, 7)) / airtime
 		end
 	end
-	return nil
-end
-
-local function along(from: number, step: number, limit: number): number
-	if math.abs(from) > limit and math.abs(step) > 1e-3 then
-		local edge = if from > 0 then limit else -limit
-		return math.max(0, (edge - from) / step)
-	end
-	return 0
-end
-
-local function speedOut(context: Types.Context, tip: CFrame): number
-	local area = pool(context)
-	if not area then
-		return out
-	end
-	local surface = area.CFrame.Position.Y + area.Size.Y / 2
-	local height = math.max(tip.Position.Y - surface, 1)
-	local gravity = workspace.Gravity
-	local airtime = (lift + math.sqrt(lift * lift + 2 * gravity * height)) / gravity
-	local origin = area.CFrame:PointToObjectSpace(tip.Position)
-	local direction = area.CFrame:VectorToObjectSpace(tip.LookVector * Vector3.new(1, 0, 1)).Unit
-	local half = area.Size / 2
-	local entry = math.max(along(origin.X, direction.X, half.X), along(origin.Z, direction.Z, half.Z))
-	return math.clamp((entry + 10) / airtime, out, 40)
+	return best
 end
 
 function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machine
@@ -97,144 +110,180 @@ function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local model = Shape.Spawn(context, "DiveTower", place, context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
-	local board = Motion.Group(model, { "Board" })
-	local wobble = board.Primary:GetAttribute("Range") :: number? or 6
+	local boardGroup = Motion.Group(model, { "Board" })
+	local wobble = boardGroup.Primary:GetAttribute("Range") :: number? or 6
+	local board = GlideRig.Group(boardGroup, true)
 	local top = Shape.At(model, "Top")
 	local tip = Shape.At(model, "Launch")
 	local ladder = Shape.At(model, "Ladder")
+	local bottom = Shape.Attachment(model, "ClimbBase")
+	local upper = Shape.Attachment(model, "ClimbTop")
+	local climbBase = if bottom then bottom.WorldCFrame else ladder * CFrame.new(0, 0, -0.4)
+	local climbTop = if upper then upper.WorldCFrame else climbBase + Vector3.yAxis * (top.Y - climbBase.Y)
+	TowerAccess.Install(model, climbBase, climbTop)
+	local aim = (tip.LookVector * flat).Unit
+	local stand = tip * CFrame.new(0, 0, 1.08)
 	local token = 0
 	local busy = false
-	local operator: Player? = nil
+	local walking: Model? = nil
+	local stopWalk: (() -> ())? = nil
+	local reason = model.Name .. "Board"
 	local used: { [number]: boolean } = {}
 	Shape.Spot(context, "Drop", tip)
 	Shape.Spot(context, "Climb", ladder)
 
-	local function settle(current: number)
-		Motion.Swing(board, wobble, 4)
-		task.delay(0.25, function()
-			if current == token then
-				Motion.Swing(board, -wobble * 0.5, 3)
-			end
-		end)
-		task.delay(0.6, function()
-			if current == token then
-				Motion.Swing(board, 0, 2)
-			end
-		end)
-		task.delay(1.1, function()
-			if current == token then
-				Motion.Park(board)
-				busy = false
-			end
-		end)
+	local function release(dummy: Model)
+		if walking == dummy then
+			walking = nil
+		end
+		if context.Busy[dummy] == reason then
+			Crowd.Free(context, dummy)
+		end
 	end
 
-	local function dive(dummy: Model, current: number)
-		if current ~= token or not dummy.Parent then
-			busy = false
+	local function active(current: number): boolean
+		return current == token and model.Parent ~= nil
+	end
+
+	local function spring(dummy: Model, current: number, by: Player)
+		Sfx.Play(context, root, "World", "Creak")
+		GlideRig.Play(board, {
+			Glide.Ease("SineOut", 0.26, 0, -wobble),
+			Glide.Ring(0.79, -wobble, 0, 18, 4.7),
+		})
+		task.wait(0.26)
+		if not active(current) then
 			return
 		end
-		Crowd.Hold(context, dummy, "Dive")
 		local torso = Crowd.Torso(dummy)
-		local stand = tip * CFrame.new(0, 3, 1.5)
-		if torso then
-			dummy:PivotTo(stand * torso.CFrame:ToObjectSpace(dummy:GetPivot()).Rotation)
-		end
-		Crowd.Caption(dummy, "Walking the board...")
-		Crowd.Say(context, dummy, "Scared")
-		Motion.Swing(board, -wobble, 3)
-		Sfx.Play(context, root, "World", "Creak")
-		Crowd.Seen(context, tip.Position, "Toy", 80)
-		task.delay(1.1, function()
-			if current ~= token or not dummy.Parent then
-				Crowd.Free(context, dummy)
-				busy = false
-				return
-			end
-			Crowd.Free(context, dummy)
-			local velocity = tip.LookVector * Vector3.new(1, 0, 1) * speedOut(context, tip)
-				+ Vector3.yAxis * lift
-			Crowd.Launch(context, dummy, velocity, operator, "Dive", true)
+		if torso and dummy.Parent and context.Busy[dummy] == reason then
+			release(dummy)
+			local velocity = aim * speedOut(context, torso.Position, aim) + Vector3.yAxis * lift
+			Crowd.Launch(context, dummy, velocity, by, "Dive", true)
 			Sfx.Play(context, root, "World", "Boing")
 			Crowd.Fx(context, Wire.Dust, tip.Position, Vector3.yAxis, 2)
-			settle(current)
-			task.delay(0.5, function()
-				if dummy.Parent then
-					Crowd.Caption(dummy, "High dive!")
-					Crowd.Say(context, dummy, "Flying")
-				end
-			end)
-		end)
+			Crowd.Caption(dummy, "High dive!")
+			Crowd.Say(context, dummy, "Flying")
+		end
+		task.wait(0.79)
+		if active(current) then
+			release(dummy)
+			busy = false
+		end
 	end
 
-	local function climb(dummy: Model, current: number)
-		if current ~= token or not dummy.Parent then
+	local function dive(dummy: Model, current: number, by: Player)
+		local body = dummy:FindFirstChild("HumanoidRootPart")
+		local humanoid = dummy:FindFirstChildOfClass("Humanoid")
+		if not active(current) then
+			return
+		end
+		if not body or not body:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 			busy = false
 			return
 		end
-		Crowd.Hold(context, dummy, "Climb")
-		Crowd.Fx(context, Wire.Pop, ladder.Position + Vector3.new(0, 3, 0), Vector3.yAxis, 1)
-		dummy:PivotTo(top * CFrame.new(0, 3, 0))
-		Crowd.Say(context, dummy, "Wow")
-		task.delay(0.9, function()
-			dive(dummy, current)
+		walking = dummy
+		Crowd.Hold(context, dummy, reason)
+		Crowd.Caption(dummy, "Walking the board...")
+		Crowd.Say(context, dummy, "Scared")
+		Crowd.Seen(context, tip.Position, "Toy", 80)
+		local speed, started = humanoid.WalkSpeed, os.clock()
+		humanoid.WalkSpeed = 8
+		local function finishWalk()
+			stopWalk = nil
+			humanoid:Move(Vector3.zero)
+			humanoid.WalkSpeed = speed
+		end
+		stopWalk = finishWalk
+		Jobs.Every(context, "Walk dive board", 0.1, function()
+			if not active(current) then
+				return false
+			end
+			local outside = not dummy.Parent or context.Busy[dummy] ~= reason or humanoid.Health <= 0
+			local fallen = body.Position.Y < top.Y - 0.5 or humanoid.PlatformStand
+			if outside or fallen or os.clock() - started > 5.5 then
+				finishWalk()
+				release(dummy)
+				busy = false
+				return false
+			end
+			local offset = (stand.Position - body.Position) * flat
+			if offset.Magnitude < 1.1 then
+				finishWalk()
+				task.spawn(spring, dummy, current, by)
+				return false
+			end
+			humanoid:Move(offset.Unit)
+			return true
 		end)
 	end
 
 	local function stunt(player: Player)
-		operator = player
 		if not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "DiveTower")
 		end
 	end
 
-	local function send(player: Player)
-		if busy then
-			return
-		end
+	local function volunteer(player: Player)
 		busy = true
 		stunt(player)
 		local current = token
+		local function valid(): boolean
+			return active(current)
+		end
+		local function fail()
+			busy = false
+		end
 		Crowd.Fetch(context, {
-			At = top,
+			At = ladder,
 			Walk = ladder.Position,
 			Near = 9,
 			Owner = model,
+			IsCurrent = valid,
 			Board = function(dummy: Model)
-				climb(dummy, current)
-			end,
-			Fail = function()
-				if current == token then
-					busy = false
+				if
+					not TowerAccess.Climb(context, model, dummy, climbBase, top, valid, function(ok)
+						if ok then
+							dive(dummy, current, player)
+						else
+							fail()
+						end
+					end)
+				then
+					fail()
 				end
 			end,
+			Fail = fail,
 		})
 	end
 
+	local function send(player: Player)
+		if not busy and TowerAccess.PlayerNear(player, ladder, 16) then
+			volunteer(player)
+		end
+	end
+
 	local function push(player: Player)
-		if busy then
+		if busy or not TowerAccess.PlayerNear(player, tip, 13) then
 			return
 		end
 		busy = true
 		stunt(player)
 		local current = token
-		local models = Crowd.Query(context, tip * CFrame.new(0, 2, 4), Vector3.new(8, 8, 14))
+		local models = Crowd.Query(context, tip * CFrame.new(0, 2, 5), Vector3.new(5.4, 5, 14))
 		for _, dummy in models do
 			if context.Busy[dummy] == nil then
-				dive(dummy, current)
+				dive(dummy, current, player)
 				return
 			end
 		end
 		local made = context.Services.NpcService:Spawn(top.Position, nil)
 		if made then
 			Crowd.Caption(made, "A diver appears!")
-			task.delay(0.4, function()
-				dive(made, current)
-			end)
+			dive(made, current, player)
 		else
-			busy = false
-			Crowd.Caption(model, "Bring a dummy!")
+			volunteer(player)
 		end
 	end
 
@@ -246,7 +295,13 @@ function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local function reset()
 		token += 1
 		busy = false
-		Motion.Park(board)
+		GlideRig.Snap(board, 0)
+		if walking then
+			if stopWalk then
+				stopWalk()
+			end
+			release(walking)
+		end
 	end
 
 	return { Name = zone.Name, Model = model, Reset = reset, Stop = reset }

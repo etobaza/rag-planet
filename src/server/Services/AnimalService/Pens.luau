@@ -40,6 +40,8 @@ local function blank(name: string, kind: string): Pen
 		Top = 0,
 		Center = Vector3.zero,
 		Home = Vector3.zero,
+		KennelDoor = nil,
+		KennelGate = nil,
 		Web = nil,
 		Radius = nil,
 		Open = false,
@@ -70,20 +72,21 @@ function Pens.Box(
 	end
 	pen.Center = Vector3.new(cframe.X, pen.Floor, cframe.Z)
 	pen.Home = pen.Center
-	local function nearest(kind: string): Vector3?
-		local best: Vector3? = nil
+	local function nearest(kind: string): CFrame?
+		local best: CFrame? = nil
 		local gap = math.max(size.X, size.Z) + 20
 		local list: { CFrame } = spots[kind] or {}
 		for _, spot in list do
 			local distance = (spot.Position - pen.Center).Magnitude
 			if distance < gap then
-				best, gap = spot.Position, distance
+				best, gap = spot, distance
 			end
 		end
 		return best
 	end
 	if name == "Spider" then
-		pen.Web = nearest("Web")
+		local web = nearest("Web")
+		pen.Web = if web then web.Position else nil
 	elseif name == "Snake" then
 		local den = nearest("Den")
 		if den then
@@ -91,7 +94,12 @@ function Pens.Box(
 		end
 	elseif name == "Dog" then
 		local door = nearest("Kennel")
-		if door then
+		local nap = nearest("KennelNap")
+		pen.KennelDoor = door
+		pen.KennelGate = nearest("KennelGate")
+		if nap then
+			pen.Home = nap.Position
+		elseif door then
 			pen.Home = Vector3.new(door.X, pen.Floor, door.Z)
 		end
 	end

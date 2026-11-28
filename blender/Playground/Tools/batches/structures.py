@@ -1,6 +1,8 @@
 import math
 
 from propkit import beam, box, cyl, extrude_path, ladder, lathe, model, prism, railing, ring, rod, sphere, sweep, torus
+from kennel_finish import build as build_kennel
+from stair_tower import build as build_stair_tower
 
 
 def flight_z(steps, x, y0, z0, y1, z1, width):
@@ -33,9 +35,10 @@ def flight_x(plates, treads, z, y0, x0, y1, x1, width):
 
 
 SLIDE = [
-    (35.3, 55.65), (33.0, 55.6), (30.5, 55.1), (28.0, 53.9), (25.0, 52.0), (18.0, 47.4), (10.0, 42.1), (2.0, 36.8),
-    (-6.0, 31.6), (-14.0, 26.3), (-22.0, 21.0), (-30.0, 15.7), (-36.0, 11.9), (-41.0, 8.9), (-45.0, 6.8),
-    (-48.5, 5.4), (-51.5, 4.7), (-54.0, 4.6), (-56.5, 5.1), (-58.5, 5.9),
+    (35.0, 95.82), (33.0, 95.78), (31.0, 95.36), (29.0, 94.45), (26.0, 92.27), (22.0, 87.42),
+    (14.0, 77.06), (6.0, 66.70), (-2.0, 56.34), (-10.0, 45.98), (-18.0, 35.62), (-26.0, 25.26),
+    (-32.0, 17.86), (-37.0, 12.44), (-41.0, 8.99), (-44.5, 6.68), (-48.0, 5.17), (-51.0, 4.51),
+    (-53.5, 4.42), (-56.0, 4.77), (-58.5, 5.57),
 ]
 
 
@@ -49,245 +52,321 @@ def slide_y(z):
 
 @model
 def SlideTower(m):
-    cz = 40.0
-    frame = m.part("Tower", "Orange", color=(214, 96, 34))
+    cz, deck_y = 40.0, 96.0
+    frame = m.part("Tower", "Orange", color=(180, 93, 49))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            frame.add(box((sx * 4.6, 29.75, cz + sz * 4.6), (0.9, 59.5, 0.9)))
-            frame.add(box((sx * 4.6, 0.4, cz + sz * 4.6), (1.8, 0.8, 1.8), bevel=0.12))
-    for level in range(1, 8):
-        y = level * 7.0
+            frame.add(box((sx * 5.5, 47.96, cz + sz * 4.9), (1.2, 95.04, 1.2), bevel=0.1))
+            frame.add(box((sx * 5.5, 0.46, cz + sz * 4.9), (2.35, 0.92, 2.35), bevel=0.14))
+    for level in range(1, 12):
+        y = level * 8.0
         for sz in (-1, 1):
-            frame.add(box((0, y, cz + sz * 4.6), (8.4, 0.6, 0.6)))
+            frame.add(box((0, y, cz + sz * 4.9), (10.4, 0.65, 0.64)))
         for sx in (-1, 1):
-            frame.add(box((sx * 4.6, y, cz), (0.6, 0.6, 8.4)))
+            frame.add(box((sx * 5.5, y, cz), (0.64, 0.65, 9.2)))
     bracing = m.part("Bracing", "Steel", union=False, collide="None", shadow=False)
-    for level in range(7):
-        y0, y1 = level * 7.0 + 0.6, level * 7.0 + 6.6
+    for level in range(12):
+        y0, y1 = level * 8.0 + 0.3, (level + 1) * 8.0 - 0.32
+        a, b = (-4.9, 4.9) if level % 2 else (4.9, -4.9)
         for sx in (-1, 1):
-            bracing.add(rod((sx * 4.6, y0, cz - 4.6), (sx * 4.6, y1, cz + 4.6), 0.16, seg=6))
-        bracing.add(rod((-4.6, y0, cz + 4.6), (4.6, y1, cz + 4.6), 0.16, seg=6))
+            bracing.add(beam((sx * 5.5, y0, cz + a), (sx * 5.5, y1, cz + b), 0.36, 0.34))
+        s = 1 if level % 2 else -1
+        bracing.add(beam((s * 5.0, y0, cz + 4.9), (-s * 5.0, y1, cz + 4.9), 0.42, 0.38))
     deck = m.part("Deck", "Plate")
-    deck.add(box((0, 55.6, cz), (10.8, 0.8, 10.8)))
+    deck.add(box((0, deck_y - 0.42, 40.43), (17.0, 0.84, 11.14), bevel=0.1))
+    for z in (35.07, 39.8, 44.86):
+        deck.add(beam((-8.42, 95.28, z), (8.42, 95.28, z), 0.75, 0.65))
+    m.collide("Deck", (0, deck_y - 0.42, 40.43), (17.0, 0.84, 11.14))
     rails = m.part("Rails", "Steel", shadow=False)
-    rails.add(railing([(-2.7, 56.0, cz - 4.6), (-4.6, 56.0, cz - 4.6), (-4.6, 56.0, cz + 4.6), (4.6, 56.0, cz + 4.6), (4.6, 56.0, cz - 4.6), (2.7, 56.0, cz - 4.6)], height=3.4, radius=0.14, spacing=3.0))
-    rails.add(ladder((0, 0.0, cz + 5.3), 56.0, width=2.2, facing=(0, 0, 1)))
-    chute = m.part("Chute", "Blue", color=(36, 110, 190))
-    profile = [(-2.6, -0.3), (2.6, -0.3), (2.6, 1.5), (2.2, 1.5), (2.2, 0.1), (-2.2, 0.1), (-2.2, 1.5), (-2.6, 1.5)]
+    for side in (-1, 1):
+        path = [(side * 4.05, deck_y, 35.4), (side * 8.22, deck_y, 35.4),
+                (side * 8.22, deck_y, 45.76), (side * 3.19, deck_y, 45.76)]
+        rails.add(railing(path, height=3.3, radius=0.14, spacing=2.8))
+        for a, b in zip(path, path[1:]):
+            m.collide_beam("Rails", (a[0], deck_y + 1.65, a[2]), (b[0], deck_y + 1.65, b[2]), 0.31, 3.3)
+    access = m.part("Access", "Steel", collide="None", shadow=False)
+    access.add(ladder((0, 0, 46.24), deck_y, width=5.72, rung=1.18, facing=(0, 0, 1), stile=0.27))
+    access.add(beam((-2.86, deck_y - 0.25, 46.24), (2.86, deck_y - 0.25, 46.24), 0.159, 0.152))
+    for side in (-1, 1):
+        x = side * 2.86
+        access.add(beam((x, deck_y - 0.18, 46.24), (x, deck_y + 2.1, 46.24), 0.27, 0.162, up=(0, 0, 1)))
+    for level in range(8, 94, 6):
+        y = level + 0.23
+        for side in (-1, 1):
+            access.add(beam((side * 2.86, y, 46.24), (side * 3.48, y, 48.48), 0.17, 0.22))
+        access.add(beam((-3.48, y, 48.48), (3.48, y, 48.48), 0.17, 0.22))
+    for x in (-3.48, 3.48):
+        access.add(beam((x, 8.23, 48.48), (x, 92.23, 48.48), 0.2, 0.25))
+    chute = m.part("Chute", "Blue", color=(45, 108, 147), union=False)
+    profile = [(-3.7, -0.31), (3.7, -0.31), (3.7, 1.68), (3.36, 1.68), (3.36, 0.18),
+               (-3.36, 0.18), (-3.36, 1.68), (-3.7, 1.68)]
     chute.add(extrude_path([(0, y, z) for z, y in SLIDE], profile))
-    supports = m.part("Supports", "Steel")
-    for z in (18.0, 2.0, -14.0, -30.0, -45.0):
-        top = slide_y(z) + 1.0
-        for sx in (-1, 1):
-            supports.add(box((sx * 2.8, top / 2, z), (0.6, top, 0.6)))
-            supports.add(box((sx * 2.8, 0.25, z), (1.4, 0.5, 1.4)))
-        supports.add(box((0, top * 0.45, z), (6.2, 0.5, 0.5)))
-    m.collide("Deck", (0, 55.6, cz), (10.8, 0.8, 10.8))
+    ribs = m.part("ChuteRibs", "SteelDark", union=False, collide="None", shadow=False)
+    supports = m.part("Supports", "SteelDark", color=(83, 94, 101))
+    for z in (16.0, -8.0, -26.0, -43.0):
+        y = slide_y(z) - 0.3
+        ribs.add(beam((-3.31, y - 0.19, z), (3.31, y - 0.19, z), 0.54, 0.78))
+        supports.add(beam((-4.8, y - 0.8, z), (4.8, y - 0.8, z), 0.68, 0.67))
+        for side in (-1, 1):
+            a, b = (side * 5.25, 0.45, z), (side * 3.79, y - 0.6, z)
+            supports.add(beam(a, b, 0.65, 0.76))
+            supports.add(box((side * 5.25, 0.3, z), (2.2, 0.6, 2.1), bevel=0.1))
+            m.collide_beam("Supports", a, b, 0.65, 0.76)
+            m.collide("Supports", (side * 5.25, 0.3, z), (2.2, 0.6, 2.1))
+        if y > 15:
+            supports.add(beam((-4.85, y * 0.42, z), (4.85, y * 0.42, z), 0.44, 0.5))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.collide("Tower", (sx * 4.6, 29.75, cz + sz * 4.6), (0.9, 59.5, 0.9))
-    m.collide("Rails", (0, 57.7, cz + 4.6), (9.6, 3.4, 0.3))
-    for sx in (-1, 1):
-        m.collide("Rails", (sx * 4.6, 57.7, cz), (0.3, 3.4, 9.6))
-    keys = [0, 4, 7, 11, 14, 16, 19]
-    for a, b in zip(keys, keys[1:]):
-        za, ya = SLIDE[a]
-        zb, yb = SLIDE[b]
-        m.collide_beam("Chute", (0, ya - 0.1, za), (0, yb - 0.1, zb), 5.2, 0.4)
+            m.collide("Tower", (sx * 5.5, 47.96, cz + sz * 4.9), (1.2, 95.04, 1.2))
+            m.collide("Tower", (sx * 5.5, 0.46, cz + sz * 4.9), (2.35, 0.92, 2.35))
+    solid_runs = [0, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    for a, b in zip(solid_runs, solid_runs[1:]):
+        (za, ya), (zb, yb) = SLIDE[a], SLIDE[b]
+        slope = (ya - yb) / (za - zb)
+        overlap = 0.11
+        y0, y1 = ya + overlap * slope, yb - overlap * slope
+        m.collide_beam("Chute", (0, y0 - 0.03, za + overlap), (0, y1 - 0.03, zb - overlap), 7.1, 0.38)
         for sx in (-1, 1):
-            m.collide_beam("Chute", (sx * 2.4, ya + 0.7, za), (sx * 2.4, yb + 0.7, zb), 0.4, 1.6)
-    m.marker("Base", (0, 0, cz + 7.5), look=(0, 0, -1))
-    m.marker("Ladder", (0, 0, cz + 5.8), look=(0, 0, -1))
-    m.marker("Top", (0, 56.0, cz))
-    m.marker("SlideStart", (0, 56.0, 34.6))
-    m.marker("SlideEnd", (0, 6.1, -58.6), look=(0, math.sin(math.radians(22)), -math.cos(math.radians(22))))
+            m.collide_beam("Chute", (sx * 3.54, y0 + 0.75, za + overlap), (sx * 3.54, y1 + 0.75, zb - overlap), 0.36, 1.62)
+    m.marker("Ladder", (0, 0.3, 48.35))
+    m.marker("ClimbBase", (0, 0, 46.24))
+    m.marker("ClimbTop", (0, deck_y, 46.24))
+    m.marker("ClimbEdge", (3, 0, 46.24))
+    m.marker("Top", (0, deck_y, 42.0))
+    m.marker("SlideStart", (0, deck_y, 36.0))
+    angle = math.atan2(0.8, 2.5)
+    m.marker("SlideEnd", (0, 5.78, -58.5), look=(0, math.sin(angle), -math.cos(angle)))
 
 
 @model
 def DiveTower(m):
-    tower = m.part("Frame", "Concrete")
-    for sx in (-1, 1):
-        tower.add(box((sx * 4.4, 25.0, 3.0), (2.2, 50.0, 2.2), bevel=0.15))
-        tower.add(box((sx * 4.4, 0.5, 3.0), (3.6, 1.0, 3.6), bevel=0.15))
-    for y in (16.0, 33.0):
-        tower.add(box((0, y, 3.0), (11.0, 1.2, 2.2), bevel=0.15))
-    deck = m.part("Deck", "Granite", color=(176, 172, 164))
-    deck.add(box((0, 50.4, 1.6), (12.0, 1.0, 9.0), bevel=0.15))
-    deck.add(box((0, 30.4, -0.2), (6.0, 0.8, 5.0), bevel=0.12))
-    deck.add(box((0, 29.3, 2.0), (2.0, 1.6, 2.4)))
-    rails = m.part("Rails", "Steel", shadow=False)
-    rails.add(railing([(-1.4, 50.9, -2.8), (-5.8, 50.9, -2.8), (-5.8, 50.9, 5.9), (5.8, 50.9, 5.9), (5.8, 50.9, -2.8), (1.4, 50.9, -2.8)], height=3.4, spacing=3.0))
-    rails.add(ladder((0, 0.0, 4.5), 50.9, width=2.0, facing=(0, 0, 1)))
-    rails.add(railing([(-2.9, 30.8, -2.6), (-2.9, 30.8, 2.2)], height=3.0))
-    rails.add(railing([(2.9, 30.8, -2.6), (2.9, 30.8, 2.2)], height=3.0))
-    stand = m.part("Stand", "SteelDark", shadow=False)
-    stand.add(box((0, 51.3, -2.3), (2.2, 0.8, 1.2), bevel=0.1))
-    stand.add(cyl((0, 51.5, -5.6), 0.35, 2.4, axis="X", seg=10))
-    stand.add(box((0, 51.25, -5.6), (1.8, 0.7, 0.8), bevel=0.1))
-    board = m.part("Board", "Blue", color=(30, 120, 170), collide="Boxes", motion="Hinge", axis=(1, 0, 0), pivot=(0, 51.95, -2.3), travel=6)
-    board.add(box((0, 51.95, -7.8), (2.4, 0.4, 11.4), bevel=0.12))
-    m.collide("Frame", (-4.4, 25, 3), (2.2, 50, 2.2))
-    m.collide("Frame", (4.4, 25, 3), (2.2, 50, 2.2))
-    m.collide("Deck", (0, 50.4, 1.6), (12, 1, 9))
-    m.collide("Deck", (0, 30.4, -0.2), (6, 0.8, 5))
-    m.collide("Board", (0, 51.95, -7.8), (2.4, 0.4, 11.4))
-    m.marker("Ladder", (0, 0, 5.2), look=(0, 0, -1))
-    m.marker("Top", (0, 50.9, 1.6))
-    m.marker("Launch", (0, 52.2, -13.2))
-    m.marker("Mid", (0, 30.8, -2.2))
+    deck_y, mid_y, rear, front = 54.0, 26.5, 6.35, -3.75
+    tower = m.part("Frame", "SteelDark", color=(75, 83, 92))
+    footing = m.part("Footing", "Concrete", color=(142, 137, 130), union=False)
+    for side in (-1, 1):
+        for z in (-2.35, 4.94):
+            tower.add(box((side * 5.34, 27.19, z), (1.36, 52.58, 1.3), bevel=0.09))
+            tower.add(box((side * 5.34, 1.08, z), (2.08, 0.33, 1.98), bevel=0.06))
+            footing.add(box((side * 5.34, 0.48, z), (2.75, 0.96, 2.7), bevel=0.16))
+            m.collide("Frame", (side * 5.34, 27.19, z), (1.36, 52.58, 1.3))
+            m.collide("Footing", (side * 5.34, 0.48, z), (2.75, 0.96, 2.7))
+    bracing = m.part("Bracing", "Steel", color=(98, 109, 117), union=False, collide="None", shadow=False)
+    for i in range(6):
+        y0, y1 = 0.45 + i * 8.8, 0.45 + (i + 1) * 8.8
+        for z in (-2.35, 4.94):
+            bracing.add(beam((-5.28, y0, z), (5.28, y0, z), 0.55, 0.65))
+            side = 1 if i % 2 else -1
+            bracing.add(beam((side * 5.34, y0, z), (-side * 5.34, y1, z), 0.48, 0.42))
+        for side in (-1, 1):
+            a, b = (-2.35, 4.94) if i % 2 else (4.94, -2.35)
+            bracing.add(beam((side * 5.34, y0, a), (side * 5.34, y1, b), 0.34, 0.36))
+    deck = m.part("Deck", "Plate", color=(70, 101, 108), union=False)
+    rails = m.part("Rails", "Steel", color=(76, 106, 113), shadow=False)
+    for y in (mid_y, deck_y):
+        deck.add(box((0, y - 0.43, (front + rear) / 2), (15.2, 0.86, rear - front), bevel=0.11))
+        for z in (-2.4, 4.94):
+            deck.add(beam((-7.54, y - 0.82, z), (7.54, y - 0.82, z), 0.67, 0.49))
+        m.collide("Deck", (0, y - 0.43, (front + rear) / 2), (15.2, 0.86, rear - front))
+        for side in (-1, 1):
+            mouth = 3.56 if y == deck_y else 0.17
+            path = [(side * mouth, y, front + 0.18), (side * 7.35, y, front + 0.18),
+                    (side * 7.35, y, rear - 0.12), (side * 3.19, y, rear - 0.12)]
+            rails.add(railing(path, height=3.45, radius=0.15, spacing=2.8))
+            for a, b in zip(path, path[1:]):
+                m.collide_beam("Rails", (a[0], y + 1.72, a[2]), (b[0], y + 1.72, b[2]), 0.29, 3.45)
+    access = m.part("Access", "Steel", collide="None", shadow=False)
+    access.add(ladder((0, 0, 6.56), deck_y, width=5.72, rung=1.13, facing=(0, 0, 1), stile=0.24))
+    access.add(beam((-2.86, deck_y - 0.25, 6.56), (2.86, deck_y - 0.25, 6.56), 0.145, 0.134))
+    for side in (-1, 1):
+        x = side * 2.86
+        access.add(beam((x, deck_y - 0.18, 6.56), (x, deck_y + 2.05, 6.56), 0.24, 0.144, up=(0, 0, 1)))
+    for y in range(6, 54, 6):
+        for side in (-1, 1):
+            access.add(beam((side * 2.86, y, 6.56), (side * 2.86, y, 4.81), 0.22, 0.27))
+    stand = m.part("Stand", "SteelDark", union=False, collide="None", shadow=False)
+    stand.add(cyl((0, 53.94, -4.0), 0.21, 6.0, axis="X", seg=16))
+    for side in (-1, 1):
+        x = side * 2.69
+        stand.add(prism([(-4.23, 53.83), (-3.11, 52.28), (-2.65, 52.28), (-2.65, 53.83)],
+                        x - 0.24, x + 0.24, axis="X", split=False))
+    board = m.part("Board", "Blue", color=(58, 135, 131), collide="Boxes", motion="Hinge", axis=(1, 0, 0),
+                   pivot=(0, 53.94, -4.0), travel=5.5)
+    board.add(box((0, 53.94, -9.84), (5.54, 0.52, 11.82), bevel=0.13))
+    m.collide("Board", (0, 53.94, -9.84), (5.54, 0.52, 11.82))
+    m.marker("Ladder", (0, 0.3, 8.75))
+    m.marker("ClimbBase", (0, 0, 6.56))
+    m.marker("ClimbTop", (0, deck_y, 6.56))
+    m.marker("ClimbEdge", (3, 0, 6.56))
+    m.marker("Top", (0, deck_y, 2.4))
+    m.marker("Launch", (0, 54.2, -14.25))
+    m.marker("Mid", (0, mid_y, 3.1))
 
 
 @model
 def StairTower(m):
-    half = 9.0
-    frame = m.part("Frame", "Green", color=(46, 104, 74))
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            frame.add(box((sx * half, 23.6, sz * half), (1.0, 47.2, 1.0)))
-            frame.add(box((sx * half, 0.4, sz * half), (2.0, 0.8, 2.0), bevel=0.12))
-    for y in (11.0, 22.0, 33.0, 44.0):
-        for sz in (-1, 1):
-            frame.add(box((0, y - 0.6, sz * half), (18.6, 0.8, 0.8)))
-        for sx in (-1, 1):
-            frame.add(box((sx * half, y - 0.6, 0), (0.8, 0.8, 18.6)))
-    decks = m.part("Decks", "Plate")
-    levels = [0.0, 11.0, 22.0, 33.0, 44.0]
-    for index in range(1, 5):
-        y = levels[index]
-        if index < 4:
-            decks.add(box((0, y - 0.2, 6.05), (18.4, 0.4, 6.3)))
-            decks.add(box((0, y - 0.2, -6.05), (18.4, 0.4, 6.3)))
-        else:
-            decks.add(box((0, y - 0.2, 0), (18.4, 0.4, 18.4)))
-    for index in range(4):
-        y0, y1 = levels[index], levels[index + 1]
-        x = -4.5 if index % 2 == 0 else 4.5
-        z0, z1 = (-2.9, 2.9) if index % 2 == 0 else (2.9, -2.9)
-        flight_z(decks, x, y0 if index else 0.0, z0 if index else -8.9, y1, z1, 3.6)
-    rails = m.part("Rails", "Yellow", shadow=False)
-    rails.add(railing([(-9.0, 44.0, -9.0), (9.0, 44.0, -9.0), (9.0, 44.0, 9.0), (-9.0, 44.0, 9.0)], height=3.4, spacing=4.5, closed=True))
-    for y in (11.0, 22.0, 33.0):
-        for sz in (-1, 1):
-            rails.add(railing([(-9.0, y, sz * 9.0), (9.0, y, sz * 9.0)], height=3.4, spacing=4.5))
-    for index, y in enumerate(levels[1:]):
-        m.collide("Decks", (0, y - 0.2, 0), (18.8, 0.4, 18.8) if y == 44.0 else (18.8, 0.4, 6.6))
-        if y != 44.0:
-            m.collide("Decks", (0, y - 0.2, -6.2), (18.8, 0.4, 6.6))
-            m.collide("Decks", (0, y - 0.2, 6.2), (18.8, 0.4, 6.6))
-    for index in range(4):
-        y0, y1 = levels[index], levels[index + 1]
-        x = -4.5 if index % 2 == 0 else 4.5
-        z0, z1 = (-2.9, 2.9) if index % 2 == 0 else (2.9, -2.9)
-        if index == 0:
-            z0 = -8.9
-        m.collide_beam("Decks", (x, y0, z0), (x, y1 - 0.1, z1), 3.6, 0.5)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            m.collide("Frame", (sx * half, 23.6, sz * half), (1.0, 47.2, 1.0))
-    m.collide("Rails", (0, 45.7, -9), (18, 3.4, 0.3))
-    m.collide("Rails", (0, 45.7, 9), (18, 3.4, 0.3))
-    m.collide("Rails", (-9, 45.7, 0), (0.3, 3.4, 18))
-    m.collide("Rails", (9, 45.7, 0), (0.3, 3.4, 18))
-    m.marker("Base", (-4.5, 0, -10.5), look=(0, 0, 1))
-    m.marker("Top", (0, 44.0, 0))
-    for index, (x, z) in enumerate(((0, -8.6), (8.6, 0), (0, 8.6), (-8.6, 0))):
-        m.marker(f"Edge{index + 1}", (x, 44.0, z), look=(x / 8.6, 0, z / 8.6))
+    build_stair_tower(m)
 
 
 @model
 def FightRing(m):
-    apron = m.part("Apron", "Fabric", color=(30, 44, 92))
-    apron.add(box((0, 1.8, 0), (28.0, 3.6, 28.0), bevel=0.2))
-    canvas = m.part("Canvas", "Fabric", color=(214, 210, 200))
-    canvas.add(box((0, 3.65, 0), (27.0, 0.3, 27.0), bevel=0.1))
-    posts = m.part("Posts", "Steel")
-    corners = [(-12.6, -12.6), (12.6, -12.6), (12.6, 12.6), (-12.6, 12.6)]
-    for x, z in corners:
-        posts.add(cyl((x, 6.6, z), 0.42, 6.4, seg=12))
-        posts.add(sphere((x, 9.85, z), 0.5, subdiv=2))
-    ropes = m.part("Ropes", "Red", color=(196, 30, 30), shadow=False)
-    for y in (5.0, 6.5, 8.0):
-        for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
-            ropes.add(rod((ax, y, az), (bx, y, bz), 0.2, seg=8))
-    pads = m.part("Pads", "Blue", color=(30, 70, 170), shadow=False)
-    for x, z in corners:
-        inward = (-math.copysign(1, x), -math.copysign(1, z))
-        pads.add(box((x + inward[0] * 0.6, 6.5, z + inward[1] * 0.6), (1.1, 4.2, 1.1), bevel=0.25))
-    steps = m.part("Steps", "SteelDark")
-    for i in range(3):
-        top = 1.2 * (i + 1)
-        steps.add(box((14.0 + 1.3 * (2 - i) + 0.65, top / 2, 10.0), (1.5, top, 4.0)))
-    bell_post = m.part("BellPost", "SteelDark")
-    bell_post.add(cyl((17.5, 4.0, -17.5), 0.3, 8.0, seg=10))
-    bell_post.add(box((17.5, 0.25, -17.5), (1.6, 0.5, 1.6), bevel=0.1))
-    bell_post.add(beam((17.5, 7.8, -17.5), (16.0, 7.8, -17.5), 0.35, 0.35))
-    bell = m.part("Bell", "Yellow", color=(214, 170, 60), material="Metal", collide="None", motion="Hinge", axis=(1, 0, 0), pivot=(16.0, 7.6, -17.5), travel=25, shadow=False)
-    bell.add(lathe([(0.25, 7.65), (0.55, 7.4), (0.7, 6.9), (0.9, 6.5), (0.85, 6.35), (0, 6.35)], center=(16.0, 0, -17.5), seg=16))
-    m.collide("Apron", (0, 1.9, 0), (28, 3.8, 28))
-    for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
-        m.collide("Ropes", ((ax + bx) / 2, 6.5, (az + bz) / 2), (abs(bx - ax) + 0.4, 4.6, abs(bz - az) + 0.4))
-    m.collide("Steps", (16.0, 1.8, 10.0), (4.0, 3.6, 4.0))
-    m.collide("BellPost", (17.5, 4, -17.5), (0.6, 8, 0.6))
-    m.marker("Center", (0, 3.8, 0))
-    for index, (x, z) in enumerate(corners):
-        m.marker(f"Corner{index + 1}", (x * 0.85, 3.8, z * 0.85), look=(-x, 0, -z))
-        m.marker(f"Spawn{index + 1}", (x * 0.45, 3.8, z * 0.45), look=(-x, 0, -z))
-    m.marker("Bell", (16.0, 6.6, -17.5))
+    mat = 3.4
+    steel, graphite, blue, red = (125, 133, 145), (47, 51, 57), (48, 94, 152), (157, 46, 43)
+    apron = m.part("Apron", "Fabric", color=(48, 73, 106))
+    apron.add(box((0, 1.61, 0), (30.0, 3.22, 30.0), bevel=.20))
+    apron.add(box((0, .34, 0), (30.2, .51, 30.2), bevel=.14))
+    canvas = m.part("Canvas", "Fabric", color=(149, 156, 165))
+    canvas.add(box((0, 3.28, 0), (29.88, .24, 29.88), bevel=.11))
+    m.collide("Apron", (0, 1.7, 0), (29.96, mat, 29.96))
+
+    posts = m.part("Posts", "Steel", color=steel)
+    pads = m.part("Pads", "Red", color=red, collide="None")
+    blue_pads = m.part("BluePads", "Blue", color=blue, collide="None")
+    ropes = m.part("Ropes", "Screen", color=(184, 193, 208), shadow=False, union=False)
+    corner = 13.55
+    gate = 3.08
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * corner, sz * corner
+            posts.add(box((x, 3.36, z), (1.17, .68, 1.17), bevel=.11))
+            posts.add(cyl((x, 5.78, z), .35, 4.66, seg=16, bevel=.08))
+            posts.add(cyl((x, 8.12, z), .45, .21, seg=16, bevel=.05))
+            pad = pads if sx < 0 else blue_pads
+            pad.add(box((sx * 13.04, 5.94, sz * 13.05), (.92, 3.54, .94), bevel=.19))
+            m.collide("Posts", (x, 5.76, z), (.70, 4.67, .70))
+        for z in (-gate, gate):
+            posts.add(cyl((sx * corner, 5.47, z), .29, 4.15, seg=14, bevel=.075))
+            posts.add(box((sx * corner, 3.34, z), (.72, .37, .67), bevel=.08))
+            m.collide("Posts", (sx * corner, 5.47, z), (.54, 4.12, .54))
+
+    for y in (4.75, 5.89, 7.05):
+        for sz in (-1, 1):
+            ropes.add(rod((-corner + .21, y, sz * corner), (corner - .20, y, sz * corner), .135, seg=10))
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                ropes.add(rod((sx * corner, y, sz * (gate + .21)), (sx * corner, y, sz * (corner - .19)), .135, seg=10))
+    for sz in (-1, 1):
+        m.collide("Ropes", (0, 5.25, sz * corner), (2 * corner - .42, 3.73, .28))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.collide("Ropes", (sx * corner, 5.25, sz * (corner + gate) / 2), (.28, 3.73, corner - gate - .28))
+
+    steps = m.part("Steps", "SteelDark", color=graphite, union=False)
+    rails = m.part("StepRails", "Steel", color=steel, union=False, shadow=False)
+    for sx in (-1, 1):
+        start, run = 22.23, 1.21
+        profile = [(sx * 14.96, .025), (sx * start, .025)]
+        for index in range(6):
+            height = mat * (index + 1) / 6
+            a, b = start - run * index, start - run * (index + 1)
+            profile.extend(((sx * a, height), (sx * b, height)))
+            m.collide("Steps", (sx * (a + b) / 2, height / 2, 0), (run, height, 5.70))
+        steps.add(prism(profile, -2.86, 2.86, axis="Z", split=False))
+        for sz in (-1, 1):
+            z = sz * 2.94
+            points = [(sx * 22.04, .51, z), (sx * 18.49, 2.19, z), (sx * 15.11, 3.38, z)]
+            rails.add(railing(points, height=2.52, spacing=3.95, radius=.11))
+            for a, b in zip(points, points[1:]):
+                m.collide_beam("StepRails", (a[0], a[1] + 1.30, z), (b[0], b[1] + 1.30, z), .28, 2.6)
+
+    bell_pivot = (16.7, 6.88, -14.50)
+    bell_post = m.part("BellPost", "SteelDark", color=graphite)
+    bell_post.add(cyl((17.96, 3.67, -14.50), .27, 7.32, seg=16))
+    bell_post.add(box((17.96, .26, -14.50), (1.55, .52, 1.46), bevel=.13))
+    bell_post.add(box((17.32, 7.15, -14.5), (1.56, .42, .44)))
+    bell_post.add(cyl((16.7, 6.98, -14.50), .23, .36, seg=12))
+    m.collide("BellPost", (17.96, 3.66, -14.5), (.56, 7.32, .56))
+    bell = m.part("Bell", "Yellow", color=(215, 165, 72), material="Metal", collide="None", motion="Hinge",
+                  axis=(1, 0, 0), pivot=bell_pivot, travel=25, shadow=False)
+    bell.add(lathe([(.19, 6.89), (.48, 6.68), (.60, 6.17), (.84, 5.74), (.81, 5.61), (.68, 5.61),
+                    (.57, 5.88), (.45, 6.23), (.35, 6.58), (.15, 6.74)],
+                   center=(16.7, 0, -14.5), seg=24, closed=True))
+
+    m.marker("Center", (0, mat, 0))
+    for index, sx in enumerate((-1, 1), 1):
+        z = sx * 8.4
+        m.marker(f"Corner{index}", (sx * 9.62, mat, z), look=(-sx, 0, -sx))
+        m.marker(f"Approach{index}", (sx * 23.7, 0, 0), look=(-sx, 0, 0))
+        m.marker(f"Landing{index}", (sx * 15.18, mat, 0), look=(-sx, 0, 0))
+        m.marker(f"Gate{index}", (sx * 11.28, mat, 0), look=(-sx, 0, 0))
+        m.marker(f"Spawn{index}", (sx * 23.2, 0, sx * 7), look=(-sx, 0, 0))
+    m.marker("Bell", (17.96, 2.68, -14.50))
 
 
 @model
 def Kennel(m):
-    house = m.part("House", "Wood", material="WoodPlanks", color=(150, 62, 44))
-    house.add(box((0, 0.3, 0), (8.8, 0.6, 8.8), bevel=0.1))
-    house.add(prism([(-4.0, 0.5), (4.0, 0.5), (4.0, 6.3), (0, 8.85), (-4.0, 6.3)], -4.0, 4.0, axis="Z"))
-    house.cut(prism([(-1.7, 0.75), (1.7, 0.75), (1.7, 3.7), (1.0, 4.6), (-1.0, 4.6), (-1.7, 3.7)], -4.6, -1.0, axis="Z", split=False))
-    trim = m.part("Trim", "White", shadow=False)
-    trim.add(prism([(-1.9, 0.6), (-1.5, 0.6), (-1.5, 3.6), (-0.9, 4.4), (0.9, 4.4), (1.5, 3.6), (1.5, 0.6), (1.9, 0.6), (1.9, 3.75), (1.1, 4.8), (-1.1, 4.8), (-1.9, 3.75)], -4.15, -3.85, axis="Z", split=False))
-    roof = m.part("Roof", "Stone", material="Slate", color=(70, 72, 78))
-    roof.add(prism([(-5.0, 5.55), (0, 8.75), (5.0, 5.55), (5.0, 6.05), (0, 9.25), (-5.0, 6.05)], -4.8, 4.8, axis="Z"))
-    bowl = m.part("Bowl", "Steel", shadow=False)
-    bowl.add(lathe([(0, 0.0), (0.9, 0.0), (1.1, 0.55), (0.95, 0.55), (0.75, 0.15), (0, 0.15)], center=(2.8, 0, -6.0), seg=16))
-    m.collide("House", (0, 3.4, 0), (8.8, 6.8, 8.8))
-    m.collide("Roof", (0, 7.6, 0), (9.6, 2.4, 9.8))
-    m.marker("Door", (0, 0.6, -5.0))
-    m.marker("Whistle", (5.5, 0, -6.5))
+    build_kennel(m)
 
 
 @model
 def Bleachers(m):
-    frame = m.part("Frame", "SteelDark")
     rows = 5
+    width, aisle, tread = 32.6, 5.35, 3.02
+    front, first, rise = -7.65, 1.075, 1.57
+    back = front + tread * rows + .34
+    graphite, silver = (61, 66, 74), (125, 133, 145)
+    frames = m.part("Frame", "SteelDark", color=graphite, union=False)
+
+    def tier_path(points):
+        return [(front, .035), *points, (back, .035)]
+
+    profile = []
+    stairs = []
     for index in range(rows):
-        y = 1.2 + index * 1.9
-        z = -6.0 + index * 3.0
-        for x in (-15.0, -5.0, 5.0, 15.0):
-            frame.add(box((x, (y - 0.2) / 2, z), (0.5, y - 0.2, 0.5)))
-        frame.add(box((0, y - 0.55, z), (31.0, 0.4, 0.5)))
-        for x in (-15.0, -5.0, 5.0, 15.0):
-            frame.add(box((x, y - 0.55, z - 1.5), (0.4, 0.4, 3.0)))
-    seats = m.part("Seats", "Steel", material="Metal", color=(186, 190, 196))
-    for index in range(rows):
-        y = 1.2 + index * 1.9
-        z = -6.0 + index * 3.0
-        seats.add(box((0, y - 0.15, z + 0.2), (32.0, 0.3, 1.2)))
-        seats.add(box((0, y - 1.05, z - 1.3), (32.0, 0.24, 1.4)))
-    rails = m.part("Rails", "Steel", shadow=False)
-    top_y = 1.2 + (rows - 1) * 1.9
-    rails.add(railing([(-16.0, top_y, 6.8), (16.0, top_y, 6.8)], height=3.0, spacing=4.0))
+        z0 = front + tread * index
+        z1 = back if index == rows - 1 else z0 + tread
+        height = first + index * rise
+        profile.extend(((z0, height), (z1, height)))
+        previous = first + (index - 1) * rise if index > 0 else 0
+        count = 3 if index > 0 else 2
+        cuts = [0, .72, 1.44, z1 - z0] if index == rows - 1 else [k * tread / count for k in range(count + 1)]
+        for sub, (low, high) in enumerate(zip(cuts, cuts[1:])):
+            a, b = z0 + low, z0 + high
+            tick = previous + (height - previous) * (sub + 1) / count
+            stairs.extend(((a, tick), (b, tick)))
+            m.collide("Frame", (0, tick / 2, (a + b) / 2), (aisle, tick, b - a))
+        span = (width - aisle) / 2
+        for sx in (-1, 1):
+            x = sx * (width + aisle) / 4
+            m.collide("Frame", (x, height / 2, (z0 + z1) / 2), (span, height, z1 - z0))
+    frames.add(prism(tier_path(stairs), -aisle / 2, aisle / 2, axis="X", split=False))
     for sx in (-1, 1):
-        rails.add(railing([(sx * 16.2, 1.2, -6.0), (sx * 16.2, top_y, 6.0)], height=3.0, spacing=4.0))
+        a, b = sorted((sx * (aisle / 2 + .045), sx * width / 2))
+        frames.add(prism(tier_path(profile), a, b, axis="X", split=False))
+
+    seats = m.part("Seats", "Wood", material="WoodPlanks", color=(153, 118, 84), union=False)
+    rails = m.part("Rails", "Steel", color=silver, union=False, shadow=False)
+    number = 0
+    watch = 0
     for index in range(rows):
-        y = 1.2 + index * 1.9
-        z = -6.0 + index * 3.0
-        m.collide("Seats", (0, y / 2, z), (32, y, 3.0))
-    m.marker("Aisle", (0, 0, -8.0), look=(0, 0, 1))
-    count = 0
-    for index in range(4):
-        y = 1.2 + index * 1.9
-        z = -6.0 + index * 3.0
-        for x in (-10.0, 0.0, 10.0):
-            count += 1
-            m.marker(f"Seat{count}", (x, y, z + 0.2))
+        z = front + tread * index + 1.98
+        height = first + index * rise
+        for sx in (-1, 1):
+            x = sx * (width + aisle) / 4
+            for offset in (-.25, .25):
+                seats.add(box((x, height + .12, z + offset), (13.48, .24, .45), bevel=.052))
+            m.collide("Seats", (x, height + .11, z), (13.45, .22, .94))
+            for xpos in (5.5, 9.3, 13.2):
+                number += 1
+                m.marker(f"Seat{number}", (xpos * sx, height + .24, z - .12))
+                if index == 0:
+                    watch += 1
+                    m.marker(f"Watch{watch}", (xpos * sx, height + .24, z - .12))
+
+    crest = first + (rows - 1) * rise
+    rear = back - .055
+    sides = [
+        [(sx * 16.03, first, front + .55),
+         (sx * 16.03, first + rise * 2, front + tread * 2 + .74),
+         (sx * 16.03, crest, rear)]
+        for sx in (-1, 1)
+    ]
+    rails.add(railing(sides[0] + sides[1][::-1], height=2.51, spacing=3.3, radius=.12))
+    m.collide("Rails", (0, crest + 1.28, rear), (32.20, 2.56, .26))
+    for points in sides:
+        rails.add(railing(points, height=2.51, spacing=3.3, radius=.12))
+        for a, b in zip(points, points[1:]):
+            m.collide_beam("Rails", (a[0], a[1] + 1.16, a[2]), (b[0], b[1] + 1.16, b[2]), .30, 2.29)
+    m.marker("Aisle", (0, 0, -7.92), look=(0, 0, 1))
 
 
 @model

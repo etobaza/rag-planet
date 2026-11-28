@@ -95,13 +95,19 @@ function DeepPool.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local top = Shape.At(model, "Water").Position.Y - root.Position.Y
 	local box, size = Water.Volume(model, top, -depth)
 	local exits = Shape.Numbered(model, "Exit")
-	for _, exit in exits do
-		local offset = root.CFrame:ToObjectSpace(exit)
-		local side = if offset.Position.X < 0 then -1 else 1
-		Bed.Truss(model, CFrame.new(side * (size.X / 2 - 1), -6.5, offset.Position.Z), 12)
+	local climbs = Shape.Numbered(model, "Climb")
+	if #climbs > 0 then
+		for _, climb in climbs do
+			Bed.Truss(model, root.CFrame:ToObjectSpace(climb), 12)
+		end
+	else
+		for _, exit in exits do
+			local offset = root.CFrame:ToObjectSpace(exit)
+			local side = if offset.Position.X < 0 then -1 else 1
+			Bed.Truss(model, CFrame.new(side * (size.X / 2 - 1), -6.5, offset.Position.Z), 12)
+		end
 	end
-	Water.Style(aqua)
-	local bed = Water.Attach(context, model, zone.Name, box, size, exits)
+	local bed = Water.Attach(context, model, zone.Name, box, size, exits, aqua)
 	return {
 		Name = zone.Name,
 		Model = model,

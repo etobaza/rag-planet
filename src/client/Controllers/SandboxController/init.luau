@@ -24,6 +24,7 @@ local Hand = require(script.Hand)
 local Hints = require(script.Hints)
 local Hotbar = require(script.Hotbar)
 local Posture = require(script.Posture)
+local Swim = require(script.Swim)
 local Types = require(script.Types)
 local Viewmodel = require(script.Viewmodel)
 local HandFamily = require(script.Families.Hand)
@@ -500,9 +501,14 @@ local function setWalking(on: boolean)
 	refreshHint()
 end
 
+local function rocketRiding(): boolean
+	local character = avatarState.Character
+	return character ~= nil and character:GetAttribute("RocketRiding") == true
+end
+
 local function riding(): boolean
 	local vehicles = controllers.VehicleController
-	return vehicles ~= nil and vehicles:IsRiding()
+	return rocketRiding() or (vehicles ~= nil and vehicles:IsRiding())
 end
 
 local function use(down: boolean)
@@ -541,7 +547,7 @@ local function selectSlot(requested: number)
 end
 
 local function fall()
-	if not walking then
+	if not walking or rocketRiding() then
 		return
 	end
 	Avatar.Toggle(avatarState)
@@ -570,7 +576,7 @@ local function summon()
 end
 
 local function home()
-	if not walking or homing or not ready("Home") then
+	if not walking or homing or rocketRiding() or not ready("Home") then
 		return
 	end
 	homing = true
@@ -578,7 +584,7 @@ local function home()
 	task.delay(0.12, function()
 		homing = false
 		local character = avatarState.Character
-		if not walking or not character then
+		if not walking or not character or rocketRiding() then
 			fadeTo(0, 0.2)
 			return
 		end
@@ -724,10 +730,12 @@ local function heartbeat(dt: number)
 		return
 	end
 	debug.profilebegin("Sandbox Avatar step")
-	Avatar.Step(avatarState, math.min(dt, 0.1), now)
-	Avatar.Limp(avatarState, hurtLevel > 0)
-	if not Footing.Steps(footingState, dt) then
-		Avatar.Steps(avatarState, dt)
+	if not rocketRiding() then
+		Avatar.Step(avatarState, math.min(dt, 0.1), now)
+		Avatar.Limp(avatarState, hurtLevel > 0)
+		if not Footing.Steps(footingState, dt) then
+			Avatar.Steps(avatarState, dt)
+		end
 	end
 	if previousAt > 0 and now - previousAt >= Hotbar.PutAwayHold then
 		previousAt = 0
@@ -755,8 +763,14 @@ local function health(value: number)
 	speed()
 end
 
-local function swimming(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
-	local swims = new == Enum.HumanoidStateType.Swimming
+local function swimming()
+	local humanoid, character = avatarState.Humanoid, avatarState.Character
+	local swims = humanoid ~= nil
+		and character ~= nil
+		and (
+			humanoid:GetState() == Enum.HumanoidStateType.Swimming
+			or type(character:GetAttribute("PlaygroundWaterSurface")) == "number"
+		)
 	if swims ~= (swimSince > 0) then
 		swimSince = if swims then os.clock() else 0
 		speed()
@@ -820,7 +834,19 @@ local function adopt(character: Model)
 	speed()
 	own:Add(humanoid.HealthChanged:Connect(health))
 	own:Add(humanoid:GetPropertyChangedSignal("MoveDirection"):Connect(wake))
+	own:Add(character:GetAttributeChangedSignal("RocketRiding"):Connect(function()
+		if rocketRiding() then
+			Hand.Drop(handState, aimState)
+			Avatar.Limp(avatarState, false)
+		end
+		wake()
+	end))
 	own:Add(humanoid.StateChanged:Connect(swimming))
+	own:Add(character:GetAttributeChangedSignal("PlaygroundWaterSurface"):Connect(swimming))
+	own:Add(Swim.Bind(character, humanoid, avatarState.Root :: BasePart, function()
+		return walking and not freeState.Active and not rocketRiding()
+	end))
+	swimming()
 	own:Add(humanoid.Died:Connect(died))
 	local audio = controllers.AudioController
 	local root = avatarState.Root
@@ -1005,7 +1031,7 @@ end
 
 local function pose(dt: number)
 	local mine = postureState.Mine
-	if mine and walking then
+	if mine and walking and not rocketRiding() then
 		local direction = Aim.Focus(aimState, Posture.Chest(mine), mine.Root.CFrame.LookVector, os.clock())
 		local tool = current()
 		Posture.Aim(mine, direction, aiming and tool ~= nil and tool.Family ~= "Melee" and tool.Zoom >= 3)

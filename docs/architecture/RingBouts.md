@@ -1,6 +1,6 @@
 # Ring bouts
 
-Handoff for dummy boxing in the fight ring: the rules are written and wired, but auto bouts are switched off until dummies can physically enter the ring. Dummy brains are in [Dummies.md](Dummies.md); the ring toy is in [Playground.md](Playground.md).
+Dummy boxing in the fight ring. Dummy brains are in [Dummies.md](Dummies.md) and the ring toy is in [Playground.md](Playground.md).
 
 ## Owns
 
@@ -11,8 +11,8 @@ Handoff for dummy boxing in the fight ring: the rules are written and wired, but
 
 ## Outside the code
 
-- The ring model needs `Center`, `Corner1` and `Corner2` attachments on its root; the mat is a square of half-size 14 studs around `Center`, at `Center` height.
-- The placed ring is raised about 4 studs with ropes and no steps, so a walking dummy cannot reach the mat.
+- The kit needs `Center` and numbered `Approach`, `Landing`, `Gate` and `Corner` markers. Each entrance has a broad stair and an open rope gap.
+- The ring bleachers register first-row `Watch` markers as spectator seats. Their aisle and upper rows also remain walkable.
 - Strike clips come from `ReplicatedStorage.Rigs.Animations`: `Jab` (both jabs), `Hook`, `FightStance`, `Stumble`, `Cheer`; dodges and guards are gestures in `src/client/Controllers/NpcController/Gestures.luau`.
 
 ## Invariants
@@ -21,7 +21,8 @@ Handoff for dummy boxing in the fight ring: the rules are written and wired, but
 - A boxer is never calm (`Brain.Calm`), takes no hit reactions and cannot be provoked; `NpcService` steps it through `Ring.Think` before fights and orders.
 - A fighter is beaten when dead, unconscious, or down for the count seconds in a row; knockouts come from the head-blow rule in `src/shared/Sandbox/Body.luau`, not from a separate health bar.
 - The toy never marks boxers `Busy`: a busy dummy skips its brain and would stand still.
-- Fighters walk to a door point just outside their corner; on arrival, or when stalled, they are placed on the mat, and a boxer off the mat during the fight is placed back at its corner.
+- The bell starts the fight when both boxers have climbed and reached their corners. An obstructed walk-in times out, and boxers entering or leaving use the same physical route.
+- Ringside dummies reserve their seat after walking to its approach. The bout releases their seat and standing pose when it closes.
 
 ## Common changes
 
@@ -31,9 +32,5 @@ Handoff for dummy boxing in the fight ring: the rules are written and wired, but
 
 ## Known limitations
 
-- Untested end to end: the last Play test ran before the door-point and place-on-mat fix, and showed both fighters stuck on the ground outside a corner, trading almost no punches because lunges aim inside the mat.
-- Needs a ladder, steps or a ground-level mat so the walk-in is real; until then entry is a placement, not a climb.
-- No watcher was assigned in that test; check `ringside` in `Ring.luau` finds calm dummies within `CallRadius` once fighters reach the mat.
 - No dedicated clips for left and right jabs, stepping footwork, backing off or the win pose; `Jab`, plain walking and `Cheer` stand in.
-- The loser only walks to the exit point; the reference also sends it out through a gate.
-- A player standing in the ring is ignored; the reference lets boxers fight the player there.
+- Matches are between dummies. Players can walk into the ring and use the bell.

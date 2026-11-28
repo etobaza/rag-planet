@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Motion = require(script.Parent.Parent.Motion)
@@ -15,7 +17,6 @@ local SpikeWall = {}
 local reach = 5
 local thrustSpeed = 70
 local holdSeconds = 1.6
-local pinSeconds = 10
 local maxPins = 4
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
@@ -62,7 +63,7 @@ end
 function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local place = Shape.Place(context, zone)
 	local model =
-		Shape.Spawn(context, "SpikeWall", place * CFrame.new(0, 0, zone.D / 2 - 4), context.Root, standIn)
+		Shape.Spawn(context, "SpikeWall", place * CFrame.new(0, 0, zone.D / 2 - 9.5), context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
 	local names = { "Plate" }
@@ -73,6 +74,23 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local spikes = Shape.Find(model, "Spikes") or group.Primary
 	local range = group.Primary:GetAttribute("Range") :: number? or reach
 	local front = Shape.At(model, "Front")
+	local joint = Instance.new("Weld")
+	joint.Name = "StrokeJoint"
+	local rest = root.CFrame:ToObjectSpace(group.Primary.CFrame)
+	joint.C0 = rest
+	joint.Part0, joint.Part1 = root, group.Primary
+	joint.Parent = group.Primary
+	for _, part in group.Parts do
+		part.Anchored = false
+	end
+	local strokeTime, returnTime = range / thrustSpeed, range / 8
+	local wall =
+		GlideRig.new(joint, CFrame.identity, root.CFrame:VectorToObjectSpace(group.Axis), false, rest)
+	local stroke = {
+		Glide.Ease("QuadOut", strokeTime, 0, range),
+		Glide.Hold(holdSeconds - strokeTime, range),
+		Glide.Ease("SineInOut", returnTime, range, 0),
+	}
 	local token = 0
 	local busy = false
 	local operator: Player? = nil
@@ -92,8 +110,8 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		if current ~= token then
 			return
 		end
-		local box = front * CFrame.new(0, 0, -(range + 4) / 2)
-		local models, people = Crowd.Query(context, box, Vector3.new(22, 13, range + 4), true)
+		local box = front * CFrame.new(0, 0, -range / 2)
+		local models, people = Crowd.Query(context, box, Vector3.new(22, 13, range), true)
 		local struck = 0
 		for _, dummy in models do
 			local torso = Crowd.Torso(dummy)
@@ -109,12 +127,9 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 					Crowd.Strap(context, dummy, spikes, spikes.CFrame:ToObjectSpace(torso.CFrame), true)
 				local pin = { Model = dummy, Release = release }
 				table.insert(pins, pin)
-				task.delay(pinSeconds, function()
-					unpin(pin)
-				end)
 			end
 			task.delay(0.5, function()
-				if dummy.Parent then
+				if current == token and dummy.Parent then
 					Crowd.Caption(dummy, "Pinned to the spike wall!")
 					Crowd.Say(context, dummy, "Stuck")
 				end
@@ -149,19 +164,25 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 			if current ~= token then
 				return
 			end
-			Motion.Slide(group, range, thrustSpeed)
-			task.delay(range / thrustSpeed + 0.02, function()
+			GlideRig.Play(wall, stroke)
+			task.delay(strokeTime, function()
+				if current ~= token then
+					return
+				end
+				GlideRig.Apply(wall, range)
 				impale(current)
 			end)
 			task.delay(holdSeconds, function()
 				if current ~= token then
 					return
 				end
-				Motion.Slide(group, 0, 8)
+				for _, pin in table.clone(pins) do
+					unpin(pin)
+				end
 				Sfx.Play(context, root, "World", "Hydraulic")
-				task.delay(range / 8 + 0.15, function()
+				task.delay(returnTime, function()
 					if current == token then
-						Motion.Park(group)
+						GlideRig.Apply(wall, 0)
 						busy = false
 						control.Enable(true)
 					end
@@ -202,7 +223,7 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		for _, pin in table.clone(pins) do
 			unpin(pin)
 		end
-		Motion.Park(group)
+		GlideRig.Snap(wall, 0)
 		busy = false
 		control.Enable(true)
 	end

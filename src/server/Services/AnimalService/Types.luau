@@ -50,6 +50,8 @@ export type Pen = {
 	Top: number,
 	Center: Vector3,
 	Home: Vector3,
+	KennelDoor: CFrame?,
+	KennelGate: CFrame?,
 	Web: Vector3?,
 	Radius: number?,
 	Open: boolean,

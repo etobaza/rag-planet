@@ -66,6 +66,7 @@ end
 
 local Kinds: { [string]: Kind } = {
 	Shark = kind(1, "Shark", {
+		Scale = 1.08,
 		Mouth = Vector3.new(0, 3, -10.6),
 		Collider = Vector3.new(5, 5, 14),
 		ColliderAt = Vector3.new(0, 3.5, 1.5),
@@ -94,6 +95,7 @@ local Kinds: { [string]: Kind } = {
 		},
 	}),
 	Croc = kind(2, "Croc", {
+		Scale = 1.1,
 		Mouth = Vector3.new(0, 1.3, -9.2),
 		Collider = Vector3.new(3.4, 2, 12),
 		ColliderAt = Vector3.new(0, 1, 1),
@@ -126,7 +128,7 @@ local Kinds: { [string]: Kind } = {
 		},
 	}),
 	Bear = kind(3, "Bear", {
-		Scale = 1.15,
+		Scale = 1.26,
 		Mouth = Vector3.new(0, 5, -7),
 		Collider = Vector3.new(4, 6.5, 12),
 		ColliderAt = Vector3.new(0, 3.6, 0),
@@ -151,6 +153,7 @@ local Kinds: { [string]: Kind } = {
 		},
 	}),
 	Spider = kind(4, "Spider", {
+		Scale = 1.1,
 		Mouth = Vector3.new(0, 1.2, -2.8),
 		Collider = Vector3.new(5, 3.5, 8),
 		ColliderAt = Vector3.new(0, 2, 1),
@@ -233,6 +236,7 @@ local Kinds: { [string]: Kind } = {
 		},
 	}),
 	Gorilla = kind(7, "Gorilla", {
+		Scale = 1.16,
 		Mouth = Vector3.new(0, 4.6, -3.2),
 		Collider = Vector3.new(4, 6, 5),
 		ColliderAt = Vector3.new(0, 3.3, 0),
@@ -269,6 +273,7 @@ local Kinds: { [string]: Kind } = {
 		},
 	}),
 	Bull = kind(8, "Bull", {
+		Scale = 1.13,
 		Mouth = Vector3.new(0, 6.2, -7.4),
 		Collider = Vector3.new(4, 5.5, 11),
 		ColliderAt = Vector3.new(0, 3.6, -0.5),

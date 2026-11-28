@@ -4,29 +4,46 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crowd = require(script.Parent.Parent.Crowd)
-local Jobs = require(script.Parent.Parent.Jobs)
-local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Rubble = require(script.Parent.Parent.Parent.Parent.Utils.Rubble)
 local Materials = require(script.Parent.Materials)
+local Pieces = require(script.Parent.Pieces)
 local PropTypes = require(script.Parent.Types)
 
 type State = PropTypes.State
+type Piece = PropTypes.Piece
 type Breakable = PropTypes.Breakable
 
 local Trees = {}
 
-local hingeAngle = 48
-local hingeSeconds = 1.8
+local fallSeconds = 2.4
+local fallAngle = math.rad(86)
 
-function Trees.Group(model: Model, names: { string }): Motion.Group?
-	if #names == 0 or not model:FindFirstChild("Trunk") then
+function Trees.Group(pieces: { Piece }): { Piece }?
+	local group: { Piece } = {}
+	local trunk: Piece? = nil
+	for _, piece in pieces do
+		if piece.Name == "Trunk" then
+			trunk = piece
+		elseif piece.Name ~= "Stump" then
+			table.insert(group, piece)
+		end
+	end
+	if not trunk then
 		return nil
 	end
-	return Motion.Group(model, names)
+	table.insert(group, 1, trunk)
+	return group
 end
 
-local function away(state: State, group: Motion.Group, from: Vector3?): Vector3
-	local base = group.Pivot.Position
+local function pivotOf(trunk: BasePart): Vector3
+	if trunk:GetAttribute("Motion") then
+		return trunk:GetPivot().Position
+	end
+	return trunk.CFrame:PointToWorldSpace(Vector3.new(0, -trunk.Size.Y / 2, 0))
+end
+
+local function away(state: State, base: Vector3, from: Vector3?): Vector3
 	if from then
 		local flat = (base - from) * Vector3.new(1, 0, 1)
 		if flat.Magnitude > 0.5 then
@@ -53,20 +70,34 @@ local function away(state: State, group: Motion.Group, from: Vector3?): Vector3
 	return Vector3.new(math.cos(angle), 0, math.sin(angle))
 end
 
-local function land(state: State, breakable: Breakable, group: Motion.Group, by: Player?)
-	local context = state.Context
-	group.Primary.Anchored = true
-	if group.Hinge then
-		group.Hinge.Enabled = false
-	end
-	local primary = group.Primary
-	local base = group.Pivot.Position
-	local tip = primary.CFrame:PointToWorldSpace(Vector3.new(0, primary.Size.Y / 2, 0))
-	for _, part in group.Parts do
-		if part.Transparency < 1 and part.Size.Magnitude > 6 then
-			tip = if (part.Position - base).Magnitude > (tip - base).Magnitude then part.Position else tip
+local function tipOf(group: { Piece }, base: Vector3): Vector3
+	local trunk = group[1].Parts[1]
+	local tip = trunk.CFrame:PointToWorldSpace(Vector3.new(0, trunk.Part.Size.Y / 2, 0))
+	for _, piece in group do
+		for _, saved in piece.Parts do
+			local at = saved.CFrame.Position
+			if
+				saved.Transparency < 1
+				and saved.Part.Size.Magnitude > 6
+				and (at - base).Magnitude > (tip - base).Magnitude
+			then
+				tip = at
+			end
 		end
 	end
+	return tip
+end
+
+local function land(
+	state: State,
+	breakable: Breakable,
+	group: { Piece },
+	base: Vector3,
+	turn: CFrame,
+	by: Player?
+)
+	local context = state.Context
+	local tip = turn * tipOf(group, base)
 	local along = tip - base
 	local length = math.max(along.Magnitude, 4)
 	local middle = base + along / 2
@@ -75,7 +106,7 @@ local function land(state: State, breakable: Breakable, group: Motion.Group, by:
 	end
 	Crowd.Fx(context, Wire.Break, tip, Vector3.yAxis, Materials.Break("Leaves", 8))
 	Crowd.Shake(context, middle, 0.35)
-	Sfx.Play(context, primary, "Hit", "ThudBig")
+	Sfx.Play(context, group[1].Main, "Hit", "ThudBig")
 	local frame = CFrame.lookAt(middle, middle + along.Unit)
 	local models, players = Crowd.Query(context, frame, Vector3.new(8, 10, length), true)
 	for index, model in models do
@@ -95,38 +126,38 @@ local function land(state: State, breakable: Breakable, group: Motion.Group, by:
 	end
 end
 
-function Trees.Topple(state: State, breakable: Breakable, from: Vector3?, by: Player?)
+function Trees.Topple(state: State, breakable: Breakable, from: Vector3?, by: Player?): { Piece }
 	local group = breakable.Tree
 	if not group or breakable.Toppled then
-		return
+		return {}
 	end
 	breakable.Toppled = true
 	local context = state.Context
-	local desired = away(state, group, from)
-	local sweep = group.Axis:Cross(Vector3.yAxis)
-	local sign = if sweep:Dot(desired) >= 0 then 1 else -1
-	local token = breakable.Token
-	Sfx.Play(context, group.Primary, "World", "Creak")
-	Crowd.Seen(context, group.Pivot.Position, "Tree", 60, nil)
-	Motion.Swing(group, sign * hingeAngle, math.rad(hingeAngle) / hingeSeconds)
-	task.delay(hingeSeconds, function()
-		if token ~= breakable.Token then
-			return
+	local trunk = group[1].Main
+	local base = pivotOf(trunk)
+	local fall = away(state, base, from)
+	local axis = Vector3.new(fall.Z, 0, -fall.X)
+	local indices: { number } = {}
+	local members: { Piece } = {}
+	for index, piece in group do
+		if index == 1 or not (piece.Broken or piece.Loose) then
+			piece.Loose = index > 1
+			table.insert(members, piece)
+			Pieces.Hide(piece.Parts)
+			table.move(piece.Indices, 1, #piece.Indices, #indices + 1, indices)
 		end
-		Motion.Loose(group)
-		local started = os.clock()
-		Jobs.Every(context, "Props Tree", 0.1, function()
-			if token ~= breakable.Token then
-				return false
-			end
-			local angle = math.abs(Motion.Angle(group))
-			if angle >= 84 or os.clock() - started > 4 then
-				land(state, breakable, group, by)
-				return false
-			end
-			return true
-		end)
+	end
+	Rubble.Topple(breakable.Model, indices, base, axis * fallAngle, fallSeconds)
+	Sfx.Play(context, trunk, "World", "Creak")
+	Crowd.Seen(context, base, "Tree", 60, nil)
+	local turn = CFrame.new(base) * CFrame.fromAxisAngle(axis, fallAngle) * CFrame.new(-base)
+	local token = breakable.Token
+	task.delay(fallSeconds, function()
+		if token == breakable.Token then
+			land(state, breakable, members, base, turn, by)
+		end
 	end)
+	return members
 end
 
 return Trees

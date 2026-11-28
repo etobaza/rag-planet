@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -17,11 +19,31 @@ local top = 170
 local accel = 120
 local brake = 150
 local homeSpeed = 22
+local creep = 6
+local holdSeconds = 2
 local trainLength = 34
 local tileLength = 32
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
-local parts = { "Body", "Cab", "Glass", "Chassis", "Wheels", "Plow", "Lamps" }
+local parts = {
+	"Body",
+	"Bumpers",
+	"Cab",
+	"CabControl",
+	"Glass",
+	"Chassis",
+	"Steps",
+	"Wheels",
+	"Wheel1",
+	"Wheel2",
+	"Wheel3",
+	"Wheel4",
+	"Plow",
+	"Lamps",
+	"Roof",
+	"PlowStripes",
+	"Fittings",
+}
 
 local function shedStandIn(model: Model)
 	for _, x in { -11.25, 11.25 } do
@@ -105,6 +127,40 @@ local function trainStandIn(model: Model)
 	Shape.Marker(model, "Seat", CFrame.new(0, 5, -11))
 end
 
+type Plan = { Segments: { Glide.Segment }, Brake: number, Hold: number, Return: number, Finish: number }
+
+local function plan(run: number): Plan
+	local both = 1 + accel / brake
+	local meet = math.sqrt(2 * math.max(run - 1, 0) / (accel * both))
+	local peak = math.min(accel * meet, top)
+	local rise = peak / accel
+	local risen = peak * rise / 2
+	local braking = math.max(peak - creep, 0) / brake
+	local braked = (peak * peak - creep * creep) / (2 * brake)
+	local cruiseTo = math.max(run - 1 - peak * peak / (2 * brake), risen)
+	local cruise = (cruiseTo - risen) / peak
+	local brakeTo = cruiseTo + braked
+	local crawl = math.max(run - brakeTo, 0) / creep
+	local brakeAt = rise + cruise
+	local hold = brakeAt + braking + math.max(run - 1 - brakeTo, 0) / creep
+	local creepEnds = brakeAt + braking + crawl
+	local back = hold + holdSeconds
+	return {
+		Segments = {
+			Glide.Fall(rise, 0, risen, 0),
+			Glide.Ease("Linear", cruise, risen, cruiseTo),
+			Glide.Fall(braking, cruiseTo, brakeTo, peak),
+			Glide.Ease("Linear", crawl, brakeTo, run),
+			Glide.Hold(back - creepEnds, run),
+			Glide.Ease("Linear", run / homeSpeed, run, 0),
+		},
+		Brake = brakeAt,
+		Hold = hold,
+		Return = back,
+		Finish = back + run / homeSpeed,
+	}
+end
+
 local function present(model: Model, names: { string }): { string }
 	local list = {}
 	for _, name in names do
@@ -144,14 +200,23 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local shedZ = zone.D / 2 - 22
 	Shape.Spawn(context, "TunnelShed", place * CFrame.new(0, 0, shedZ), model, shedStandIn)
 	local restZ = zone.D / 2 - trainLength / 2
-	local train = Shape.Spawn(context, "Train", place * CFrame.new(0, 1.2, restZ), model, trainStandIn)
+	local railHeight = if context.Kit and context.Kit.Has("TrainTrack") then 1.85 else 1.4
+	local train = Shape.Spawn(context, "Train", place * CFrame.new(0, railHeight, restZ), model, trainStandIn)
 	local core = Shape.Need(train, "Body")
+	local nose = Shape.Follow(train, "Front", core)
+	local horn = Shape.Follow(train, "Horn", core)
 	core:SetAttribute("Axis", Vector3.new(0, 0, -1))
 	local group = Motion.Group(train, present(train, parts))
+	Motion.RollWheels(group, 1.4)
+	local rig = GlideRig.Group(group, false)
+	local noseOffset = nose.CFrame
 	local run = restZ - (-zone.D / 2 + trainLength / 2 + 2)
+	local route = plan(run)
+	local startedAt = 0
 	local token = 0
 	local phase: string = "Ready"
 	local speed = 0
+	local braking = false
 	local operator: Player? = nil
 	local job: Types.Job? = nil
 	local cooldown: { [Model]: number } = {}
@@ -159,6 +224,10 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local smashed: { [Instance]: boolean } = {}
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
+	local previous = nose.WorldCFrame
+	local function noseAt(offset: number): CFrame
+		return GlideRig.Pose(rig, offset) * noseOffset
+	end
 	local props = OverlapParams.new()
 	props.FilterType = Enum.RaycastFilterType.Include
 	props.FilterDescendantsInstances = { context.Root }
@@ -213,51 +282,50 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	local function finish()
-		Motion.Park(group)
+		GlideRig.Snap(rig, 0)
+		train:SetAttribute("RailRunning", false)
+		previous = nose.WorldCFrame
 		phase = "Ready"
 		speed = 0
 		Sfx.Loop(context, core, "World", "TrainLoop", false)
 		control.Enable(true)
 	end
 
-	local function step(current: number, dt: number): boolean?
+	local function step(current: number): boolean?
 		if current ~= token then
 			return false
 		end
-		local offset = Motion.Offset(group)
-		local front = Shape.At(train, "Front")
+		local elapsed = workspace:GetServerTimeNow() - startedAt
+		local offset = GlideRig.Value(rig)
+		local front = noseAt(offset)
 		if phase == "Run" then
-			local remaining = run - offset
-			if remaining <= speed * speed / (2 * brake) + 1 then
-				if speed > 60 then
-					Sfx.Play(context, core, "World", "Brakes")
-				end
-				speed = math.max(6, speed - brake * dt)
-			else
-				speed = math.min(top, speed + accel * dt)
+			speed = math.abs(GlideRig.Rate(rig))
+			if not braking and elapsed >= route.Brake then
+				braking = true
+				Sfx.Play(context, core, "World", "Brakes")
 			end
-			Motion.Slide(group, run, speed)
 			Sfx.Loop(context, core, "World", "TrainLoop", true, 0.6 + speed / top * 0.7)
-			local reach = speed * 0.12 + 8
-			smash(front, front * CFrame.new(0, 0, -reach / 2 + 2), Vector3.new(13, 12, reach))
-			if remaining < 1 then
+			local length = (front.Position - previous.Position).Magnitude
+			smash(front, previous:Lerp(front, 0.5), Vector3.new(10.3, 10, length + 4))
+			previous = front
+			if elapsed >= route.Hold then
 				phase = "Hold"
 				speed = 0
+				GlideRig.Apply(rig, run)
 				Sfx.Play(context, core, "World", "Hiss")
 				Crowd.Shake(context, front.Position, 0.2)
-				task.delay(2, function()
-					if current == token then
-						phase = "Return"
-						Motion.Slide(group, 0, homeSpeed)
-					end
-				end)
+			end
+		elseif phase == "Hold" then
+			if elapsed >= route.Return then
+				phase = "Return"
 			end
 		elseif phase == "Return" then
 			Sfx.Loop(context, core, "World", "TrainLoop", true, 0.55)
-			if offset < 0.6 then
+			if elapsed >= route.Finish then
 				finish()
 				return false
 			end
+			GlideRig.Apply(rig, offset)
 		end
 		return true
 	end
@@ -270,6 +338,7 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local current = token
 		operator = player
 		phase = "Windup"
+		braking = false
 		control.Enable(false)
 		table.clear(cooldown)
 		table.clear(knocked)
@@ -278,14 +347,13 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			used[player.UserId] = true
 			context.Stunt(player, "Train")
 		end
-		local horn = Shape.Attachment(train, "Horn") or core
 		Sfx.Play(context, horn, "World", "Horn")
 		task.delay(0.6, function()
 			if current == token then
 				Sfx.Play(context, horn, "World", "Horn")
 			end
 		end)
-		local front = Shape.At(train, "Front")
+		local front = nose.WorldCFrame
 		Crowd.Caption(model, "Train departing!")
 		Crowd.Seen(context, front.Position + front.LookVector * 60, "Train", 140)
 		Crowd.Fx(context, Wire.Smoke, front.Position + Vector3.new(0, 8, 0), Vector3.yAxis, 10)
@@ -295,8 +363,11 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			phase = "Run"
 			speed = 0
-			job = Jobs.Every(context, "Train", 0.1, function(dt: number)
-				return step(current, dt)
+			train:SetAttribute("RailRunning", true)
+			GlideRig.Play(rig, route.Segments)
+			startedAt = workspace:GetServerTimeNow()
+			job = Jobs.Every(context, "Train", 0.1, function()
+				return step(current)
 			end)
 		end)
 	end

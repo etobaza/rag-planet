@@ -45,6 +45,15 @@ local Packets = {
 	SandboxAction = Packet("SandboxAction", Packet.NumberU8, Packet.Vector3F32),
 	SandboxFx = Packet("SandboxFx", Packet.BufferLong),
 	SandboxMark = Packet("SandboxMark", Packet.Instance, Packet.NumberU8, Packet.Vector3F32),
+	SandboxRubble = Packet("SandboxRubble", Packet.Instance, Packet.BufferLong),
+	SandboxTopple = Packet(
+		"SandboxTopple",
+		Packet.Instance,
+		Packet.BufferLong,
+		Packet.Vector3F32,
+		Packet.Vector3F32,
+		Packet.NumberF32
+	),
 	SandboxShot = Packet(
 		"SandboxShot",
 		Packet.NumberU8,

@@ -1406,8 +1406,10 @@ local function physics(dt: number, now: number)
 				and not npc.Rig.Root.Anchored
 			then
 				local humanoid = npc.Rig.Humanoid
+				local state = humanoid:GetState()
 				if
-					humanoid:GetState() == Enum.HumanoidStateType.Swimming
+					state == Enum.HumanoidStateType.Swimming
+					or state == Enum.HumanoidStateType.Climbing
 					or npc.Rig.Model:GetAttribute("Hazard") == "Water"
 				then
 					npc.Air = 0
@@ -2115,6 +2117,18 @@ function NpcService.Grab(_self: any, model: Model, player: Player): boolean
 	return true
 end
 
+function NpcService.Lease(_self: any, model: Model, player: Player?)
+	local npc = byModel[model]
+	if not npc or npc.HeldBy or npc.Mode == "Held" then
+		return
+	end
+	if player then
+		setOwner(npc, player)
+	else
+		autoOwner(npc)
+	end
+end
+
 function NpcService.Release(_self: any, model: Model, player: Player)
 	local npc = byModel[model]
 	if not npc or npc.HeldBy ~= player then
@@ -2559,7 +2573,7 @@ function NpcService.Bury(_self: any, model: Model, _by: Player?): boolean
 	end
 	local torso = Ragdoll.Torso(npc.Rig).Position
 	local spot = CFrame.new(Vector3.new(torso.X, Site.Floor, torso.Z))
-	Graves.Make(Folders.Get("Graves"), spot, npc.Name)
+	Graves.Make(Folders.Get("Graves"), spot, npc.Name, npc.Body.Limbs.Head.Severed)
 	fx():Emit(Wire.Dig, torso, Vector3.yAxis, 6)
 	remove(npc, "Lost")
 	for _, other in Grid.Near(torso, NpcConfig.MournRange, nearby) do

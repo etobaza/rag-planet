@@ -67,6 +67,7 @@ end
 
 local none: { number } = table.freeze({})
 local pits: { [number]: { number } } = {}
+local lawn: { [number]: { number } } = {}
 
 local function key(x: number, z: number): number
 	return (x + 512) * 1024 + z + 512
@@ -76,6 +77,11 @@ for x = clearing[1], clearing[3] do
 	for z = clearing[2], clearing[4] do
 		local list: { number } = {}
 		local ox, oz, reach = (west + east) / 2 - x * cell, (north + south) / 2 - z * cell, cell / 2
+		local left, front = math.max(-reach, west - x * cell), math.max(-reach, north - z * cell)
+		local right, back = math.min(reach, east - x * cell), math.min(reach, south - z * cell)
+		if right > left and back > front then
+			lawn[key(x, z)] = table.freeze({ left, front, right, back, 0 })
+		end
 		for _, hole in Layout.Sunken() do
 			local x0, x1 = math.max(ox + hole.X0 / scale, -reach), math.min(ox + hole.X1 / scale, reach)
 			local z0, z1 = math.max(oz + hole.Z0 / scale, -reach), math.min(oz + hole.Z1 / scale, reach)
@@ -89,6 +95,10 @@ end
 
 function Site.Pits(x: number, z: number): { number }
 	return pits[key(x, z)] or none
+end
+
+function Site.Lawn(x: number, z: number): { number }
+	return lawn[key(x, z)] or none
 end
 
 function Site.Spawn(): CFrame

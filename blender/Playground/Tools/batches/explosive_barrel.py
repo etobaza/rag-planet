@@ -30,7 +30,8 @@ SHELL = [
 
 def enamel(point, center, normal):
     if center.y > .20 and normal.x * center.x + normal.z * center.z < -.35:
-        return STEEL
+        yield from STEEL
+        return
     angle = math.atan2(point.z, point.x)
     stripe = STRIPE_LOW < center.y < STRIPE_HIGH
     base = YELLOW if stripe else RED
@@ -119,13 +120,19 @@ def barrel_albedo():
     wear = np.clip(1-np.minimum(height,4.117-height)*3.8,0,1)
     angle = turn*math.tau
     factor = 1+.022*np.sin(3*angle+height*.8)+.015*np.cos(7*angle)
+    creases = sum(np.exp(-((height - seam) / width) ** 2) for seam, width in
+                  ((.20,.06),(.78,.08),(1.08,.08),(3.06,.08),(3.36,.08),(3.93,.06)))
+    factor *= .95 + .11 * np.clip(height / 4.117, 0, 1) - .12 * np.minimum(creases, 1)
     blend = wear*(.29+.08*np.sin(9*angle))
     paint = (paint*(1-blend[...,None])+np.array((103,49,43))*blend[...,None])*factor[...,None]
     dot = np.clip(.5+(.045-np.hypot(x,height-1.859))*112,0,1)
     warning = np.maximum(mask(outer)*(1-mask(inner)),np.maximum(mask(stem),dot))
     rgb = paint*(1-warning[...,None])+np.array(INK)*warning[...,None]
     rgb[pixels > .70,:,:] = (132,38,33)
-    rgb[(pixels[:,None] > .722) & (pixels[None,:] > .827)] = STEEL
+    lid_region = (pixels[:,None] > .722) & (pixels[None,:] > .827)
+    lid_radius = np.hypot((pixels[None,:] - .907) / .053, (pixels[:,None] - .85) / .08)
+    lid_shade = 1.10 - .22 * np.clip(lid_radius / 1.32, 0, 1) ** 3
+    rgb[lid_region] = np.array(STEEL) * lid_shade[lid_region, None]
     rgba = np.ones((size,size,4),dtype=np.float32)
     rgba[:,:,:3] = np.clip(rgb,0,255)/255
     image = bpy.data.images.new(name,width=size,height=size,alpha=False)

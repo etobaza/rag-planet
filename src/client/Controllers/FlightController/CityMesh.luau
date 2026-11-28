@@ -251,11 +251,11 @@ function CityMesh.Ground(sheets: { Sheet }, pos: Vector3, cell: Ground.Cell, far
 			plain
 		)
 	end
-	local pits = Site.Pits(cell.X, cell.Z)
+	local lawn = Site.Lawn(cell.X, cell.Z)
 	if far then
-		Ground.Far(cell, emit, pits)
+		Ground.Far(cell, emit, Site.Pits(cell.X, cell.Z), lawn)
 	else
-		Ground.Near(cell, emit, pits)
+		Ground.Near(cell, emit, lawn)
 	end
 end
 

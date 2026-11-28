@@ -4,11 +4,15 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
+local Jobs = require(script.Parent.Parent.Jobs)
 local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
+local TowerAccess = require(script.Parent.TowerAccess)
 
 type Member = {
 	Model: Model,
@@ -25,6 +29,7 @@ local poses = { "HandsUp", "Wave", "Cheer" }
 local recruitRange = 90
 local formSeconds = 30
 local colors = Shape.Colors
+local flat = Vector3.new(1, 0, 1)
 
 local function standIn(model: Model)
 	local stage = Shape.Part(
@@ -45,14 +50,17 @@ local function standIn(model: Model)
 		Enum.Material.Fabric,
 		false
 	)
-	Shape.Part(
-		model,
-		"Steps",
-		Vector3.new(6, 1.2, 3.1),
-		CFrame.new(0, 0.6, -10.6),
-		colors.Wood,
-		Enum.Material.WoodPlanks
-	)
+	for i = 0, 3 do
+		local y = 2.4 - i * 0.6
+		Shape.Part(
+			model,
+			"Steps",
+			Vector3.new(7.5, y, 1.13),
+			CFrame.new(0, y / 2, -9.54 - i * 1.1),
+			colors.Wood,
+			Enum.Material.WoodPlanks
+		)
+	end
 	Shape.Part(
 		model,
 		"BellPost",
@@ -65,6 +73,8 @@ local function standIn(model: Model)
 		Shape.Ball(model, "Bell", 1.8, CFrame.new(12, 8.3, -7.5), colors.Yellow, Enum.Material.Metal, false)
 	Shape.Moving(bell, "Hinge", Vector3.xAxis, 25, Shape.Root(model).CFrame * CFrame.new(12, 9.2, -7.5))
 	Shape.Marker(model, "Bell", CFrame.new(12, 7.6, -7.5))
+	Shape.Marker(model, "Approach", CFrame.new(0, 0, -15.1))
+	Shape.Marker(model, "Landing", CFrame.new(0, 2.4, -7.7))
 	local slots = {
 		Vector3.new(-2.6, 2.4, 0),
 		Vector3.new(0, 2.4, 0),
@@ -85,14 +95,32 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local stage = Shape.Need(model, "Stage")
 	local bell = Motion.Group(model, { "Bell" })
 	local slots = Shape.Numbered(model, "Slot")
-	local steps = (Shape.Root(model).CFrame * CFrame.new(0, 0, -13)).Position
+	local entry = Shape.Attachment(model, "Approach")
+	local top = Shape.Attachment(model, "Landing")
+	local steps = if entry then entry.WorldPosition else (root.CFrame * CFrame.new(0, 0, -15.1)).Position
+	local landing = if top then top.WorldPosition else (root.CFrame * CFrame.new(0, 2.4, -7.7)).Position
+	local bellAt = Shape.At(model, "Bell")
+	local bellTravel = bell.Primary:GetAttribute("Range") :: number? or 20
+	local bellRig = GlideRig.Group(bell, true)
 	local npcs = context.Services.NpcService
 	local token = 0
 	local state: string = "Idle"
 	local members: { [number]: Member } = {}
-	local walking: { [Model]: boolean } = {}
+	local walking: { [Model]: number } = {}
+	local incoming: { [BasePart]: { At: number, Velocity: Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
+	local armedAt = math.huge
 	local used: { [string]: boolean } = {}
 	local prompt: ProximityPrompt
+	local approach = Shape.Sensor(model, "PyramidApproach", Vector3.new(16, 13, 9), CFrame.new(0, 8.1, 0))
+	approach.Touched:Connect(function(other: BasePart)
+		if state ~= "Formed" or other.Anchored then
+			return
+		end
+		local velocity = other.AssemblyLinearVelocity
+		if velocity.Magnitude >= 30 then
+			incoming[other.AssemblyRootPart or other] = { At = os.clock(), Velocity = velocity }
+		end
+	end)
 
 	local function stunt(player: Player?, key: string)
 		if player and not used[player.UserId .. key] then
@@ -103,13 +131,7 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	local function ring()
 		Sfx.Play(context, root, "Event", "Bell")
-		Motion.Swing(bell, 25, 12)
-		task.delay(0.2, function()
-			Motion.Swing(bell, -25, 12)
-		end)
-		task.delay(0.45, function()
-			Motion.Park(bell)
-		end)
+		GlideRig.Play(bellRig, { Glide.Buzz(0.7, bellTravel, 0, 24, 4) })
 	end
 
 	local function drop(member: Member)
@@ -144,7 +166,7 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	local function topple(hit: Member, by: Player?)
-		if state ~= "Formed" and state ~= "Forming" then
+		if state ~= "Formed" or os.clock() < armedAt then
 			return
 		end
 		state = "Falling"
@@ -203,16 +225,30 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			member.Connections,
 			dummy:GetAttributeChangedSignal("Mode"):Connect(function()
 				local mode = dummy:GetAttribute("Mode")
-				if mode == "Down" or mode == "Held" or mode == "Dead" then
-					hit(nil)
+				if members[member.Slot] ~= member then
+					return
+				end
+				if mode == "Held" then
+					if state == "Formed" and os.clock() >= armedAt then
+						hit(nil)
+					else
+						members[member.Slot] = nil
+						drop(member)
+					end
+				elseif mode == "Dead" and state == "Forming" then
+					members[member.Slot] = nil
+					drop(member)
 				end
 			end)
 		)
 		table.insert(
 			member.Connections,
-			dummy:GetAttributeChangedSignal("HitPower"):Connect(function()
+			dummy:GetAttributeChangedSignal("Hit"):Connect(function()
+				local power = dummy:GetAttribute("HitPower")
 				local by = dummy:GetAttribute("HitBy")
-				hit(if type(by) == "number" and by > 0 then Players:GetPlayerByUserId(by) else nil)
+				if type(power) == "number" and power >= 8 and type(by) == "number" and by > 0 then
+					hit(Players:GetPlayerByUserId(by))
+				end
 			end)
 		)
 		local torso = Crowd.Torso(dummy)
@@ -220,17 +256,38 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			table.insert(
 				member.Connections,
 				torso.Touched:Connect(function(other: BasePart)
-					if other.Anchored or other.AssemblyLinearVelocity.Magnitude < 20 then
+					if state ~= "Formed" or other.Anchored then
+						return
+					end
+					local earlier = incoming[other.AssemblyRootPart or other]
+					local velocity = if earlier and os.clock() - earlier.At < 0.5
+						then earlier.Velocity
+						else other.AssemblyLinearVelocity
+					local toward = torso.Position - other.Position
+					if
+						velocity.Magnitude < 30
+						or toward.Magnitude < 0.05
+						or velocity:Dot(toward.Unit) < 15
+					then
 						return
 					end
 					local owner = Crowd.Npc(other)
+					if owner then
+						local mode = owner:GetAttribute("Mode")
+						if mode ~= "Down" and mode ~= "Held" and mode ~= "Dead" then
+							return
+						end
+					end
 					for _, each in members do
 						if each.Model == owner then
 							return
 						end
 					end
-					local by = other:GetNetworkOwner()
-					hit(if by then by else Crowd.Victim(other))
+					hit(
+						if other:CanSetNetworkOwnership()
+							then other:GetNetworkOwner()
+							else Crowd.Victim(other)
+					)
 				end)
 			)
 		end
@@ -241,6 +298,7 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		state = "Formed"
+		armedAt = os.clock() + 0.75
 		ring()
 		Crowd.Caption(model, "Ta-da!")
 		Crowd.Seen(context, stage.Position, "Toy", 80)
@@ -249,9 +307,14 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
-	local function climb(dummy: Model, current: number)
-		walking[dummy] = nil
+	local function occupy(dummy: Model, current: number)
 		if current ~= token or state ~= "Forming" or not dummy.Parent then
+			return
+		end
+		local humanoid = dummy:FindFirstChildOfClass("Humanoid")
+		local body = dummy:FindFirstChild("HumanoidRootPart")
+		local torso = Crowd.Torso(dummy)
+		if not humanoid or not body or not body:IsA("BasePart") or not torso then
 			return
 		end
 		local slot: number? = nil
@@ -265,15 +328,24 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		local level = levels[slot] or 1
-		local release = Crowd.Strap(
-			context,
-			dummy,
-			stage,
-			stage.CFrame:ToObjectSpace(slots[slot] * CFrame.new(0, 3.6, 0)),
-			false
-		)
+		local rise = humanoid.HipHeight + body.Size.Y * 0.5
+		local target = slots[slot] * CFrame.new(0, rise, 0) * body.CFrame:ToObjectSpace(torso.CFrame)
+		local release = Crowd.Strap(context, dummy, stage, stage.CFrame:ToObjectSpace(target), false)
+		local anchored = body.Anchored
+		body.Anchored = true
 		Crowd.Hold(context, dummy, "Pyramid")
-		local member = { Model = dummy, Slot = slot, Level = level, Release = release, Connections = {} }
+		local member = {
+			Model = dummy,
+			Slot = slot,
+			Level = level,
+			Release = function()
+				release()
+				if body.Parent then
+					body.Anchored = anchored
+				end
+			end,
+			Connections = {},
+		}
 		members[slot] = member
 		guard(member)
 		npcs:Emote(dummy, poses[level] or "Cheer", 60)
@@ -283,8 +355,53 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
+	local function climb(dummy: Model, current: number)
+		local body = dummy:FindFirstChild("HumanoidRootPart")
+		local humanoid = dummy:FindFirstChildOfClass("Humanoid")
+		if not body or not body:IsA("BasePart") or not humanoid then
+			walking[dummy] = nil
+			return
+		end
+		Crowd.Hold(context, dummy, "PyramidSteps")
+		local speed, deadline = humanoid.WalkSpeed, os.clock() + 7
+		humanoid.WalkSpeed = 7
+		Jobs.Every(context, "Pyramid stairs", 0.1, function()
+			local function stop()
+				if walking[dummy] == current then
+					walking[dummy] = nil
+				end
+				if context.Busy[dummy] == "PyramidSteps" then
+					humanoid:Move(Vector3.zero)
+					humanoid.WalkSpeed = speed
+					Crowd.Free(context, dummy)
+				end
+			end
+			if
+				current ~= token
+				or state ~= "Forming"
+				or not dummy.Parent
+				or context.Busy[dummy] ~= "PyramidSteps"
+				or humanoid.Health <= 0
+				or humanoid.PlatformStand
+				or os.clock() > deadline
+			then
+				stop()
+				return false
+			end
+			local delta = landing - body.Position
+			local foot = body.Position.Y - body.Size.Y * 0.5 - humanoid.HipHeight
+			if (delta * flat).Magnitude <= 1.5 and math.abs(foot - landing.Y) < 0.55 then
+				stop()
+				occupy(dummy, current)
+				return false
+			end
+			humanoid:MoveTo(landing)
+			return true
+		end)
+	end
+
 	local function recruit(player: Player)
-		if state ~= "Idle" then
+		if state ~= "Idle" or not TowerAccess.PlayerNear(player, bellAt, 15) then
 			return
 		end
 		token += 1
@@ -316,9 +433,12 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		for index = 1, math.min(#candidates, #slots) do
 			local dummy = candidates[index]
-			walking[dummy] = true
+			walking[dummy] = current
 			Crowd.Say(context, dummy, "Cheer")
 			Crowd.Send(context, dummy, steps, function(ok: boolean)
+				if current ~= token or walking[dummy] ~= current or (state :: string) ~= "Forming" then
+					return
+				end
 				if ok then
 					climb(dummy, current)
 				else
@@ -349,15 +469,19 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	local function reset()
 		token += 1
+		armedAt = math.huge
+		table.clear(incoming)
 		for slot, member in members do
 			drop(member)
 			members[slot] = nil
 		end
 		for dummy in walking do
-			Crowd.Free(context, dummy)
+			if context.Busy[dummy] == "Errand" then
+				Crowd.Free(context, dummy)
+			end
 		end
 		table.clear(walking)
-		Motion.Park(bell)
+		GlideRig.Snap(bellRig, 0)
 		state = "Idle"
 		prompt.Enabled = true
 	end

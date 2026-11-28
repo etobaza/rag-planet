@@ -6,6 +6,7 @@ local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Act = require(script.Parent.Parent.Act)
 local Common = require(script.Parent.Parent.Common)
 local Hold = require(script.Parent.Parent.Hold)
+local KennelRoute = require(script.Parent.Parent.KennelRoute)
 local Types = require(script.Parent.Parent.Types)
 
 type Animal = Types.Animal
@@ -28,6 +29,27 @@ local function ownerRoot(animal: Animal): BasePart?
 	return root
 end
 
+local function go(
+	animal: Animal,
+	target: Vector3,
+	speed: number,
+	dt: number,
+	accel: number?
+): (number, boolean)
+	if not guard(animal) then
+		return Act.Go(animal, target, speed, dt, accel), true
+	end
+	local point = KennelRoute.Goal(animal.Pen, animal.Position, target)
+	Act.Go(animal, point, if point == target then speed else math.min(speed, 12), dt, accel)
+	Act.Height(animal, if point == animal.Pen.Home then point.Y else animal.Pen.Floor, dt, 12)
+	return ((target - animal.Position) * flat).Magnitude, point == target
+end
+
+local function faceDoor(animal: Animal, dt: number): number
+	local door = animal.Pen.KennelDoor
+	return if door then Act.Turn(animal, animal.Position + door.LookVector * 4, dt) else 0
+end
+
 local function idle(context: Context, animal: Animal)
 	animal.Target = nil
 	Act.Look(animal, nil)
@@ -36,9 +58,8 @@ local function idle(context: Context, animal: Animal)
 			Act.Enter(context, animal, "Heel")
 		else
 			animal.Owner = nil
-			animal.Data.Free = nil
 			animal.Anchor:SetAttribute("Owner", 0)
-			Act.Enter(context, animal, "Return", 30)
+			Act.Enter(context, animal, "Return")
 		end
 		return
 	end
@@ -100,12 +121,14 @@ local function heel(context: Context, animal: Animal, dt: number)
 		elseif distance > 2 then n.Walk
 		else 0
 	if speed > 0 then
-		Act.Go(animal, behind, speed, dt)
+		go(animal, behind, speed, dt)
 	else
 		Act.Halt(animal, dt, 20)
 		Act.Turn(animal, root.Position, dt)
 	end
-	Act.Height(animal, root.Position.Y - 3, dt, 30)
+	if context.Now < (animal.Data.RecallUntil or 0) then
+		return
+	end
 	if Common.Think(context, animal) then
 		local target: Model? = animal.Data.Sent
 		if target then
@@ -125,7 +148,8 @@ local function heel(context: Context, animal: Animal, dt: number)
 end
 
 local function fetchHome(animal: Animal): Vector3
-	return animal.Pen.Home
+	local door = animal.Pen.KennelDoor
+	return if door then door.Position + door.LookVector * 2.5 else animal.Pen.Home
 end
 
 local function chase(context: Context, animal: Animal, dt: number)
@@ -164,18 +188,27 @@ local function chase(context: Context, animal: Animal, dt: number)
 			Act.Enter(context, animal, "Seek", n.Seek)
 		end
 	elseif state == "Seek" then
-		Act.Go(animal, prey.Position, animal.Spec.Attack, dt, 60)
-		Act.Height(animal, animal.Pen.Floor, dt, 30)
+		local _, clear = go(animal, prey.Position, animal.Spec.Attack, dt, 60)
+		if not guard(animal) then
+			Act.Height(animal, animal.Pen.Floor, dt, 30)
+		end
 		Common.Sweep(context, animal, 25)
-		if (Act.Mouth(animal) - prey.Position).Magnitude < animal.Spec.Reach + 1 then
+		if clear and (Act.Mouth(animal) - prey.Position).Magnitude < animal.Spec.Reach + 1 then
 			Act.Enter(context, animal, "Lunge", n.Lunge)
 		elseif Act.Done(context, animal) then
 			Act.Ignore(context, animal, prey.Model)
 			idle(context, animal)
 		end
 	elseif state == "Lunge" then
-		Act.Go(animal, prey.Position, animal.Spec.Attack * 0.6, dt, 60)
+		local _, clear = go(animal, prey.Position, animal.Spec.Attack * 0.6, dt, 60)
 		if Act.Done(context, animal) then
+			if
+				guard(animal)
+				and (not clear or (Act.Mouth(animal) - prey.Position).Magnitude > animal.Spec.Reach + 1)
+			then
+				idle(context, animal)
+				return
+			end
 			Act.Hit(context, prey.Torso, Body.Sharp, n.BiteDamage, Act.Forward(animal) * 4)
 			if Hold.Catch(context, animal, prey.Model, nil, nil, context.Feeders[prey.Model]) then
 				Act.Caption(prey.Model, if guard(animal) then "Get him, boy!" else "Dragged to the den!")
@@ -198,7 +231,7 @@ local function maul(context: Context, animal: Animal, dt: number)
 	if state == "Drag" then
 		local home = fetchHome(animal)
 		local helper: Animal? = animal.Data.Helper
-		local distance = Act.Go(animal, home, n.Pull, dt)
+		local distance = go(animal, home, n.Pull, dt)
 		if helper and helper.State == "Tug" then
 			local side = math.sin(Act.Elapsed(context, animal) * 5)
 			hold.Tug = (helper.Position - animal.Position) * flat * 0.12 * side
@@ -244,6 +277,7 @@ end
 function Dog.Start(context: Context, animal: Animal)
 	if guard(animal) then
 		animal.Position = animal.Pen.Home
+		faceDoor(animal, math.pi)
 		Act.Enter(context, animal, "Home")
 	else
 		idle(context, animal)
@@ -258,11 +292,25 @@ function Dog.Think(context: Context, animal: Animal, dt: number)
 			Common.Strike(context, animal)
 		end
 	elseif state == "Return" then
-		local distance = Act.Go(animal, animal.Pen.Home, animal.Spec.Numbers.Trot or animal.Spec.Patrol, dt)
-		Act.Height(animal, animal.Pen.Floor, dt, 30)
-		if distance < 1 or Act.Done(context, animal) then
-			animal.Data.Free = nil
-			Act.Enter(context, animal, "Home")
+		local home = animal.Pen.Home
+		if ((animal.Position - home) * flat).Magnitude > 0.65 then
+			go(animal, home, animal.Spec.Numbers.Trot or animal.Spec.Patrol, dt)
+		else
+			Act.Halt(animal, dt, 42)
+			Act.Height(animal, home.Y, dt, 12)
+			if animal.Speed < 0.1 and math.abs(faceDoor(animal, dt)) < 0.18 then
+				animal.Data.Free = nil
+				Act.Enter(context, animal, "Home")
+			end
+		end
+	elseif state == "Greet" then
+		Act.Halt(animal, dt, 30)
+		local root = ownerRoot(animal)
+		if root then
+			Act.Turn(animal, root.Position, dt)
+		end
+		if Act.Done(context, animal) then
+			idle(context, animal)
 		end
 	elseif state == "Heel" then
 		heel(context, animal, dt)
@@ -312,19 +360,24 @@ function Dog.Whistle(context: Context, animal: Animal, player: Player)
 	animal.Data.OutUntil = context.Now + (animal.Spec.Numbers.Out or 90)
 	animal.Anchor:SetAttribute("Owner", player.UserId)
 	if animal.State == "Home" or animal.State == "Return" then
-		Act.Enter(context, animal, "Heel")
+		Act.Enter(context, animal, "Greet", 0.48)
 	end
 end
 
 function Dog.Send(context: Context, animal: Animal, model: Model?)
 	animal.Data.OutUntil = context.Now + (animal.Spec.Numbers.Out or 90)
 	if not model then
+		local target = animal.Target
+		Act.Ignore(context, animal, if target then target.Model else nil)
+		animal.Data.Sent = nil
+		animal.Data.RecallUntil = context.Now + 5
 		if animal.Hold then
 			Hold.Release(context, animal, nil)
 		end
 		idle(context, animal)
 		return
 	end
+	animal.Data.RecallUntil = nil
 	animal.Data.Sent = model
 	if animal.State ~= "Heel" then
 		if animal.Hold then

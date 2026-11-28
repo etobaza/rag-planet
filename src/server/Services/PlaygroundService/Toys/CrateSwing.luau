@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -12,44 +14,32 @@ local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
 
 local CrateSwing = {}
-
-local pullBack = 70
-local pullSpeed = 0.9
-local swingSeconds = 7
 local colors = Shape.Colors
 
 local function standIn(model: Model)
 	local metal = Enum.Material.Metal
-	local pivot = Shape.Root(model).CFrame * CFrame.new(0, 28, 0)
-	Shape.Part(
-		model,
-		"Footing",
-		Vector3.new(19.8, 0.8, 10),
-		CFrame.new(0, 0.4, 0),
-		colors.Concrete,
-		nil,
-		false
-	)
-	for _, x in { -9, 9 } do
-		Shape.Part(model, "Frame", Vector3.new(1.2, 29, 1.2), CFrame.new(x, 14.5, 0), colors.Yellow, metal)
-		Shape.Part(model, "Frame", Vector3.new(1, 1, 9), CFrame.new(x, 1, 0), colors.Yellow, metal)
+	local hinge = CFrame.new(0, 28, 0)
+	local pivot = Shape.Root(model).CFrame * hinge
+	for _, x in { -8.4, 8.4 } do
+		Shape.Part(model, "Frame", Vector3.new(1.3, 29, 1.3), CFrame.new(x, 14.5, 0), colors.Yellow, metal)
+		Shape.Part(model, "Footing", Vector3.new(2.7, 0.7, 8.5), CFrame.new(x, 0.35, 0), colors.Concrete)
 	end
-	Shape.Part(model, "Frame", Vector3.new(19.8, 1.2, 1.2), CFrame.new(0, 28.6, 0), colors.Yellow, metal)
+	Shape.Part(model, "Frame", Vector3.new(18.9, 1.5, 1.9), CFrame.new(0, 29.24, 0), colors.Yellow, metal)
 	local chain = Shape.Part(
 		model,
 		"Chains",
-		Vector3.new(0.4, 19.5, 0.4),
-		CFrame.new(-1.6, 19.35, 0),
+		Vector3.new(0.4, 15.2, 0.4),
+		CFrame.new(-2.03, 20.55, 0),
 		colors.Dark,
 		metal,
 		false
 	)
-	Shape.Moving(chain, "Hinge", Vector3.xAxis, 60, pivot)
+	Shape.Moving(chain, "Hinge", Vector3.xAxis, 55, pivot)
 	local other = Shape.Part(
 		model,
 		"ChainB",
-		Vector3.new(0.4, 19.5, 0.4),
-		CFrame.new(1.6, 19.35, 0),
+		Vector3.new(0.4, 15.2, 0.4),
+		CFrame.new(2.03, 20.55, 0),
 		colors.Dark,
 		metal,
 		false
@@ -58,180 +48,213 @@ local function standIn(model: Model)
 	local crate = Shape.Part(
 		model,
 		"Crate",
-		Vector3.new(6, 6, 6),
-		CFrame.new(0, 6.8, 0),
+		Vector3.new(6.55, 6.04, 6.22),
+		CFrame.new(0, 9.92, 0),
 		colors.Wood,
 		Enum.Material.WoodPlanks
 	)
-	Shape.Moving(crate, "Hinge", Vector3.xAxis, 60, pivot)
-	Shape.Marker(model, "Crate", CFrame.new(0, 6.8, 0))
-	Shape.Marker(model, "Hinge", CFrame.new(0, 28, 0))
+	Shape.Moving(crate, "Hinge", Vector3.xAxis, 55, pivot)
+	Shape.Part(model, "Deck", Vector3.new(14.6, 0.5, 25.4), CFrame.new(0, 6, 3.05), colors.Dark, metal)
+	Shape.Part(
+		model,
+		"Ramp",
+		Vector3.new(11.7, 0.46, math.sqrt(10 ^ 2 + 5.85 ^ 2)),
+		CFrame.new(0, 3.095, -14.55) * CFrame.Angles(-math.atan(5.85 / 10), 0, 0),
+		colors.Dark,
+		metal
+	)
+	Shape.Marker(model, "Hinge", hinge)
+	Shape.Marker(model, "Approach", CFrame.new(0, 0, -21.0))
+	Shape.Marker(model, "Stand", CFrame.new(0, 6.25, -3.3))
+	Shape.Marker(model, "Control", CFrame.new(10.8, 0, 5))
 end
 
-local function scaffoldStandIn(model: Model)
-	local metal = Enum.Material.Metal
-	for _, x in { -7.5, 7.5 } do
-		for _, z in { -2.7, 2.7 } do
-			Shape.Part(model, "Tubes", Vector3.new(0.6, 16, 0.6), CFrame.new(x, 8, z), colors.Steel, metal)
+local function strikeAt(point: Vector3, half: Vector3, poses: { CFrame }): boolean
+	for _, pose in poses do
+		local at = pose:PointToObjectSpace(point)
+		local x = math.max(0, math.abs(at.X) - half.X)
+		local y = math.max(0, math.abs(at.Y) - half.Y)
+		local z = math.max(0, math.abs(at.Z) - half.Z)
+		if x * x + y * y + z * z < 1.21 then
+			return true
 		end
 	end
-	Shape.Part(
-		model,
-		"Boards",
-		Vector3.new(15.6, 0.6, 5.6),
-		CFrame.new(0, 15.8, 0),
-		colors.Wood,
-		Enum.Material.WoodPlanks
-	)
-	Shape.Part(
-		model,
-		"Braces",
-		Vector3.new(14.7, 0.3, 0.3),
-		CFrame.new(0, 8, 2.95) * CFrame.Angles(0, 0, 0.8),
-		colors.Steel,
-		metal,
-		false
-	)
-	local ladder = Instance.new("TrussPart")
-	ladder.Name = "Ladder"
-	ladder.Size = Vector3.new(2, 16, 2)
-	ladder.CFrame = Shape.Root(model).CFrame * CFrame.new(5, 8, -3.6)
-	ladder.Anchored = true
-	ladder.CanTouch = false
-	ladder.CastShadow = false
-	ladder.Color = colors.Steel
-	ladder.Parent = model
-	Shape.Marker(model, "Ladder", CFrame.new(5, 0, -4.6))
-	Shape.Marker(model, "Top", CFrame.new(0, 16.1, 0))
+	return false
+end
+
+local function sweep(
+	context: Types.Context,
+	crate: BasePart,
+	previous: CFrame,
+	current: CFrame,
+	velocity: Vector3,
+	operator: Player,
+	hitAt: { [Instance]: number }
+)
+	local speed = velocity.Magnitude
+	if speed <= 6 then
+		return
+	end
+	local delta = current.Position - previous.Position
+	local samples = math.max(1, math.ceil(delta.Magnitude / 1.7))
+	local poses = table.create(samples)
+	for index = 1, samples do
+		poses[index] = previous:Lerp(current, index / samples)
+	end
+	local center = previous.Position:Lerp(current.Position, 0.5)
+	local extent = crate.Size.Magnitude + 1.7
+	local width = Vector3.new(math.abs(delta.X), math.abs(delta.Y), math.abs(delta.Z))
+	local half = crate.Size / 2
+	local models, people = Crowd.Query(context, CFrame.new(center), Vector3.one * extent + width, true)
+	local now = os.clock()
+	local fling = velocity * 1.06 + Vector3.yAxis * 8
+	for index, body in models do
+		local torso = Crowd.Torso(body)
+		if torso and index <= 8 and (hitAt[body] or 0) <= now and strikeAt(torso.Position, half, poses) then
+			hitAt[body] = now + 0.8
+			Crowd.Strike(context, torso, fling, Body.Blunt, 10 + speed * 0.5, "Crate", operator)
+			Crowd.Caption(body, "Swept off by a crate")
+			Crowd.Say(context, body, "Flying")
+			Crowd.Shake(context, crate.Position, math.min(speed / 220, 0.4))
+			Crowd.Fx(context, Wire.Thud, torso.Position, velocity.Unit, math.min(speed, 50))
+			Sfx.Play(context, crate, "Hit", "Wood")
+		end
+	end
+	for _, person in people do
+		local character, root = person.Character, Crowd.Root(person)
+		if character and root and (hitAt[character] or 0) <= now and strikeAt(root.Position, half, poses) then
+			if Crowd.Knock(context, person, fling, "Crate") then
+				hitAt[character] = now + 0.8
+			end
+		end
+	end
 end
 
 function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local base = Shape.Place(context, zone)
 	local model = Shape.Spawn(context, "SwingCrate", base * CFrame.new(0, 0, 3), context.Root, standIn)
 	model.Name = zone.Name
-	local scaffold = Shape.Spawn(context, "Scaffold", base * CFrame.new(0, 0, -18.3), model, scaffoldStandIn)
 	local root = Shape.Root(model)
 	local swing = Motion.Group(model, { "Chains", "Crate" })
 	local crate = Shape.Need(model, "Crate")
-	local top = Shape.At(scaffold, "Top")
-	local ladder = Shape.At(scaffold, "Ladder")
-	Shape.Spot(context, "Drop", top)
-	Shape.Spot(context, "Watch", top)
-	Shape.Spot(context, "Climb", ladder)
+	local approach = Shape.Attachment(model, "Approach")
+		or Shape.Marker(model, "Approach", CFrame.new(0, 0, -12))
+	local stand = Shape.Attachment(model, "Stand") or Shape.Marker(model, "Stand", CFrame.new(0, 0, -4))
+	Shape.Spot(context, "Drop", stand.WorldCFrame)
+	Shape.Spot(context, "Watch", approach.WorldCFrame)
+
+	local joint = Instance.new("Weld")
+	joint.Name = "CratePivot"
+	joint.C0 = root.CFrame:ToObjectSpace(swing.Pivot)
+	joint.C1 = swing.Primary.CFrame:ToObjectSpace(swing.Pivot)
+	joint.Part0, joint.Part1 = root, swing.Primary
+	joint.Parent = swing.Primary
+	for _, part in swing.Parts do
+		part.Anchored = false
+	end
+	local range = math.min(55, swing.Primary:GetAttribute("Range") :: number? or 55)
+	local pendulum = GlideRig.Joint(joint, Vector3.xAxis, true)
+	local hang = joint.C1:Inverse() * swing.Primary.CFrame:ToObjectSpace(crate.CFrame)
+	local firstSwing = 1.17
+	local motion: { Glide.Segment } = {}
+	local previousAngle = 0
+	for index, angle in { -1, 0.84, -0.64, 0.46, -0.31, 0.18, -0.07, 0 } do
+		local seconds = if index == 1 then firstSwing else 0.92
+		table.insert(motion, Glide.Ease("SineInOut", seconds, previousAngle, angle * range))
+		previousAngle = angle * range
+	end
+	local function crateAt(): CFrame
+		return root.CFrame * GlideRig.Pose(pendulum, GlideRig.Value(pendulum)) * hang
+	end
 
 	local token = 0
+	local fetchToken = 0
 	local busy = false
 	local fetching = false
-	local operator: Player? = nil
 	local used: { [number]: boolean } = {}
 	local hitAt: { [Instance]: number } = {}
 	local job: Types.Job? = nil
 	local control: Controls.Control
-
-	local function settle(run: number)
-		if run ~= token then
-			return
-		end
-		Jobs.Stop(job)
-		job = nil
-		Motion.Swing(swing, 0, 0.5)
-		task.delay(2.6, function()
-			if run ~= token then
-				return
-			end
-			Motion.Park(swing)
-			busy = false
-			control.Enable(true)
-		end)
-	end
-
-	local function sweep(run: number)
-		local born = os.clock()
-		job = Jobs.Every(context, "CrateSwing", 0.1, function()
-			if run ~= token then
-				return false
-			end
-			local velocity = crate.AssemblyLinearVelocity
-			local speed = velocity.Magnitude
-			if speed > 6 then
-				local models, people = Crowd.Query(context, crate.CFrame, Vector3.new(8, 8, 8), true)
-				local now = os.clock()
-				local fling = velocity * 1.1 + Vector3.yAxis * 8
-				for index, body in models do
-					local torso = Crowd.Torso(body)
-					if torso and index <= 8 and (hitAt[body] or 0) < now then
-						hitAt[body] = now + 1
-						Crowd.Strike(context, torso, fling, Body.Blunt, 10 + speed * 0.5, "Crate", operator)
-						Crowd.Caption(body, "Swept off by a crate")
-						Crowd.Say(context, body, "Flying")
-						Crowd.Shake(context, crate.Position, math.min(speed / 220, 0.4))
-						Crowd.Fx(context, Wire.Thud, torso.Position, velocity.Unit, math.min(speed, 50))
-						Sfx.Play(context, crate, "Hit", "Wood")
-					end
-				end
-				for _, person in people do
-					local character = person.Character
-					if character and (hitAt[character] or 0) < now then
-						hitAt[character] = now + 1
-						Crowd.Knock(context, person, fling, "Crate")
-					end
-				end
-			end
-			if os.clock() - born > swingSeconds then
-				settle(run)
-				return false
-			end
-			return true
-		end)
-	end
 
 	local function swingIt(player: Player)
 		if busy then
 			return
 		end
 		busy = true
-		operator = player
+		token += 1
+		local run = token
 		control.Enable(false)
 		if not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "CrateSwing")
 		end
-		token += 1
-		local run = token
 		table.clear(hitAt)
 		Crowd.Caption(model, "Heads up!")
 		Sfx.Play(context, root, "World", "Ratchet")
-		Motion.Swing(swing, -pullBack, pullSpeed)
-		Crowd.Seen(context, top.Position, "Toy", 60)
-		task.delay(math.rad(pullBack) / pullSpeed + 0.4, function()
+		Crowd.Seen(context, stand.WorldPosition, "Toy", 60)
+		local previous = crateAt()
+		job = Jobs.Every(context, "CrateSwing", 0.1, function(dt)
 			if run ~= token then
-				return
+				return false
 			end
-			Motion.Loose(swing)
-			Sfx.Play(context, crate, "World", "Creak")
-			Sfx.Play(context, crate, "World", "Whoosh")
-			sweep(run)
+			local current = crateAt()
+			sweep(
+				context,
+				crate,
+				previous,
+				current,
+				(current.Position - previous.Position) / dt,
+				player,
+				hitAt
+			)
+			previous = current
+			return true
 		end)
+		local length = GlideRig.Play(pendulum, motion)
+		task.wait(firstSwing)
+		if run ~= token then
+			return
+		end
+		Sfx.Play(context, crate, "World", "Creak")
+		Sfx.Play(context, crate, "World", "Whoosh")
+		task.wait(length - firstSwing)
+		if run ~= token then
+			return
+		end
+		Jobs.Stop(job)
+		job = nil
+		busy = false
+		control.Enable(true)
 	end
 
-	local function send(player: Player)
+	local function send()
 		if fetching then
 			return
 		end
 		fetching = true
-		operator = player
+		fetchToken += 1
+		local request = fetchToken
+		local function current(): boolean
+			return fetching and request == fetchToken
+		end
 		Crowd.Fetch(context, {
-			At = top,
-			Walk = ladder.Position,
-			Near = 6,
+			At = approach.WorldCFrame + Vector3.yAxis * 2,
+			Walk = approach.WorldPosition,
+			Near = 3.8,
 			Owner = model,
+			IsCurrent = current,
 			Board = function(dummy: Model)
-				fetching = false
-				local spot = top * CFrame.new(context.Random:NextNumber(-5, 5), 3, 1.8)
-				dummy:PivotTo(CFrame.new(spot.Position) * root.CFrame.Rotation)
-				Crowd.Fx(context, Wire.Pop, spot.Position, Vector3.yAxis, 1)
-				Crowd.Caption(dummy, "Nice view up here")
-				Crowd.Say(context, dummy, "Calm")
+				Crowd.Send(context, dummy, stand.WorldPosition, function(ok: boolean)
+					if not current() then
+						return
+					end
+					fetching = false
+					local torso = Crowd.Torso(dummy)
+					if ok and torso and torso.Position.Y > stand.WorldPosition.Y + 1 then
+						Crowd.Caption(dummy, "Made it up the ramp")
+						Crowd.Say(context, dummy, "Calm")
+					end
+				end)
 			end,
 			Fail = function()
 				fetching = false
@@ -239,32 +262,21 @@ function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		})
 	end
 
-	control = Controls.Add(
-		context,
-		"Button",
-		root.CFrame * CFrame.new(10.5, 0, 6),
-		"Swing",
-		"Crate swing",
-		0.3,
-		swingIt
-	)
-	Shape.Prompt(
-		Shape.Attachment(scaffold, "Ladder") or Shape.Root(scaffold),
-		"Send a dummy up",
-		"Scaffold",
-		0.3,
-		14,
-		send
-	)
+	local button = if Shape.Attachment(model, "Control")
+		then Shape.At(model, "Control")
+		else root.CFrame * CFrame.new(10.5, 0, 6)
+	control = Controls.Add(context, "Button", button, "Swing", "Crate swing", 0.3, swingIt)
+	Shape.Prompt(approach, "Send a dummy up", "Crate swing", 0.3, 14, send)
 
 	local function reset()
 		token += 1
+		fetchToken += 1
 		busy = false
 		fetching = false
 		Jobs.Stop(job)
 		job = nil
 		table.clear(hitAt)
-		Motion.Park(swing)
+		GlideRig.Snap(pendulum, 0)
 		control.Enable(true)
 	end
 

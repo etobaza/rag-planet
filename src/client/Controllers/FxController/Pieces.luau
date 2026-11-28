@@ -192,6 +192,18 @@ local presets: { [string]: Preset } = {
 		Density = 1.4,
 		Bounce = 0.05,
 	},
+	Hull = {
+		Shape = "Block",
+		Sizes = { Vector3.new(1.6, 0.4, 1), Vector3.new(1.6, 0.4, 1.4), Vector3.new(1.6, 0.4, 1.8) },
+		Scale = { 1, 1 },
+		Material = Enum.Material.Metal,
+		Color = Color3.fromRGB(140, 146, 154),
+		Life = 6,
+		Fade = 0.4,
+		Group = "Debris",
+		Density = 2,
+		Bounce = 0.35,
+	},
 	Casing = {
 		Shape = "Cylinder",
 		Sizes = { Vector3.new(0.3, 0.09, 0.09) },

@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Controls = require(script.Parent.Parent.Parent.Controls)
@@ -133,7 +134,7 @@ end
 local function attach(parent: BasePart, name: string, world: CFrame): Attachment
 	local attachment = Instance.new("Attachment")
 	attachment.Name = name
-	attachment.WorldCFrame = world
+	attachment.CFrame = parent.CFrame:ToObjectSpace(world)
 	attachment.Parent = parent
 	return attachment
 end
@@ -146,13 +147,22 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 	local piano = Shape.Spawn(context, "GrandPiano", ground * CFrame.new(0, 0, -0.6), parent, pianoStandIn)
 	piano.Name = "GrandPiano"
 	local body = Shape.Need(piano, "Body")
+	local lid = Shape.Need(piano, "Lid")
+	local settledY = body.Position.Y
 	body:SetAttribute("Axis", Vector3.yAxis)
 	local group = Motion.Group(piano, { "Body", "Legs", "Lid", "Keys", "BlackKeys" })
-	local height = hook.Y - Shape.At(piano, "Hook").Y
+	local liftPoint = Shape.At(piano, "Hook")
+	local height = hook.Y - liftPoint.Y
+	local halfHeight = (
+		math.abs(lid.CFrame.RightVector.Y) * lid.Size.X
+		+ math.abs(lid.CFrame.UpVector.Y) * lid.Size.Y
+		+ math.abs(lid.CFrame.LookVector.Y) * lid.Size.Z
+	) / 2
+	local tie = CFrame.new(liftPoint.X, lid.Position.Y + halfHeight - 0.015, liftPoint.Z)
 	local beam = Instance.new("Beam")
 	beam.Name = "Rope"
 	beam.Attachment0 = attach(Shape.Root(hoist), "RopeTop", hook)
-	beam.Attachment1 = attach(body, "RopeEnd", Shape.At(piano, "Hook"))
+	beam.Attachment1 = attach(body, "RopeEnd", tie)
 	beam.Color = ColorSequence.new(colors.Wood)
 	beam.Width0, beam.Width1 = 0.2, 0.2
 	beam.Segments = 1
@@ -227,12 +237,21 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 		Sfx.Play(context, body, "Hit", "Crash", nil, math.clamp(speed / 45, 0.7, 1.2))
 		Sfx.Play(context, body, "Hit", "Wood")
 		Crowd.Seen(context, at, "Crash", 60)
-		local models, players =
-			Crowd.Query(context, ground * CFrame.new(0, 3, -0.6), Vector3.new(8, 6, 11), true)
+		local hitbox = CFrame.new(at) * ground.Rotation
+		local footprint = Vector3.new(body.Size.X + 0.35, 6, body.Size.Z + 0.35)
+		local models, players = Crowd.Query(context, hitbox, footprint, true)
 		local crushed = 0
 		for index, dummy in models do
 			if index > 8 then
 				break
+			end
+			local torso = Crowd.Torso(dummy)
+			if not torso then
+				continue
+			end
+			local nearby = hitbox:PointToObjectSpace(torso.Position)
+			if math.abs(nearby.X) > footprint.X * 0.5 or math.abs(nearby.Z) > footprint.Z * 0.5 then
+				continue
 			end
 			crushed += 1
 			Crowd.Hurt(context, dummy, nil, Body.Blunt, crushDamage, Vector3.zero, by)
@@ -247,6 +266,10 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 		for _, player in players do
 			local root = Crowd.Root(player)
 			if root then
+				local nearby = hitbox:PointToObjectSpace(root.Position)
+				if math.abs(nearby.X) > footprint.X * 0.5 or math.abs(nearby.Z) > footprint.Z * 0.5 then
+					continue
+				end
 				local away = (root.Position - at) * Vector3.new(1, 0, 1)
 				Crowd.Knock(
 					context,
@@ -305,9 +328,20 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 				part.Anchored = false
 			end
 			pcall(body.SetNetworkOwner, body, nil)
-			task.delay(math.sqrt(2 * height / workspace.Gravity), function()
-				crush(current, by)
-			end)
+			local falling, began = false, os.clock()
+			while current == token and body.Parent do
+				local vy = body.AssemblyLinearVelocity.Y
+				falling = falling or vy < -9
+				if body.Position.Y <= settledY + 0.14 or (falling and vy > -2) then
+					crush(current, by)
+					break
+				end
+				if os.clock() - began > 1.8 then
+					crush(current, by)
+					break
+				end
+				RunService.Heartbeat:Wait()
+			end
 		end)
 	end
 

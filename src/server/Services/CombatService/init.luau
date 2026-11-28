@@ -375,7 +375,12 @@ local function action(player: Player, id: number, point: Vector3)
 		npcs:Clear(player)
 	elseif id == actions.Home then
 		local character = player.Character
-		if character and player:GetAttribute("Walking") then
+		if
+			character
+			and player:GetAttribute("Walking")
+			and character:GetAttribute("RocketRiding") ~= true
+			and character:GetAttribute("ElevatorRiding") ~= true
+		then
 			context.Services.VehicleService:Eject(player)
 			CombatService:Topple(player, 0)
 			character:PivotTo(Site.Spawn())
@@ -394,7 +399,13 @@ end
 function CombatService.Topple(_self: any, player: Player, seconds: number)
 	local fighter = fighters[player]
 	local rig = fighter and fighter.Rig
-	if not fighter or not rig or not rig.Model.Parent then
+	if
+		not fighter
+		or not rig
+		or not rig.Model.Parent
+		or rig.Model:GetAttribute("RocketRiding") == true
+		or rig.Model:GetAttribute("ElevatorRiding") == true
+	then
 		return
 	end
 	local on = seconds > 0 and player:GetAttribute("Walking") == true

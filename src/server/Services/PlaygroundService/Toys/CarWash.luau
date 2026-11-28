@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -106,12 +107,12 @@ function CarWash.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			table.insert(belts, child)
 		end
 	end
-	local brushes: { Motion.Group } = {}
+	local brushes: { GlideRig.Rig } = {}
 	local brushAt: { number } = {}
-	for index = 1, 3 do
+	for index = 1, 5 do
 		local part = Shape.Find(model, "Brush" .. index)
 		if part then
-			table.insert(brushes, Motion.Group(model, { part.Name }))
+			table.insert(brushes, GlideRig.Group(Motion.Group(model, { part.Name }), true))
 			table.insert(brushAt, (part.Position - entry.Position):Dot(flow))
 		end
 	end
@@ -147,12 +148,14 @@ function CarWash.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Jobs.Stop(job)
 		job = nil
 		belt(0)
-		for _, group in brushes do
-			Motion.Park(group)
+		for _, brush in brushes do
+			GlideRig.Snap(brush, 0)
 		end
 		Sfx.Loop(context, root, "World", "WaterLoop", false)
 		for dummy in washing do
-			Crowd.Free(context, dummy)
+			if context.Busy[dummy] == "CarWash" then
+				Crowd.Free(context, dummy)
+			end
 		end
 		table.clear(washing)
 		table.clear(scrubbed)
@@ -184,6 +187,9 @@ function CarWash.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		local state = washing[dummy]
 		if not state then
+			if context.Busy[dummy] ~= nil then
+				return
+			end
 			state = { Scrub = 0, Clean = false, Dried = false }
 			washing[dummy] = state
 			Crowd.Hold(context, dummy, "CarWash")
@@ -238,11 +244,21 @@ function CarWash.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			exit.Position + Vector3.new(0, 6, 0)
 		)
 		local models, players = Crowd.Query(context, center, Vector3.new(15, 12, length), true)
+		local present: { [Model]: boolean } = {}
 		for index, dummy in models do
 			if index > 8 then
 				break
 			end
+			present[dummy] = true
 			wash(dummy, now)
+		end
+		for dummy in washing do
+			if not present[dummy] then
+				washing[dummy] = nil
+				if context.Busy[dummy] == "CarWash" then
+					Crowd.Free(context, dummy)
+				end
+			end
 		end
 		for _, player in players do
 			local body = Crowd.Root(player)
@@ -280,8 +296,8 @@ function CarWash.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		running = true
 		token += 1
 		belt(beltSpeed)
-		for _, group in brushes do
-			Motion.Spin(group, brushSpin, 6)
+		for _, brush in brushes do
+			GlideRig.Spin(brush, brushSpin, 6)
 		end
 		Sfx.Loop(context, root, "World", "WaterLoop", true)
 		Sfx.Play(context, root, "World", "MotorStart")

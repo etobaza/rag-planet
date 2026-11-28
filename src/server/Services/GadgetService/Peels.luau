@@ -2,10 +2,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Config = require(ReplicatedStorage.Config.Gadgets)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Utils.GlideRig)
 local Query = require(script.Parent.Query)
 local Types = require(script.Parent.Types)
 
@@ -14,7 +15,7 @@ type Context = Types.Context
 local Peels = {}
 local config = Config.Banana
 local yellow = Color3.fromRGB(240, 206, 60)
-local slide = TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local slideTime = 0.7
 
 local function remove(context: Context, peel: Types.Peel)
 	local index = table.find(context.Peels, peel)
@@ -22,6 +23,17 @@ local function remove(context: Context, peel: Types.Peel)
 		table.remove(context.Peels, index)
 	end
 	peel.Part:Destroy()
+end
+
+local function slideAway(part: BasePart, direction: Vector3)
+	local rig =
+		GlideRig.new(part, part.CFrame, part.CFrame:VectorToObjectSpace(direction), false, CFrame.identity)
+	GlideRig.Play(rig, { Glide.Ease("QuadOut", slideTime, 0, config.Slide) })
+	task.delay(slideTime, function()
+		if part.Parent then
+			GlideRig.Apply(rig, config.Slide)
+		end
+	end)
 end
 
 local function spin(context: Context, model: Model, torso: BasePart, axis: Vector3)
@@ -43,8 +55,7 @@ local function slip(context: Context, peel: Types.Peel, model: Model, torso: Bas
 	spin(context, model, torso, forward:Cross(Vector3.yAxis))
 	context.Fx(Gadgets.Fx.Slip, model, peel.Part.Position, forward, nil)
 	peel.Slid = os.clock()
-	local goal = peel.Part.CFrame + forward * config.Slide
-	TweenService:Create(peel.Part, slide, { CFrame = goal }):Play()
+	slideAway(peel.Part, forward)
 end
 
 function Peels.Fire(
@@ -104,8 +115,7 @@ local function players(context: Context, peel: Types.Peel, at: Vector3)
 		then
 			combat:Topple(player, config.Down)
 			peel.Slid = os.clock()
-			TweenService:Create(peel.Part, slide, { CFrame = peel.Part.CFrame + planar.Unit * config.Slide })
-				:Play()
+			slideAway(peel.Part, planar.Unit)
 			return
 		end
 	end

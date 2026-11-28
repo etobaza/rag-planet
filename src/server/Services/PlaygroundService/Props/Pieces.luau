@@ -58,20 +58,6 @@ function Pieces.Hide(list: { Saved })
 	end
 end
 
-function Pieces.Release(list: { Saved }, folder: Instance)
-	for _, saved in list do
-		local part = saved.Part
-		part.CanTouch = false
-		if saved.CanCollide then
-			part.CollisionGroup = "SandboxDebris"
-		end
-		part.Parent = folder
-	end
-	for _, saved in list do
-		saved.Part.Anchored = false
-	end
-end
-
 function Pieces.Tint(list: { Saved }, color: Color3, alpha: number)
 	for _, saved in list do
 		if saved.Transparency < 1 then
@@ -93,6 +79,10 @@ local function corners(part: BasePart, space: CFrame, low: Vector3, high: Vector
 		end
 	end
 	return low, high
+end
+
+function Pieces.Bounds(part: BasePart, space: CFrame): (Vector3, Vector3)
+	return corners(part, space, Vector3.one * math.huge, -Vector3.one * math.huge)
 end
 
 local function weld(main: BasePart, part: BasePart)
@@ -197,6 +187,7 @@ function Pieces.Collect(model: Model, owner: Breakable, health: number?): { Piec
 			Touched = 0,
 			LastHit = 0,
 			LastAmount = 0,
+			Indices = {},
 		})
 	end
 	Pieces.Link(pieces)

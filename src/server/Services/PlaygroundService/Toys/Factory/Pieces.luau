@@ -102,12 +102,12 @@ function Pieces.XrayArch(model: Model)
 end
 
 function Pieces.Tipper(model: Model)
-	Shape.Part(model, "Frame", Vector3.new(7.4, 3.3, 12.3), CFrame.new(0, 1.65, -0.15), colors.Dark, metal)
+	Shape.Part(model, "Frame", Vector3.new(9.1, 3.2, 12.3), CFrame.new(0, 1.6, -0.15), colors.Dark, metal)
 	local plate = Shape.Part(
 		model,
 		"Plate",
-		Vector3.new(6, 1.2, 12.6),
-		CFrame.new(0, 3.9, -0.1),
+		Vector3.new(7.68, 0.32, 12.24),
+		CFrame.new(0, 3.47, 0.18),
 		colors.Yellow,
 		Enum.Material.DiamondPlate
 	)

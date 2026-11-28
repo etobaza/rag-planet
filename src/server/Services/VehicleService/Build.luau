@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
+local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
@@ -339,13 +340,12 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 			continue
 		end
 		local isPanel = table.find(row.Panels, name) ~= nil
-		local joint = weld(chassis, copy, if isPanel then "PanelWeld" else nil)
+		weld(chassis, copy, if isPanel then "PanelWeld" else nil)
 		if isPanel then
 			table.insert(vehicle.Panels, {
 				Part = copy,
-				Weld = joint,
-				Offset = chassis.CFrame:ToObjectSpace(copy.CFrame),
 				Detached = false,
+				Looks = {},
 			})
 		end
 	end
@@ -362,6 +362,9 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		else
 			section:Destroy()
 		end
+	end
+	for index, panel in vehicle.Panels do
+		Rubble.Mark(panel.Part, index)
 	end
 	local turret, barrel, fork = row.Turret, row.Barrel, row.Fork
 	if placed.Turret and turret then
@@ -690,15 +693,13 @@ function Build.Place(vehicle: Vehicle, origin: CFrame)
 	end
 	for _, panel in vehicle.Panels do
 		if panel.Detached then
-			panel.Part.Parent = vehicle.Model
-			panel.Part.Anchored = true
-			panel.Part.CanCollide = false
-			panel.Part.Massless = true
+			for _, look in panel.Looks do
+				look.Part.Transparency = look.Transparency
+				look.Part.CanQuery = look.CanQuery
+			end
+			table.clear(panel.Looks)
 			panel.Detached = false
 		end
-		panel.Part.CFrame = vehicle.Chassis.CFrame * panel.Offset
-		panel.Weld.Enabled = true
-		panel.Part.Anchored = false
 	end
 	vehicle.Position = origin.Position
 	vehicle.Velocity = Vector3.zero

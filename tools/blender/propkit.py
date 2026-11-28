@@ -863,7 +863,7 @@ def preview(groups, path, columns=None, cell_px=420, elevation=25, azimuth=-35):
     print(f"[preview] {path}", flush=True)
 
 
-def build_batch(batch_path, out_blend, names=None, preview_path=None):
+def build_batch(batch_path, out_blend, names=None, preview_path=None, finish=None):
     scene = reset_scene()
     REGISTRY.clear()
     load_module(batch_path)
@@ -876,6 +876,8 @@ def build_batch(batch_path, out_blend, names=None, preview_path=None):
         collection = bpy.data.collections.new(name)
         scene.collection.children.link(collection)
         objects, data = build(name, collection, scratch)
+        if finish is not None:
+            objects = finish(name, objects, data)
         groups[name] = objects
         kit[name] = data
         print(f"[model] {name}: {len(objects)} meshes, {data['Triangles']} triangles, {data['Size'][0]:.1f} x {data['Size'][1]:.1f} x {data['Size'][2]:.1f}", flush=True)

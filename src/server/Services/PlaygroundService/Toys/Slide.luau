@@ -1,20 +1,24 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crowd = require(script.Parent.Parent.Crowd)
+local Jobs = require(script.Parent.Parent.Jobs)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
+local TowerAccess = require(script.Parent.TowerAccess)
 
 local Slide = {}
 
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
 local boost = 1.15
-local minimumLaunch = 55
+local minimumLaunch = 70
 local maximumLaunch = 140
+local flat = Vector3.new(1, 0, 1)
 
 local function standIn(model: Model)
 	local deckY = 60
@@ -30,14 +34,16 @@ local function standIn(model: Model)
 			metal
 		)
 	end
-	Shape.Part(
-		model,
-		"Rails",
-		Vector3.new(18, 3, 0.4),
-		CFrame.new(0, deckY + 2.5, 48.8),
-		colors.Yellow,
-		metal
-	)
+	for _, x in { -5.5, 5.5 } do
+		Shape.Part(
+			model,
+			"Rails",
+			Vector3.new(7, 3, 0.4),
+			CFrame.new(x, deckY + 2.5, 48.8),
+			colors.Yellow,
+			metal
+		)
+	end
 	local ladder = Instance.new("TrussPart")
 	ladder.Name = "Ladder"
 	ladder.Size = Vector3.new(2, deckY, 2)
@@ -78,7 +84,9 @@ local function standIn(model: Model)
 	Surfaces.Apply(kicker, "Slide")
 	Shape.Part(model, "Tower", Vector3.new(7, 5, 2), CFrame.new(0, 2.5, -42), colors.Steel, metal)
 	Shape.Marker(model, "Base", CFrame.new(0, 0, 52))
-	Shape.Marker(model, "Ladder", CFrame.new(0, 0, 50))
+	Shape.Marker(model, "Ladder", CFrame.new(0, 0.3, 50))
+	Shape.Marker(model, "ClimbBase", CFrame.new(0, 0, 48.4))
+	Shape.Marker(model, "ClimbTop", CFrame.new(0, deckY + 1, 48.4))
 	Shape.Marker(model, "Top", CFrame.new(0, deckY + 1, 40))
 	Shape.Marker(
 		model,
@@ -97,118 +105,166 @@ function Slide.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local start = Shape.At(model, "SlideStart")
 	local top = Shape.At(model, "Top")
 	local ladder = Shape.At(model, "Ladder")
-	local sensor =
-		Shape.Sensor(model, "LaunchSensor", Vector3.new(9, 7, 6), root.CFrame:ToObjectSpace(slideEnd))
+	local bottom = Shape.Attachment(model, "ClimbBase")
+	local upper = Shape.Attachment(model, "ClimbTop")
+	local climbBase = if bottom then bottom.WorldCFrame else ladder * CFrame.new(0, 0, -0.35)
+	local climbTop = if upper then upper.WorldCFrame else climbBase + Vector3.yAxis * (top.Y - climbBase.Y)
+	TowerAccess.Install(model, climbBase, climbTop)
+	local launchDirection = (slideEnd.LookVector * flat).Unit
+	local lip = CFrame.lookAlong(slideEnd.Position, launchDirection)
+	local sensor = Shape.Sensor(
+		model,
+		"LaunchSensor",
+		Vector3.new(7.6, 6.2, 4.5),
+		root.CFrame:ToObjectSpace(slideEnd * CFrame.new(0, 1.65, -0.3))
+	)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part:GetAttribute("Owner") == "Chute" then
+			Surfaces.Apply(part, "Slide")
+		end
+	end
 	local token = 0
-	local operator: Player? = nil
+	local riderOwner: { [Model]: Player } = setmetatable({}, { __mode = "k" }) :: any
 	local launched: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
+	local watching: { [Instance]: Types.Job } = {}
 	local used: { [number]: boolean } = {}
 	local fetching = false
 	Shape.Spot(context, "Drop", top)
 	Shape.Spot(context, "Climb", ladder)
 
-	local function shoot(part: BasePart)
+	local function shoot(key: Instance, dummy: Model?, player: Player?): boolean
 		local now = os.clock()
-		local dummy = Crowd.Npc(part)
-		local player = if dummy then nil else Crowd.Victim(part)
-		local key: Instance? = dummy or player
-		if not key or (launched[key] or 0) > now then
-			return
+		if (launched[key] or 0) > now then
+			return true
 		end
-		local speed = part.AssemblyLinearVelocity.Magnitude
-		if speed < 6 then
-			return
+		local rig = dummy or (player and player.Character)
+		local torso = if rig then Crowd.Torso(rig) else nil
+		if not torso then
+			return false
+		end
+		local relative = lip:PointToObjectSpace(torso.Position)
+		local incoming = torso.AssemblyLinearVelocity
+		local speed = incoming:Dot(launchDirection)
+		if
+			speed < 16
+			or math.abs(relative.X) > 3.45
+			or relative.Y < -1.85
+			or relative.Y > 5
+			or relative.Z > -0.65
+			or relative.Z < -5.7
+		then
+			return false
 		end
 		launched[key] = now + 1.5
 		local velocity = slideEnd.LookVector * math.clamp(speed * boost, minimumLaunch, maximumLaunch)
 		Sfx.Play(context, sensor, "World", "Whoosh", 0.8, math.clamp(speed / 60, 0.7, 1.6))
 		Crowd.Fx(context, Wire.Dust, slideEnd.Position, slideEnd.LookVector, 4)
 		if dummy then
-			Crowd.Launch(context, dummy, velocity, operator, "Slide", true)
+			Crowd.Launch(context, dummy, velocity, riderOwner[dummy], "Slide", true)
+			riderOwner[dummy] = nil
 			Crowd.Caption(dummy, "Wheee!")
 			Crowd.Say(context, dummy, "Flying")
 		elseif player then
-			Crowd.Knock(context, player, velocity, "Toy")
+			local bodyMass = if rig then Ragdoll.Mass(rig) else torso.AssemblyMass
+			local weightShare = math.clamp(bodyMass / math.max(torso.AssemblyMass, 0.05), 1, 5)
+			Crowd.Bounce(player, (velocity - incoming) * weightShare, 0.3)
 			if not used[player.UserId] then
 				used[player.UserId] = true
 				context.Stunt(player, "Slide")
 			end
 		end
+		return true
 	end
 
-	sensor.Touched:Connect(shoot)
-
-	local function slideDown(dummy: Model, current: number)
-		if current ~= token or not dummy.Parent then
+	local function watch(dummy: Model?, player: Player?, seconds: number)
+		local key: Instance? = dummy or player
+		if not key or watching[key] or shoot(key, dummy, player) then
 			return
 		end
-		Crowd.Hold(context, dummy, "Climb")
-		local torso = Crowd.Torso(dummy)
-		Crowd.Fx(context, Wire.Pop, ladder.Position + Vector3.new(0, 3, 0), Vector3.yAxis, 1)
-		dummy:PivotTo(top * CFrame.new(0, 3, 0))
-		Crowd.Say(context, dummy, "Wow")
-		Crowd.Caption(dummy, "Climbed the slide tower")
-		task.delay(1.2, function()
-			if current ~= token or not dummy.Parent then
-				Crowd.Free(context, dummy)
-				return
+		local untilAt = os.clock() + seconds
+		watching[key] = Jobs.Every(context, "Slide lip", 0.05, function()
+			if not key.Parent or os.clock() >= untilAt or shoot(key, dummy, player) then
+				watching[key] = nil
+				return false
 			end
-			if torso then
-				dummy:PivotTo(
-					start * CFrame.new(0, 1.5, 0) * torso.CFrame:ToObjectSpace(dummy:GetPivot()).Rotation
-				)
-			end
-			Crowd.Free(context, dummy)
-			Crowd.Launch(context, dummy, start.LookVector * 28, operator, "Slide", true)
-			Crowd.Say(context, dummy, "Scared")
+			return true
 		end)
 	end
 
+	sensor.Touched:Connect(function(part)
+		local dummy = Crowd.Npc(part)
+		local player = if dummy then nil else Crowd.Victim(part)
+		watch(dummy, player, 0.45)
+	end)
+
 	local function send(player: Player)
-		if fetching then
+		if fetching or not TowerAccess.PlayerNear(player, ladder, 16) then
 			return
 		end
-		operator = player
 		fetching = true
 		local current = token
+		local function active(): boolean
+			return current == token and model.Parent ~= nil
+		end
+		local function fail()
+			fetching = false
+			Crowd.Caption(model, "The ladder is clear for another try.")
+		end
 		Crowd.Fetch(context, {
-			At = top,
+			At = ladder,
 			Walk = ladder.Position,
-			Near = 10,
+			Near = 8,
 			Owner = model,
+			IsCurrent = active,
 			Board = function(dummy: Model)
-				fetching = false
-				slideDown(dummy, current)
+				if
+					not TowerAccess.Climb(context, model, dummy, climbBase, top, active, function(ok)
+						if not ok then
+							fail()
+							return
+						end
+						fetching = false
+						riderOwner[dummy] = player
+						Crowd.Caption(dummy, "Down we go!")
+						Crowd.Launch(context, dummy, start.LookVector * 34, player, "Slide", true)
+						watch(dummy, nil, 8)
+						Crowd.Say(context, dummy, "Scared")
+					end)
+				then
+					fail()
+				end
 			end,
-			Fail = function()
-				fetching = false
-			end,
+			Fail = fail,
 		})
 	end
 
 	local function ride(player: Player)
-		local character = player.Character
-		if not character then
+		local body = Crowd.Root(player)
+		if not body or not TowerAccess.PlayerNear(player, start, 7) then
 			return
 		end
-		operator = player
-		character:PivotTo(start * CFrame.new(0, 3, 0))
-		Crowd.Knock(context, player, start.LookVector * 28, "Toy")
-		if not used[player.UserId] then
-			used[player.UserId] = true
-			context.Stunt(player, "Slide")
+		local relative = start:PointToObjectSpace(body.Position)
+		if math.abs(relative.X) <= 2.5 and relative.Y > 0 and relative.Y < 5.5 then
+			local velocity = start.LookVector * 30 - start.RightVector * (relative.X * 2.4)
+			Crowd.Knock(context, player, velocity, "Toy")
+			watch(nil, player, 8)
 		end
 	end
 
 	local ladderMarker = Shape.Attachment(model, "Ladder") or root
 	Shape.Prompt(ladderMarker, "Send a dummy", "Tower slide", 0.3, 14, send)
 	local topMarker = Shape.Attachment(model, "SlideStart") or Shape.Attachment(model, "Top") or root
-	Shape.Prompt(topMarker, "Slide down", "Tower slide", 0.2, 12, ride)
+	Shape.Prompt(topMarker, "Slide down", "Tower slide", 0.2, 7, ride)
 
 	local function reset()
 		token += 1
 		fetching = false
+		for _, job in watching do
+			Jobs.Stop(job)
+		end
+		table.clear(watching)
 		table.clear(launched)
+		table.clear(riderOwner)
 	end
 
 	return { Name = zone.Name, Model = model, Reset = reset, Stop = reset }

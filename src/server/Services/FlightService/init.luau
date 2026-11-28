@@ -180,6 +180,16 @@ local function action(player: Player, id: number)
 		return
 	end
 	if id == Flight.WalkAction or id == Flight.FlyAction then
+		local character = player.Character
+		if
+			character
+			and (
+				character:GetAttribute("RocketRiding") == true
+				or character:GetAttribute("ElevatorRiding") == true
+			)
+		then
+			return
+		end
 		if id == Flight.FlyAction then
 			services.VehicleService:Eject(player)
 		end

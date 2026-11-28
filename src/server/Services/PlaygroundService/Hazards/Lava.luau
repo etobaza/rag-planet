@@ -53,10 +53,12 @@ end
 function Lava.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local model = Shape.Spawn(context, "LavaBed", Shape.Place(context, zone), context.Root, standIn)
 	model.Name = zone.Name
+	local liquid = Shape.Need(model, "Lava")
+	Shape.Liquid(liquid, "Lava")
 	local root = Shape.Root(model)
 	local surface = Shape.At(model, "Surface").Position.Y - root.Position.Y
-	local box, size = Bed.Over(model, innerW, innerD, -0.5, surface + heat)
-	local sensor = Shape.Sensor(model, "Sensor", Vector3.new(innerW, 4, innerD), CFrame.new(0, 2, 0))
+	local box, size = Bed.Over(model, liquid.Size.X, liquid.Size.Z, -0.5, surface + heat)
+	local sensor = Shape.Sensor(model, "Sensor", size, root.CFrame:ToObjectSpace(box))
 	Shape.Area(
 		context,
 		zone.Name,
@@ -124,13 +126,18 @@ function Lava.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Sound = root,
 		Loop = { "Element", "Lava" },
 		People = true,
+		PlayerInside = function(part)
+			local at = box:PointToObjectSpace(part.Position)
+			return math.abs(at.X) <= size.X / 2 and math.abs(at.Z) <= size.Z / 2
+		end,
 		Slow = 0.5,
 		Hurt = 8,
 		Keep = false,
 		Enter = enter,
 		Step = step,
 		Exit = function(_bed: Bed.Bed, victim: Bed.Victim): Vector3
-			return Bed.Edge(box, size, victim.Torso.Position, 4)
+			local edge = Bed.Edge(box, size, victim.Torso.Position, 5.6)
+			return Vector3.new(edge.X, root.Position.Y + 0.55, edge.Z)
 		end,
 	})
 	local function reset()

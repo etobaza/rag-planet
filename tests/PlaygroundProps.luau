@@ -58,3 +58,95 @@ assert(Materials.Take(bucket, 0, 100) == 60, "Burst caps a frame at 60")
 assert(Materials.Take(bucket, 0, 10) == 0, "An empty bucket grants nothing")
 assert(Materials.Take(bucket, 0.1, 100) == 24, "The bucket refills at 240/s")
 assert(Materials.Take(bucket, 10, 1000) == 60, "Refill never exceeds the burst")
+
+local roblox = require("@lune/roblox")
+local env = getfenv(1)
+env.Vector3 = roblox.Vector3
+local Support = require("../src/server/Services/PlaygroundService/Props/Support")
+
+local section, kind = Support.Parse("Front_Board12")
+assert(section == "Front" and kind == "Board", "chunk names split into section and kind")
+local legacy, piece = Support.Parse("Piece3")
+assert(legacy == nil and piece == "Piece", "legacy pieces have no section")
+
+local function row(kindName: string, low: { number }, high: { number }): Support.Row
+	return {
+		Kind = kindName,
+		Low = Vector3.new(low[1], low[2], low[3]),
+		High = Vector3.new(high[1], high[2], high[3]),
+		Under = {},
+		Course = 0,
+	}
+end
+
+local function heldAll(rows: { Support.Row }): { [number]: boolean }
+	local held = {}
+	for index in rows do
+		held[index] = true
+	end
+	return held
+end
+
+local shed = {
+	row("Post", { -5, 0.4, -0.4 }, { -4.2, 7.5, 0.4 }),
+	row("Post", { 4.2, 0.4, -0.4 }, { 5, 7.5, 0.4 }),
+	row("Plate", { -5, 7.5, -0.4 }, { 5, 8.1, 0.1 }),
+	row("Rafter", { -5, 8.1, -3 }, { -4.6, 11, 0 }),
+	row("Shingle", { -5.5, 11, -3.5 }, { 0, 11.3, 0 }),
+	row("Board", { -4.2, 0.4, 0.1 }, { -2.6, 8.1, 0.4 }),
+	row("Board", { -2.6, 5.8, 0.1 }, { -1, 8.1, 0.4 }),
+}
+Support.Link(shed)
+local order = Support.Order(shed)
+assert(Support.Glued(shed), "a timber frame falls in glued clusters")
+assert(#shed[3].Under == 2, "the plate rests on both posts")
+local held = heldAll(shed)
+assert(#Support.Closure(shed, held, order) == 0, "an intact frame stands")
+held[1] = nil
+local fallen = Support.Closure(shed, held, order)
+table.sort(fallen)
+assert(
+	table.concat(fallen, ",") == "3,4,5,7",
+	`losing a post drops plate, rafter, roof and the hung board: {table.concat(fallen, ",")}`
+)
+assert(held[6], "a board on the ground keeps standing")
+assert(#Support.Clusters(shed, fallen) == 1, "the roof and the board nailed to the plate fall together")
+
+local wall = {
+	row("Brick", { 0, 0, 0 }, { 4, 2, 1.6 }),
+	row("Brick", { 2, 2, 0 }, { 6, 4, 1.6 }),
+	row("Brick", { 4, 4, 0 }, { 8, 6, 1.6 }),
+	row("Brick", { 6, 6, 0 }, { 10, 8, 1.6 }),
+}
+Support.Link(wall)
+local wallOrder = Support.Order(wall)
+assert(not Support.Glued(wall), "masonry crumbles brick by brick")
+local loose = Support.Unsupported(wall, heldAll(wall), wallOrder)
+assert(#loose == 1 and loose[1] == 4, "a brick may overhang two single supports, not three")
+local wallHeld = heldAll(wall)
+wallHeld[1] = nil
+assert(
+	#Support.Closure(wall, wallHeld, wallOrder) == 3,
+	"the whole stair of bricks falls without its footing"
+)
+
+local tower: { Support.Row } = {}
+for course = 0, 3 do
+	for side = 0, 3 do
+		local x = if side % 2 == 0 then (side - 1) * 4 else 0
+		local z = if side % 2 == 1 then (side - 2) * 4 else 0
+		table.insert(tower, row("Stone", { x - 2, course * 4, z - 2 }, { x + 2, course * 4 + 4, z + 2 }))
+	end
+end
+Support.Link(tower)
+local towerOrder = Support.Order(tower)
+assert(Support.Courses(tower, towerOrder) == 4, "stones are grouped into courses")
+local towerHeld = heldAll(tower)
+assert(Support.Collapse(tower, towerHeld, Support.Keep) == nil, "a whole tower stands")
+towerHeld[1], towerHeld[2] = nil, nil
+local course, dx = Support.Collapse(tower, towerHeld, Support.Keep)
+assert(course == 1 and dx < 0, "a tower missing half its base tips toward the gap")
+
+assert(Support.BlastShare(1, 10) == 1, "the blast core takes full damage")
+assert(Support.BlastShare(10, 10) == 0, "nothing beyond the radius")
+assert(Support.BoxDistance(Vector3.new(5, 0, 0), Vector3.zero, Vector3.one) == 4, "distance to a box")

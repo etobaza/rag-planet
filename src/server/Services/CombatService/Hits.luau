@@ -96,7 +96,7 @@ function Hits.Player(
 end
 
 function Hits.Prop(
-	_context: Types.Context,
+	context: Types.Context,
 	part: BasePart,
 	point: Vector3,
 	impulse: Vector3,
@@ -109,6 +109,14 @@ function Hits.Prop(
 		target:SetAttribute("HitKind", kind)
 	end
 	if not part:CanSetNetworkOwnership() then
+		local playground = context.Services.PlaygroundService
+		if
+			amount > 0
+			and playground
+			and playground:Damage(part, kind or Body.Blunt, amount, point, impulse, by)
+		then
+			return
+		end
 		local breakable = part:GetAttribute("Breakable")
 		if type(breakable) == "number" and amount > 0 then
 			credit(part)
@@ -314,6 +322,10 @@ function Hits.Explode(
 	blockers.FilterDescendantsInstances = bodies
 	local limit = cap or 62
 	local speed = impulse * Sandbox.ImpulseScale
+	local playground = services.PlaygroundService
+	if playground then
+		playground:Blast(center, radius, damage, kind, by)
+	end
 	for _, group in grouped(context, center, radius) do
 		local shade = if blocked(center, group) then 0.3 else 1
 		local near = group.Near
@@ -339,6 +351,9 @@ function Hits.Explode(
 			Hits.Player(context, group.Victim, near, kind, amount, near.Position, push, by)
 		else
 			for _, part in group.Parts do
+				if playground and playground:Structural(part) then
+					continue
+				end
 				if part.Anchored or part == near then
 					Hits.Prop(
 						context,

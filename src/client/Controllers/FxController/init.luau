@@ -20,10 +20,12 @@ local Impacts = require(script.Impacts)
 local Marks = require(script.Marks)
 local Pieces = require(script.Pieces)
 local Pools = require(script.Pools)
+local Rubble = require(script.Rubble)
 local Shots = require(script.Shots)
 local Splats = require(script.Splats)
 local Status = require(script.Status)
 local Stuck = require(script.Stuck)
+local Topple = require(script.Topple)
 local Types = require(script.Types)
 
 type Context = Types.Context
@@ -182,6 +184,8 @@ local function step(dt: number)
 	debug.profileend()
 	debug.profilebegin("Sandbox Fx Pieces")
 	Pieces.Step(state)
+	Rubble.Step(state)
+	Topple.Step(state)
 	debug.profileend()
 	debug.profilebegin("Sandbox Fx Marks")
 	Marks.Step(state, dt)
@@ -203,6 +207,7 @@ handlers[Wire.Shards] = Goo.Shards
 handlers[Wire.Splat] = Goo.Splat
 handlers[Wire.Wipe] = Goo.Wipe
 handlers[Wire.Blast] = Blasts.Blast
+handlers[Wire.Cannon] = Blasts.Cannon
 handlers[Wire.Fire] = Blasts.Fire
 handlers[Wire.Shatter] = Blasts.Shatter
 handlers[Wire.Frost] = Blasts.Frost
@@ -227,6 +232,7 @@ handlers[Wire.Dust] = Impacts.Dust
 handlers[Wire.Thud] = Impacts.Thud
 handlers[Wire.Break] = Impacts.Break
 handlers[Wire.Dig] = Impacts.Dig
+handlers[Wire.Wreckage] = Impacts.Wreckage
 handlers[Wire.Shot] = shot
 handlers[Wire.Shake] = shake
 handlers[Wire.Reset] = function(state)
@@ -406,6 +412,7 @@ function FxController.Start(_self: any)
 		Pools = Pools.New(),
 		Splats = Splats.New(),
 		Pieces = Pieces.New(),
+		Rubble = Rubble.New(),
 		Marks = Marks.New(),
 		Status = Status.New(),
 		Shots = Shots.New(),
@@ -437,6 +444,22 @@ function FxController.Start(_self: any)
 			Wire.Decode(bytes, visit)
 		end
 	end))
+	cleanup:Add(Packets.SandboxRubble.OnClientEvent:Connect(function(model: Instance?, groups: buffer)
+		local current = context
+		if current and typeof(model) == "Instance" then
+			Rubble.Spawn(current, model, groups)
+		end
+	end))
+	cleanup:Add(
+		Packets.SandboxTopple.OnClientEvent:Connect(
+			function(model: Instance?, indices: buffer, pivot: Vector3, turn: Vector3, seconds: number)
+				local current = context
+				if current and typeof(model) == "Instance" then
+					Topple.Spawn(current, model, indices, pivot, turn, seconds)
+				end
+			end
+		)
+	)
 	cleanup:Add(
 		Packets.SandboxMark.OnClientEvent:Connect(function(part: Instance?, kind: number, offset: Vector3)
 			local current = context
@@ -489,6 +512,7 @@ function FxController.Destroy(_self: any)
 		Pools.Clear(state)
 		Splats.Clear(state)
 		Pieces.Clear(state)
+		Rubble.Clear(state)
 		Flats.Clear(state.Flats)
 		state.Folder:Destroy()
 	end

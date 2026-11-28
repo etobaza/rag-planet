@@ -1,135 +1,286 @@
 import math
 import random
 
+from sedan_donor import build_old_car
+from fracture import Chunk, assemble, fragments, frame_ring, sector, slab, voronoi
 from propkit import beam, box, cyl, extrude_path, ladder, lathe, model, prism, railing, ring, rock, rod, sphere, sweep, torus, wheel
 
 
-def pieces(m, specs):
-    for index, (key, options, shapes, boxes) in enumerate(specs):
-        name = f"Piece{index + 1}"
-        part = m.part(name, key, **options)
-        part.add(shapes)
-        for centre, size in boxes:
-            m.collide(name, centre, size)
-    m.meta["Breakable"] = True
+EAVE = 7.0
+PITCH = 0.5
+RAFTER = 0.671
+SHEET = 0.335
+BOARD = {"key": "Wood", "material": "WoodPlanks", "color": (122, 138, 108), "spread": 18}
+SHINGLE = {"key": "Stone", "material": "Slate", "color": (84, 66, 60), "spread": 12}
+SHED = {
+    "Frame": {"key": "White", "material": "WoodPlanks", "color": (230, 226, 214)},
+    "Front": BOARD,
+    "Back": BOARD,
+    "Left": BOARD,
+    "Right": BOARD,
+    "RoofFront": SHINGLE,
+    "RoofBack": SHINGLE,
+    "Door": {"key": "WoodDark", "material": "WoodPlanks", "color": (98, 74, 52)},
+    "Glass": {"key": "Glass", "transparency": 0.4, "shadow": False},
+}
+WALL = {
+    "Wall": {"key": "Brick", "material": "Brick", "color": (156, 74, 56), "spread": 30},
+    "Cap": {"key": "Concrete", "color": (176, 170, 160)},
+}
+CONCRETE = {
+    "Panel": {"key": "Concrete", "color": (178, 174, 165), "spread": 6},
+    "Posts": {"key": "ConcreteDark", "color": (150, 146, 138)},
+}
+FENCE = {
+    "Posts": {"key": "Wood", "material": "WoodPlanks", "color": (120, 90, 60)},
+    "Pickets": {"key": "Wood", "material": "WoodPlanks", "color": (168, 130, 88), "spread": 20},
+}
+STONE = {"key": "Stone", "material": "Cobblestone", "color": (150, 144, 134), "spread": 34}
+TOWER = {"Storey1": STONE, "Storey2": STONE, "Storey3": STONE}
+DOOR_HINGE = (-4.42, -7.2)
+DOOR_SWING = 165.0
 
 
-@model
-def BrickWall(m):
-    brick = {"material": "Brick", "color": (156, 74, 56)}
-    rows = [(0.0, 4.0, [-8.0, -4.0, 0.0, 4.0, 8.0]), (4.0, 8.0, [-8.0, -5.0, -1.0, 3.0, 8.0])]
-    specs = []
-    for bottom, top, cuts in rows:
-        for a, b in zip(cuts, cuts[1:]):
-            depth = 1.6 if len(specs) % 2 == 0 else 1.5
-            centre = ((a + b) / 2, (bottom + top) / 2, 0)
-            size = (b - a, top - bottom, depth)
-            shapes = [box(centre, size)]
-            if top == 8.0:
-                shapes.append(box(((a + b) / 2, 8.2, 0), (b - a, 0.4, 1.9)))
-            specs.append(("Brick", dict(brick), shapes, [(centre, (b - a, top - bottom + (0.4 if top == 8.0 else 0), 1.6))]))
-    pieces(m, specs)
+def under(z):
+    return 8.0 + (EAVE - abs(z)) * PITCH
 
 
-@model
-def ConcreteWall(m):
-    specs = []
+def over(z):
+    return under(z) + RAFTER
+
+
+def door_centre():
+    angle = math.radians(DOOR_SWING)
+    x = math.cos(angle) * 1.75 + math.sin(angle) * 0.1
+    z = -math.sin(angle) * 1.75 + math.cos(angle) * 0.1
+    return (DOOR_HINGE[0] + x, 3.55, DOOR_HINGE[1] + z)
+
+
+def shed_chunks():
+    chunks = []
+
+    def add(section, kind, shape):
+        chunks.append(Chunk(section, kind, shape))
+
+    def board(section, x0, x1, y0, y1, z0, z1):
+        add(section, "Board", box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), bevel=0.08, split=False))
+
+    def gable(section, x0, x1, z0, z1, y0):
+        points = [(z0, y0), (z1, y0), (z1, over(z1)), (z0, over(z0))]
+        if z0 < 0.3 and z1 > -0.3:
+            top = 11.15
+            if z0 >= -0.01:
+                points = [(z0, y0), (z1, y0), (z1, over(z1)), (0.3, over(0.3)), (0.3, top), (z0, top)]
+            else:
+                points = [(z0, y0), (z1, y0), (z1, top), (-0.3, top), (-0.3, over(-0.3)), (z0, over(z0))]
+        add(section, "Board", slab(points, x0, x1, "X"))
+
     for sx in (-1, 1):
-        specs.append(("Concrete", {}, [box((sx * 9.2, 5.0, 0), (1.6, 10.0, 2.4)), box((sx * 9.2, 10.2, 0), (2.0, 0.4, 2.8))], [((sx * 9.2, 5.2, 0), (1.6, 10.4, 2.4))]))
-    for column in range(3):
-        for row in range(2):
-            x0 = -8.4 + column * 5.6
-            y0 = row * 5.0
-            centre = (x0 + 2.8, y0 + 2.5, 0)
-            specs.append(("Concrete", {"color": (168, 164, 156) if (row + column) % 2 else (178, 174, 165)}, [box(centre, (5.6, 5.0, 1.8))], [(centre, (5.6, 5.0, 1.8))]))
-    pieces(m, specs)
-
-
-@model
-def WoodFence(m):
-    wood = {"material": "WoodPlanks", "color": (164, 126, 86)}
-    specs = []
+        for sz in (-1, 1):
+            add("Frame", "Post", box((sx * 8.6, 3.975, sz * 6.6), (0.8, 7.15, 0.8), split=False))
+    for x in (-4.67, -0.57):
+        add("Frame", "Post", box((x, 3.6, -6.6), (0.5, 6.4, 0.8), split=False))
+    add("Frame", "Lintel", box((-2.62, 7.0, -6.55), (4.6, 0.4, 0.7), split=False))
+    for sz in (-1, 1):
+        add("Frame", "Plate", box((0, 7.85, sz * 6.45), (18.0, 0.6, 0.5), split=False))
     for sx in (-1, 1):
-        specs.append(("Wood", {"color": (120, 90, 60)}, [box((sx * 5.7, 2.3, 0), (0.6, 4.6, 0.6)), lathe([(0.42, 4.6), (0.0, 5.0)], center=(sx * 5.7, 0, 0), seg=4, rot=(0, 45, 0))], [((sx * 5.7, 2.3, 0), (0.6, 4.6, 0.6))]))
-    for y in (1.2, 3.4):
-        specs.append(("Wood", {"color": (130, 98, 64)}, [box((0, y, 0.45), (10.8, 0.5, 0.3))], [((0, y, 0.45), (10.8, 0.5, 0.3))]))
-    for panel in range(4):
-        x0 = -5.4 + panel * 2.7
-        shapes = []
-        for k in range(3):
-            x = x0 + 0.45 + k * 0.9
-            shapes.append(prism([(x - 0.4, 0.2), (x + 0.4, 0.2), (x + 0.4, 3.9), (x, 4.3), (x - 0.4, 3.9)], 0.6, 0.8, axis="Z"))
-        specs.append(("Wood", dict(wood), shapes, [((x0 + 1.35, 2.2, 0.7), (2.7, 4.0, 0.2))]))
-    pieces(m, specs)
+        add("Frame", "Plate", box((sx * 8.45, 7.85, 0), (0.5, 0.6, 12.4), split=False))
+    for slope in (-1, 1):
+        for x in (-8.5, -2.85, 2.85, 8.5):
+            points = [(slope * 7.4, under(7.4) - 0.05), (slope * 0.3, under(0.3) - 0.05), (slope * 0.3, over(0.3)), (slope * 7.4, over(7.4))]
+            add("Frame", "Rafter", slab(points, x - 0.2, x + 0.2, "X"))
+    add("Frame", "Ridge", box((0, 11.8, 0), (19.2, 1.3, 0.6), split=False))
+    add("Frame", "Trim", frame_ring((4.792, 4.6, -7.075), (4.008, 3.0), (3.308, 2.3), 0.15))
+    add("Frame", "Trim", frame_ring((9.075, 4.6, 0), (3.7, 3.0), (3.0, 2.3), 0.15, axis="X"))
+    front = (-7.0, -6.7)
+    for k in range(2):
+        board("Front", -8.2 + 1.64 * k, -8.2 + 1.64 * (k + 1), 0.4, 8.0, *front)
+    for k in range(3):
+        board("Front", -4.92 + 4.6 / 3 * k, -4.92 + 4.6 / 3 * (k + 1), 7.2, 8.0, *front)
+    width = 8.52 / 5
+    for k in range(5):
+        x0, x1 = -0.32 + width * k, -0.32 + width * (k + 1)
+        if k in (2, 3):
+            board("Front", x0, x1, 0.4, 3.4, *front)
+            board("Front", x0, x1, 5.8, 8.0, *front)
+        else:
+            board("Front", x0, x1, 0.4, 8.0, *front)
+    for k in range(10):
+        board("Back", -8.2 + 1.64 * k, -8.2 + 1.64 * (k + 1), 0.4, 8.0, 6.7, 7.0)
+    for sx, section in ((-1, "Left"), (1, "Right")):
+        x0, x1 = (8.7, 9.0) if sx > 0 else (-9.0, -8.7)
+        for k in range(8):
+            z0, z1 = -6.2 + 1.55 * k, -6.2 + 1.55 * (k + 1)
+            if section == "Right" and k in (3, 4):
+                board(section, x0, x1, 0.4, 3.4, z0, z1)
+                gable(section, x0, x1, z0, z1, 5.8)
+            else:
+                gable(section, x0, x1, z0, z1, 0.4)
+    for slope, section in ((-1, "RoofFront"), (1, "RoofBack")):
+        for k in range(4):
+            x0 = -9.6 + 4.8 * k
+            points = [(slope * 7.9, over(7.9)), (slope * 0.3, over(0.3)), (slope * 0.3, over(0.3) + SHEET), (slope * 7.9, over(7.9) + SHEET)]
+            add(section, "Shingle", slab(points, x0, x0 + 4.8, "X"))
+    add("Door", "Door", box(door_centre(), (3.5, 6.3, 0.2), bevel=0.04, rot=(0, DOOR_SWING, 0), split=False))
+    add("Glass", "Glass", box((4.792, 4.6, -6.8), (3.608, 2.6, 0.1), split=False))
+    add("Glass", "Glass", box((8.8, 4.6, 0), (0.1, 2.6, 3.3), split=False))
+    return chunks
 
 
 @model
 def Shed(m):
     base = m.part("Base", "Concrete", collide="Boxes")
-    base.add(box((0, 0.2, 0), (10.4, 0.4, 8.4)))
-    m.collide("Base", (0, 0.2, 0), (10.4, 0.4, 8.4))
-    wood = {"material": "WoodPlanks", "color": (122, 138, 108)}
-    walls = []
-    back = m.part("Piece1", "Wood", **wood)
-    back.add(prism([(-4.8, 0.3), (4.8, 0.3), (4.8, 7.0), (-4.8, 7.0)], 3.6, 3.9, axis="Z"))
-    front = m.part("Piece2", "Wood", **wood)
-    front.add(prism([(-4.8, 0.3), (4.8, 0.3), (4.8, 7.0), (-4.8, 7.0)], -3.9, -3.6, axis="Z"))
-    front.cut(box((-1.4, 3.0, -3.75), (2.8, 6.0, 1.0)))
-    for index, sx in enumerate((-1, 1)):
-        side = m.part(f"Piece{3 + index}", "Wood", **wood)
-        side.add(prism([(-3.6, 0.3), (3.6, 0.3), (3.6, 7.0), (0, 9.0), (-3.6, 7.0)], sx * 4.8 - 0.15, sx * 4.8 + 0.15, axis="X"))
-        if sx > 0:
-            side.cut(box((4.8, 4.6, 0), (1.0, 1.8, 2.4)))
-        walls.append(side)
-    for index, sz in enumerate((-1, 1)):
-        roof = m.part(f"Piece{5 + index}", "Stone", material="Slate", color=(84, 66, 60))
-        roof.add(box((0, 8.0, sz * 2.2), (10.6, 0.35, 5.0), rot=(sz * 29, 0, 0)))
-    door = m.part("Piece7", "Wood", material="WoodPlanks", color=(96, 74, 52))
-    door.add(box((-1.4, 3.05, -4.05), (3.0, 5.5, 0.3)))
-    door.add(box((-0.4, 3.0, -4.3), (0.3, 0.3, 0.3)))
-    trim = m.part("Piece8", "White", color=(226, 222, 210))
-    trim.add(box((4.98, 4.6, 0), (0.2, 2.2, 2.8)))
-    trim.cut(box((5.0, 4.6, 0), (1.0, 1.5, 2.1)))
-    trim.add(box((4.96, 4.6, 0), (0.12, 1.8, 0.2)))
-    m.collide("Piece1", (0, 3.65, 3.75), (9.6, 6.7, 0.3))
-    m.collide("Piece2", (2.0, 3.65, -3.75), (5.6, 6.7, 0.3))
-    m.collide("Piece3", (-4.8, 3.65, 0), (0.3, 6.7, 7.2))
-    m.collide("Piece4", (4.8, 3.65, 0), (0.3, 6.7, 7.2))
-    for index, sz in enumerate((-1, 1)):
-        m.collide(f"Piece{5 + index}", (0, 8.0, sz * 2.2), (10.6, 0.35, 5.0), rot=(sz * 29, 0, 0))
-    m.collide("Piece7", (-1.4, 3.1, -4.05), (2.6, 5.5, 0.3))
-    m.collide("Piece8", (4.98, 4.6, 0), (0.2, 2.2, 2.8))
-    m.meta["Breakable"] = True
-    m.marker("Door", (-1.4, 0.4, -5.0))
+    base.add(box((0, 0.2, 0), (19.6, 0.4, 15.6)))
+    m.collide("Base", (0, 0.2, 0), (19.6, 0.4, 15.6))
+    assemble(m, shed_chunks(), SHED)
+    m.collide("Front", (-6.56, 4.2, -6.85), (3.28, 7.6, 0.3))
+    m.collide("Front", (-2.62, 7.6, -6.85), (4.6, 0.8, 0.3))
+    m.collide("Front", (3.94, 4.2, -6.85), (8.52, 7.6, 0.3))
+    m.collide("Back", (0, 4.2, 6.85), (16.4, 7.6, 0.3))
+    for sx, section in ((-1, "Left"), (1, "Right")):
+        m.collide(section, (sx * 8.85, 4.2, 0), (0.3, 7.6, 12.4))
+        m.collide(section, (sx * 8.85, 8.9, 0), (0.3, 1.8, 9.4))
+        m.collide(section, (sx * 8.85, 10.6, 0), (0.3, 1.6, 3.0))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.collide("Frame", (sx * 8.6, 3.975, sz * 6.6), (0.8, 7.15, 0.8))
+    for x in (-4.67, -0.57):
+        m.collide("Frame", (x, 3.6, -6.6), (0.5, 6.4, 0.8))
+    m.collide("Frame", (-2.62, 7.0, -6.6), (4.6, 0.4, 0.8))
+    m.collide("Frame", (0, 11.8, 0), (19.2, 1.3, 0.6))
+    slope_angle = math.degrees(math.atan(PITCH))
+    for slope, section in ((-1, "RoofFront"), (1, "RoofBack")):
+        middle = (7.9 + 0.3) / 2
+        m.collide(section, (0, over(middle) + SHEET / 2, slope * middle), (19.2, 0.3, 7.6 / math.cos(math.atan(PITCH))), rot=(slope * slope_angle, 0, 0))
+    m.collide("Door", door_centre(), (3.5, 6.3, 0.2), rot=(0, DOOR_SWING, 0))
+    m.collide("Glass", (4.792, 4.6, -6.8), (3.408, 2.4, 0.1))
+    m.collide("Glass", (8.8, 4.6, 0), (0.1, 2.4, 3.1))
+    m.marker("Door", (-2.62, 0.4, -8.6))
+
+
+@model
+def ShedChunks(m):
+    fragments(m, shed_chunks(), SHED)
+
+
+def brick_chunks():
+    chunks = []
+    for course in range(4):
+        cuts = [-8.0, -4.0, 0.0, 4.0, 8.0] if course % 2 == 0 else [-8.0, -6.0, -2.0, 2.0, 6.0, 8.0]
+        for a, b in zip(cuts, cuts[1:]):
+            chunks.append(Chunk("Wall", "Brick", box(((a + b) / 2, course * 2.0 + 1.0, 0), (b - a, 2.0, 1.6), bevel=0.08, split=False)))
+    for a in (-8.0, -4.0, 0.0, 4.0):
+        chunks.append(Chunk("Cap", "Brick", box((a + 2.0, 8.2, 0), (4.0, 0.4, 1.9), bevel=0.05, split=False)))
+    return chunks
+
+
+@model
+def BrickWall(m):
+    assemble(m, brick_chunks(), WALL)
+    m.collide("Wall", (0, 4.0, 0), (16.0, 8.0, 1.6))
+    m.collide("Cap", (0, 8.2, 0), (16.0, 0.4, 1.9))
+
+
+@model
+def BrickWallChunks(m):
+    fragments(m, brick_chunks(), WALL)
+
+
+def concrete_chunks():
+    chunks = [Chunk("Posts", "Post", box((sx * 9.2, 5.3, 0), (1.6, 10.6, 2.4), bevel=0.1, split=False)) for sx in (-1, 1)]
+    for cell in voronoi(-8.4, 0.0, 8.4, 10.0, 4, 4, seed=13):
+        chunks.append(Chunk("Panel", "Panel", slab(cell, -0.9, 0.9, "Z")))
+    return chunks
+
+
+@model
+def ConcreteWall(m):
+    assemble(m, concrete_chunks(), CONCRETE)
+    for sx in (-1, 1):
+        m.collide("Posts", (sx * 9.2, 5.3, 0), (1.6, 10.6, 2.4))
+    m.collide("Panel", (0, 5.0, 0), (16.8, 10.0, 1.8))
+
+
+@model
+def ConcreteWallChunks(m):
+    fragments(m, concrete_chunks(), CONCRETE)
+
+
+def fence_chunks():
+    chunks = []
+    for x in (-5.7, 0.0, 5.7):
+        chunks.append(Chunk("Posts", "Post", slab([(x - 0.3, 0.0), (x + 0.3, 0.0), (x + 0.3, 4.6), (x, 5.0), (x - 0.3, 4.6)], -0.3, 0.3, "Z")))
+    for a, b in ((-6.0, 0.0), (0.0, 6.0)):
+        for y in (1.2, 3.4):
+            chunks.append(Chunk("Posts", "Rail", box(((a + b) / 2, y, 0.45), (b - a, 0.5, 0.3), bevel=0.04, split=False)))
+    for left in (-5.4, 0.3):
+        for k in range(5):
+            x = left + 0.1 + 0.41 + k * 1.02
+            outline = [(x - 0.41, 0.7), (x + 0.41, 0.7), (x + 0.41, 4.2), (x, 4.6), (x - 0.41, 4.2)]
+            chunks.append(Chunk("Pickets", "Picket", slab(outline, 0.6, 0.78, "Z")))
+    return chunks
+
+
+@model
+def WoodFence(m):
+    assemble(m, fence_chunks(), FENCE)
+    for x in (-5.7, 0.0, 5.7):
+        m.collide("Posts", (x, 2.5, 0), (0.6, 5.0, 0.6))
+    m.collide("Posts", (0, 2.3, 0.45), (12.0, 2.7, 0.3))
+    m.collide("Pickets", (0, 2.65, 0.69), (11.0, 3.9, 0.18))
+
+
+@model
+def WoodFenceChunks(m):
+    fragments(m, fence_chunks(), FENCE)
+
+
+def tower_radius(course):
+    return 6.3 - 0.07 * course
+
+
+def stone(section, outer, inner, start, sweep, bottom, top):
+    def test(point, start=start, sweep=sweep):
+        offset = (math.degrees(math.atan2(point[0], point[2])) - start) % 360
+        return offset <= sweep + 0.05 or offset >= 359.95
+    return Chunk(section, "Stone", sector(outer, inner, math.radians(start), math.radians(sweep), bottom, top), test)
+
+
+def tower_chunks():
+    chunks = []
+    for course in range(8):
+        section = "Storey1" if course < 3 else "Storey2" if course < 6 else "Storey3"
+        offset = 22.5 if course < 2 or course % 2 == 1 else 0.0
+        outer = tower_radius(course)
+        for k in range(8):
+            start = offset + k * 45.0
+            if course < 2 and abs(start + 22.5 - 180.0) < 1.0:
+                continue
+            chunks.append(stone(section, outer, outer - 1.5, start, 45.0, course * 4.0, course * 4.0 + 4.0))
+    outer = tower_radius(7) + 0.45
+    for k in range(8):
+        chunks.append(stone("Storey3", outer, tower_radius(7) - 1.5, k * 45.0, 45.0, 32.0, 33.2))
+    for k in range(4):
+        chunks.append(stone("Storey3", outer, outer - 1.2, k * 90.0 - 15.0, 30.0, 33.2, 35.0))
+    return chunks
 
 
 @model
 def StoneTower(m):
-    stone = {"material": "Cobblestone", "color": (150, 144, 134)}
-    heights = [(0.0, 9.0), (9.0, 17.5), (17.5, 26.0), (26.0, 34.0)]
-    for index, (bottom, top) in enumerate(heights):
-        part = m.part(f"Piece{index + 1}", "Stone", **stone)
-        radius = 6.4 - index * 0.35
-        part.add(cyl((0, (bottom + top) / 2, 0), radius, top - bottom, seg=12, rot=(0, 15, 0), split=True))
-        part.add(ring((0, top - 0.35, 0), radius + 0.35, radius - 1.3, 0.7, seg=12, rot=(0, 15, 0)))
-        y = (bottom + top) / 2 + 0.5
-        face = radius * math.cos(math.radians(15))
-        for sign in (-1, 1):
-            if index % 2 == 0:
-                part.cut(box((0, y, sign * face), (1.4, 2.6, 1.4)))
-            else:
-                part.cut(box((sign * face, y, 0), (1.4, 2.6, 1.4)))
-        m.collide(f"Piece{index + 1}", (0, (bottom + top) / 2, 0), (radius * 2 - 0.5, top - bottom, radius * 2 - 0.5))
-    crown = m.part("Piece5", "Stone", material="Cobblestone", color=(136, 130, 122))
-    crown.add(ring((0, 35.0, 0), 5.6, 4.2, 2.0, seg=12, rot=(0, 15, 0)))
-    for k in range(6):
-        angle = k * 60
-        rad = math.radians(angle)
-        crown.add(box((math.sin(rad) * 4.9, 36.6, math.cos(rad) * 4.9), (2.0, 1.4, 1.4), rot=(0, angle, 0)))
-    crown.add(cyl((0, 34.2, 0), 4.4, 0.4, seg=12, rot=(0, 15, 0)))
-    m.collide("Piece5", (0, 35.5, 0), (11, 3.0, 11))
-    m.meta["Breakable"] = True
-    m.marker("Top", (0, 34.4, 0))
+    assemble(m, tower_chunks(), TOWER)
+    for section, bottom, top, course in (("Storey1", 0.0, 12.0, 1), ("Storey2", 12.0, 24.0, 4), ("Storey3", 24.0, 33.2, 7)):
+        outer = tower_radius(course)
+        for k in range(8):
+            angle = k * 45.0
+            low = 8.0 if section == "Storey1" and k == 4 else bottom
+            rad = math.radians(angle)
+            m.collide(section, (math.sin(rad) * (outer - 0.75), (low + top) / 2, math.cos(rad) * (outer - 0.75)), (2 * outer * math.tan(math.radians(22.5)), top - low, 1.5), rot=(0, angle, 0))
+    m.marker("Top", (0, 32.0, 0))
+
+
+@model
+def StoneTowerChunks(m):
+    fragments(m, tower_chunks(), TOWER)
 
 
 @model
@@ -142,35 +293,7 @@ def IceBlock(m):
 
 @model
 def OldCar(m):
-    rust = {"material": "CorrodedMetal", "color": (122, 86, 62)}
-    body = m.part("Piece1", "Rust", **rust)
-    body.add(prism([(-3.6, 1.0), (7.0, 1.0), (7.15, 2.0), (6.9, 3.2), (4.8, 3.45), (-3.6, 3.45)], -3.4, 3.4, axis="X"))
-    body.add(prism([(-6.9, 1.0), (-3.5, 1.0), (-3.5, 3.2), (-6.9, 2.9)], -3.4, 3.4, axis="X"))
-    body.add(box((0.6, 5.35, 0.0), (5.6, 0.3, 6.1)))
-    for z in (-4.4, 4.4):
-        body.cut(cyl((0, 1.45, z), 1.75, 8, axis="X", seg=18))
-    for sx in (-1, 1):
-        body.add(beam((sx * 2.9, 3.3, 4.7), (sx * 2.9, 5.4, 3.4), 0.4, 0.4, up=(1, 0, 0)))
-        body.add(beam((sx * 2.9, 3.3, -2.9), (sx * 2.9, 5.4, -2.0), 0.4, 0.4, up=(1, 0, 0)))
-    hood = m.part("Piece2", "Rust", material="CorrodedMetal", color=(110, 78, 58))
-    hood.add(prism([(-6.8, 2.8), (-3.5, 3.1), (-3.5, 3.5), (-6.8, 3.2)], -3.2, 3.2, axis="X"))
-    for index, sx in enumerate((-1, 1)):
-        door = m.part(f"Piece{3 + index}", "Rust", material="CorrodedMetal", color=(132, 92, 66))
-        door.add(box((sx * 3.55, 2.3, 0.6), (0.3, 2.4, 4.4)))
-        door.add(box((sx * 3.72, 2.8, -0.9), (0.2, 0.25, 0.7)))
-        m.collide(f"Piece{3 + index}", (sx * 3.55, 2.3, 0.6), (0.3, 2.4, 4.4))
-    for index, (x, z) in enumerate(((-3.0, -4.4), (3.0, -4.4), (-3.0, 4.4), (3.0, 4.4))):
-        wheel_part = m.part(f"Piece{5 + index}", "Rubber", color=(46, 44, 42))
-        tire, rim = wheel((x, 1.35, z), 1.35, 0.9, axis="X", seg=16)
-        wheel_part.add(tire, rim)
-        m.collide(f"Piece{5 + index}", (x, 1.35, z), (0.9, 2.7, 2.7))
-    glass = m.part("Piece9", "Glass", color=(150, 170, 160), transparency=0.35)
-    glass.add(prism([(4.6, 3.35), (3.55, 5.2), (-0.75, 5.25), (-2.85, 3.35)], -2.8, 2.8, axis="X", split=False))
-    m.collide("Piece1", (0, 2.2, 0), (6.8, 2.4, 14.2))
-    m.collide("Piece1", (0.6, 4.4, 0.9), (6.0, 2.0, 7.0))
-    m.collide("Piece2", (-5.1, 3.15, 0), (6.4, 0.6, 3.3))
-    m.collide("Piece9", (0.9, 4.3, 0.9), (5.6, 1.9, 6.8))
-    m.meta["Breakable"] = True
+    build_old_car(m)
 
 
 def leaf_cluster(part, centre, size, seed):
@@ -266,7 +389,7 @@ def Rock3(m):
 
 @model
 def RockCliff(m):
-    mass = m.part("Rock", "Rock", color=(128, 120, 108), sharp=26, qa_allow="notch")
+    mass = m.part("Rock", "Rock", color=(128, 120, 108), sharp=26, collide="Mesh", qa_allow="notch")
     mass.add(rock((0, 0, 4.0), (50.0, 44.0, 32.0), seed=101, rough=0.16, flat=0.02, subdiv=3, facets=16))
     mass.add(rock((-15.0, 0, -4.0), (26.0, 30.0, 24.0), seed=102, rough=0.18, flat=0.02, subdiv=2, facets=13))
     mass.add(rock((16.0, 0, -2.0), (24.0, 36.0, 24.0), seed=103, rough=0.18, flat=0.02, subdiv=2, facets=13))
@@ -274,21 +397,30 @@ def RockCliff(m):
     mass.cut(box((0, 41.0, 0), (90.0, 10.0, 70.0)))
     top = m.part("Top", "Dirt", color=(102, 92, 70))
     top.add(box((0, 35.95, 4.0), (18.0, 0.6, 14.0)))
-    steps = m.part("Steps", "Stone", material="Slate", color=(110, 106, 98))
-    for i in range(18):
-        y = 2.0 * (i + 1)
-        x = 27.0 - i * 1.4
-        steps.add(box((x, y / 2 - 0.5, 21.0 + i * 0.25), (2.4, y + 1.0, 5.0)))
+    climb_y, climb_z = 36.25, 26.35
+    access = m.part("Access", "SteelDark", material="Metal", color=(68, 79, 82))
+    access.add(ladder((0, .14, climb_z), climb_y - .14, width=6, rung=.91, stile=.5))
+    for x in (-3, 3):
+        access.add(box((x, .19, climb_z - .22), (.99, .43, 1.0), bevel=.06))
+    support = m.part("Supports", "SteelDark", material="Metal", color=(68, 79, 82), collide="None")
+    for x in (-2.55, 2.55):
+        support.add(beam((x, 14.6, 17.7), (x, 35.82, 25.68), .42, .6, bevel=.055))
+    access.add(box((0, 35.99, 18.895), (6.56, .52, 15.85), bevel=.06))
+    m.collide("Access", (0,35.99,18.78),(6.48,.52,15.62))
+    rail = m.part("Rails", "SteelDark", material="Metal", color=(68, 79, 82), union=False, qa_allow="islands")
+    for x in (-3.16, 3.16):
+        rail.add(railing([(x, climb_y, 11.12), (x, climb_y, 26.5)], height=3.3, radius=.13, spacing=3.0))
+        m.collide("Rails", (x, climb_y + 1.63, 18.82), (.26, 3.26, 15.38))
     plank = m.part("Plank", "Wood", material="WoodPlanks", color=(150, 116, 76), collide="Boxes", motion="Hinge", axis=(1, 0, 0), pivot=(6.0, 36.4, -3.0), travel=25)
-    plank.add(box((6.0, 36.45, -9.5), (2.6, 0.35, 16.0)))
-    m.collide("Rock", (0, 18.0, 4.0), (44.0, 36.0, 26.0))
+    plank.add(box((6.0, 36.43, -10.88), (5.3, 0.36, 15.9), bevel=.055))
     m.collide("Top", (0, 35.95, 4.0), (18, 0.6, 14))
-    m.collide("Plank", (6.0, 36.45, -9.5), (2.6, 0.35, 16.0))
-    m.collide_beam("Steps", (27.0, 0.0, 21.0), (2.0, 36.0, 25.5), 3.0, 1.0)
+    m.collide("Plank", (6.0, 36.43, -10.88), (5.2, 0.36, 15.9))
     m.marker("Top", (0, 36.25, 4.0))
-    m.marker("PlankTip", (6.0, 36.7, -17.2), look=(0, 0, -1))
+    m.marker("PlankTip", (6.0, 36.61, -17.0), look=(0, 0, -1))
     m.marker("BoulderTop", (-5.0, 36.25, -1.0))
-    m.marker("Climb", (29.0, 0, 21.0), look=(-1, 0, 0))
+    m.marker("Climb", (0, 0.0, 27.0))
+    m.marker("ClimbEdge", (3.07, 0.0, 27.0))
+    m.marker("ClimbTop", (0, 36.25, 23.0))
 
 
 @model

@@ -1,19 +1,18 @@
 --!strict
 
 local Shape = require(script.Parent.Parent.Shape)
+local Chunked = require(script.Parent.Chunked)
 
 type Builder = (model: Model) -> ()
 
 local Standins = {}
 
 local colors = Shape.Colors
-local brickA, brickB = Color3.fromRGB(166, 84, 62), Color3.fromRGB(150, 74, 56)
 local leafy = Color3.fromRGB(74, 132, 62)
 local pine = Color3.fromRGB(42, 96, 58)
 local bark = Color3.fromRGB(104, 76, 52)
 local rust = Color3.fromRGB(150, 92, 60)
 local ice = Color3.fromRGB(178, 220, 240)
-local stoneA, stoneB = Color3.fromRGB(132, 128, 120), Color3.fromRGB(118, 114, 108)
 
 local function upright(at: Vector3): CFrame
 	return CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2)
@@ -47,170 +46,53 @@ local function tree(model: Model, trunkHeight: number, trunkWidth: number)
 end
 
 local builders: { [string]: Builder } = {
-	BrickWall = function(model)
-		local index = 0
-		for course = 0, 3 do
-			local widths: { number } = if course % 2 == 0 then { 8, 8 } else { 6, 10 }
-			local left = -8
-			for half, width in widths do
-				index += 1
-				Shape.Part(
-					model,
-					"Piece" .. index,
-					Vector3.new(width, 2, 1.6),
-					CFrame.new(left + width / 2, 1 + course * 2, 0),
-					if (course + half) % 2 == 0 then brickA else brickB,
-					Enum.Material.Brick
-				)
-				left += width
-			end
-		end
-	end,
-	ConcreteWall = function(model)
-		for side, x in { -9.4, 9.4 } do
-			Shape.Part(
-				model,
-				"Post" .. side,
-				Vector3.new(1.2, 10, 2),
-				CFrame.new(x, 5, 0),
-				colors.Stone,
-				Enum.Material.Concrete
-			)
-		end
-		local width = 17.6 / 3
-		local index = 0
-		for row = 0, 1 do
-			for slot = -1, 1 do
-				index += 1
-				Shape.Part(
-					model,
-					"Piece" .. index,
-					Vector3.new(width, 5, 1.6),
-					CFrame.new(slot * width, 2.5 + row * 5, 0),
-					colors.Concrete,
-					Enum.Material.Concrete
-				)
-			end
-		end
-	end,
-	WoodFence = function(model)
-		for side, x in { -5.7, 5.7 } do
-			Shape.Part(
-				model,
-				"Post" .. side,
-				Vector3.new(0.6, 4.5, 0.6),
-				CFrame.new(x, 2.25, 0),
-				colors.Wood,
-				Enum.Material.WoodPlanks
-			)
-		end
-		for index, y in { 1.2, 3.5 } do
-			Shape.Part(
-				model,
-				"Rail" .. index,
-				Vector3.new(11.4, 0.4, 0.3),
-				CFrame.new(0, y, 0.25),
-				colors.Wood,
-				Enum.Material.WoodPlanks
-			)
-		end
-		for index, x in { -4.2, -1.4, 1.4, 4.2 } do
-			Shape.Part(
-				model,
-				"Board" .. index,
-				Vector3.new(2.6, 3.8, 0.2),
-				CFrame.new(x, 2.15, -0.1),
-				colors.White,
-				Enum.Material.WoodPlanks
-			)
-		end
-	end,
-	Shed = function(model)
-		local wood = Enum.Material.WoodPlanks
-		Shape.Part(
-			model,
-			"Base",
-			Vector3.new(10, 0.4, 8),
-			CFrame.new(0, 0.2, 0),
-			colors.Concrete,
-			Enum.Material.Concrete
-		)
-		Shape.Part(model, "WallBack", Vector3.new(10, 7, 0.4), CFrame.new(0, 3.9, 3.8), colors.Wood, wood)
-		Shape.Part(model, "WallLeft", Vector3.new(0.4, 7, 7.2), CFrame.new(-4.8, 3.9, 0), colors.Wood, wood)
-		Shape.Part(model, "WallRight", Vector3.new(0.4, 7, 7.2), CFrame.new(4.8, 3.9, 0), colors.Wood, wood)
-		Shape.Part(
-			model,
-			"WallFront1",
-			Vector3.new(3.3, 7, 0.4),
-			CFrame.new(-3.35, 3.9, -3.8),
-			colors.Wood,
-			wood
-		)
-		Shape.Part(
-			model,
-			"WallFront2",
-			Vector3.new(3.3, 7, 0.4),
-			CFrame.new(3.35, 3.9, -3.8),
-			colors.Wood,
-			wood
-		)
-		Shape.Part(model, "Lintel", Vector3.new(3.4, 1.4, 0.4), CFrame.new(0, 6.7, -3.8), colors.Wood, wood)
-		Shape.Part(model, "Door", Vector3.new(3.2, 5.6, 0.2), CFrame.new(0, 3.2, -3.6), bark, wood)
-		for side = -1, 1, 2 do
-			Shape.Part(
-				model,
-				if side < 0 then "Roof1" else "Roof2",
-				Vector3.new(5.8, 0.4, 8.8),
-				CFrame.new(side * 2.6, 8.3, 0) * CFrame.Angles(0, 0, -side * math.rad(22)),
-				colors.Dark,
-				Enum.Material.CorrodedMetal
-			)
-		end
-	end,
-	Sign = function(model)
-		Shape.Part(
-			model,
-			"Post",
-			Vector3.new(0.4, 8, 0.4),
-			CFrame.new(0, 4, 0),
-			colors.Steel,
-			Enum.Material.Metal
-		)
-		Shape.Part(
-			model,
-			"Panel",
-			Vector3.new(4, 2.6, 0.2),
-			CFrame.new(0, 8.3, -0.3),
-			colors.Yellow,
-			Enum.Material.Plastic
-		)
-	end,
 	IceBlock = function(model)
 		local block =
 			Shape.Part(model, "Block", Vector3.new(6, 6, 6), CFrame.new(0, 3, 0), ice, Enum.Material.Ice)
 		block.Transparency = 0.2
 	end,
 	OldCar = function(model)
-		local metal = Enum.Material.Metal
-		Shape.Part(model, "Body", Vector3.new(7, 2.2, 14), CFrame.new(0, 1.6, 0), rust, metal)
-		Shape.Part(model, "Cabin", Vector3.new(6.4, 1.8, 6.4), CFrame.new(0, 3.6, 0.6), rust, metal)
+		local metal = Enum.Material.CorrodedMetal
+		local faded = Color3.fromRGB(106, 142, 148)
+		Shape.Part(model, "Body", Vector3.new(8.8, 2.6, 19.1), CFrame.new(0, 2.2, 0), faded, metal)
+		Shape.Part(model, "Chassis", Vector3.new(7.6, 0.35, 5.2), CFrame.new(0, 6.25, 0.9), faded, metal)
+		Shape.Part(
+			model,
+			"Hood",
+			Vector3.new(6.6, 0.3, 6),
+			CFrame.new(0, 3.75, -6.5) * CFrame.Angles(math.rad(6), 0, 0),
+			rust,
+			metal
+		)
+		Shape.Part(model, "DoorL", Vector3.new(0.3, 3, 4.2), CFrame.new(-4.25, 2.5, -1.45), faded, metal)
+		Shape.Part(model, "DoorR", Vector3.new(0.3, 3, 4.2), CFrame.new(4.25, 2.5, -1.45), faded, metal)
+		Shape.Part(model, "DoorRearR", Vector3.new(0.3, 3, 3.3), CFrame.new(4.25, 2.5, 2.35), faded, metal)
+		Shape.Part(model, "BumperF", Vector3.new(8.8, 0.6, 0.6), CFrame.new(0, 1.6, -9.8), colors.Dark, metal)
+		Shape.Part(model, "BumperR", Vector3.new(8.8, 0.6, 0.6), CFrame.new(0, 1.87, 9.6), colors.Dark, metal)
 		local glass = Shape.Part(
 			model,
 			"Glass",
-			Vector3.new(6, 1.6, 0.2),
-			CFrame.new(0, 3.55, -2.75) * CFrame.Angles(math.rad(-20), 0, 0),
+			Vector3.new(7.4, 2.3, 0.2),
+			CFrame.new(0, 5.1, -2.3) * CFrame.Angles(math.rad(38.5), 0, 0),
 			colors.Glass,
 			Enum.Material.Glass
 		)
 		glass.Transparency = 0.4
-		Shape.Part(model, "Hood", Vector3.new(6.6, 0.25, 3.6), CFrame.new(0, 2.82, -5), rust, metal)
-		Shape.Part(model, "DoorL", Vector3.new(0.25, 1.8, 3.2), CFrame.new(-3.6, 2.3, 0.6), rust, metal)
-		Shape.Part(model, "DoorR", Vector3.new(0.25, 1.8, 3.2), CFrame.new(3.6, 2.3, 0.6), rust, metal)
 		local wheels = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" }
 		for index, name in wheels do
-			local x = if index % 2 == 1 then -3.1 else 3.1
-			local z = if index <= 2 then -4.6 else 4.6
-			Shape.Cylinder(model, name, 1.2, 2.4, CFrame.new(x, 1.2, z), colors.Rubber, Enum.Material.Rubber)
+			local left = index % 2 == 1
+			local diameter = if left then 2.7 else 3.06
+			local x = if left then -3.9 else 3.9
+			local z = if index <= 2 then -5.8 else 5.8
+			Shape.Cylinder(
+				model,
+				name,
+				1,
+				diameter,
+				CFrame.new(x, diameter / 2, z),
+				colors.Rubber,
+				Enum.Material.Rubber
+			)
 		end
 	end,
 	Oak = function(model)
@@ -251,19 +133,6 @@ local builders: { [string]: Builder } = {
 			leafy,
 			Enum.Material.Grass
 		)
-	end,
-	StoneTower = function(model)
-		for storey = 1, 4 do
-			Shape.Part(
-				model,
-				"Piece" .. storey,
-				Vector3.new(13, 9, 13),
-				CFrame.new(0, 4.5 + (storey - 1) * 9, 0),
-				if storey % 2 == 0 then stoneA else stoneB,
-				Enum.Material.Slate
-			)
-		end
-		Shape.Part(model, "Piece5", Vector3.new(14, 4, 14), CFrame.new(0, 38, 0), stoneA, Enum.Material.Slate)
 	end,
 	BuildingFrame = function(model)
 		local concrete = Enum.Material.Concrete
@@ -325,18 +194,35 @@ local builders: { [string]: Builder } = {
 		Shape.Part(
 			model,
 			"Base",
-			Vector3.new(1.6, 0.2, 1.6),
-			CFrame.new(0, 0.1, 0),
+			Vector3.new(1.66, 0.25, 1.66),
+			CFrame.new(0, 0.125, 0),
 			colors.Orange,
 			Enum.Material.Rubber
 		)
-		column(model, "Cone", 2.2, 0.9, Vector3.new(0, 0.2, 0), colors.Orange, Enum.Material.Rubber)
-		column(model, "Stripe", 0.35, 0.95, Vector3.new(0, 1.4, 0), colors.White, Enum.Material.SmoothPlastic)
+		column(model, "Cone", 2.25, 0.9, Vector3.new(0, 0.25, 0), colors.Orange, Enum.Material.Rubber)
+		column(
+			model,
+			"Band",
+			0.375,
+			0.95,
+			Vector3.new(0, 1.125, 0),
+			colors.White,
+			Enum.Material.SmoothPlastic
+		)
+		column(
+			model,
+			"TopBand",
+			0.23,
+			0.95,
+			Vector3.new(0, 1.82, 0),
+			colors.White,
+			Enum.Material.SmoothPlastic
+		)
 	end,
 }
 
 function Standins.Get(name: string): Builder?
-	return builders[name]
+	return Chunked.Get(name) or builders[name]
 end
 
 return Standins

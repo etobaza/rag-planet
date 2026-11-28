@@ -2,7 +2,7 @@ import math
 
 import bmesh
 
-from propkit import beam, box, cyl, lathe, model, prism, ring, rock, rod, span, sphere, torus
+from propkit import box, cyl, lathe, model, prism, ring, rock, rod, span, sphere, torus
 
 
 @model
@@ -146,46 +146,6 @@ def Pallet(m):
 
 
 @model
-def Bench(m):
-    frame = m.part("Frame", "SteelDark", material="Metal", color=(38, 64, 46))
-    for sx in (-1, 1):
-        x = sx * 3.0
-        frame.add(box((x, 0.95, -0.85), (0.3, 1.9, 0.3)))
-        frame.add(beam((x, 0.0, 0.85), (x, 3.5, 1.35), 0.3, 0.3, up=(1, 0, 0)))
-        frame.add(box((x, 1.65, 0.0), (0.3, 0.3, 2.1)))
-        frame.add(box((x, 2.55, -0.25), (0.3, 0.24, 1.6)))
-        frame.add(box((x, 2.1, -0.95), (0.3, 0.9, 0.3)))
-        frame.add(box((x, 0.12, -0.85), (0.6, 0.24, 0.6)))
-        frame.add(box((x, 0.12, 0.85), (0.6, 0.24, 0.6)))
-    slats = m.part("Slats", "Wood", material="WoodPlanks", color=(160, 112, 70))
-    for k in range(3):
-        slats.add(box((0, 1.92, -0.7 + k * 0.62), (7.0, 0.22, 0.5)))
-    for k in range(3):
-        y = 2.35 + k * 0.42
-        z = 1.02 + (y - 2.35) * 0.143
-        slats.add(box((0, y, z + 0.18), (7.0, 0.36, 0.2), rot=(-8, 0, 0)))
-    m.collide("Slats", (0, 1.9, 0), (7.0, 0.3, 2.0))
-    m.collide("Slats", (0, 2.8, 1.3), (7.0, 1.4, 0.3))
-    m.collide("Frame", (0, 0.9, 0), (6.4, 1.8, 2.0))
-    m.marker("Seat1", (-1.6, 2.0, -0.1))
-    m.marker("Seat2", (1.6, 2.0, -0.1))
-
-
-@model
-def LogBench(m):
-    log = m.part("Log", "Bark", color=(110, 82, 56))
-    log.add(cyl((0, 1.0, 0), 1.2, 8.0, axis="X", seg=14))
-    log.cut(box((0, 2.6, 0), (9.0, 2.0, 3.0)))
-    ends = m.part("Ends", "Wood", color=(196, 160, 112), collide="None", shadow=False)
-    for sx in (-1, 1):
-        ends.add(cyl((sx * 4.07, 1.0, 0), 1.0, 0.18, axis="X", seg=14))
-        ends.cut(box((sx * 4.0, 2.4, 0), (1.0, 2.0, 3.0)))
-    m.collide("Log", (0, 0.8, 0), (8, 1.6, 2.4))
-    m.marker("Seat1", (-1.8, 1.6, 0))
-    m.marker("Seat2", (1.8, 1.6, 0))
-
-
-@model
 def Planter(m):
     planter = m.part("Box", "Concrete", color=(186, 182, 172))
     planter.add(box((0, 1.6, 0), (6.0, 3.2, 6.0), bevel=0.15))
@@ -210,21 +170,6 @@ def TrashBin(m):
 
 
 @model
-def Sign(m):
-    post = m.part("Post", "Steel")
-    post.add(cyl((0, 4.0, 0.5), 0.18, 8.0, seg=8))
-    post.add(cyl((0, 0.1, 0.5), 0.4, 0.2, seg=10))
-    panel = m.part("Panel", "Green", color=(30, 110, 70))
-    panel.add(box((0, 7.6, 0.25), (4.0, 3.2, 0.4)))
-    face = m.part("Face", "White", color=(236, 236, 230), collide="None", shadow=False)
-    face.add(box((0, 7.6, 0.05), (3.4, 2.6, 0.2)))
-    m.collide("Post", (0, 4.0, 0.5), (0.4, 8.0, 0.4))
-    m.collide("Panel", (0, 7.6, 0.1), (4.0, 3.2, 0.4))
-    m.meta["Breakable"] = True
-    m.marker("Face", (0, 7.6, -0.1))
-
-
-@model
 def Hydrant(m):
     body = m.part("Body", "Red", color=(196, 42, 34))
     body.add(lathe([(0, 0.0), (0.85, 0.0), (0.85, 0.3), (0.62, 0.42), (0.6, 2.4), (0.75, 2.5), (0.75, 2.75), (0.55, 3.0), (0.3, 3.2), (0, 3.25)], seg=16))
@@ -238,23 +183,6 @@ def Hydrant(m):
     caps.add(cyl((0, 3.3, 0), 0.18, 0.3, seg=5))
     m.collide("Body", (0, 1.6, 0), (1.7, 3.2, 1.7))
     m.marker("Nozzle", (0, 3.4, 0), look=(0, 1, 0), up=(0, 0, -1))
-
-
-@model
-def NewsBox(m):
-    body = m.part("Box", "Blue", color=(32, 82, 160))
-    body.add(box((0, 2.5, 0), (1.9, 2.6, 1.7), bevel=0.08))
-    body.add(box((0, 3.95, 0.05), (2.0, 0.3, 1.85), bevel=0.06))
-    body.cut(box((0, 2.9, -0.85), (1.3, 1.0, 0.4)))
-    legs = m.part("Legs", "SteelDark", shadow=False)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            legs.add(box((sx * 0.75, 0.65, sz * 0.65), (0.2, 1.3, 0.2)))
-    legs.add(box((0, 3.6, -0.95), (0.5, 0.3, 0.3)))
-    window = m.part("Window", "Glass", collide="None", transparency=0.3, shadow=False)
-    window.add(box((0, 2.9, -0.73), (1.3, 1.0, 0.14)))
-    m.collide("Box", (0, 2.0, 0), (2.0, 4.0, 1.85))
-    m.marker("Face", (0, 2.9, -0.95))
 
 
 @model

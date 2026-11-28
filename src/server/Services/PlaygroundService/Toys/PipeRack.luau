@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Motion = require(script.Parent.Parent.Motion)
@@ -23,38 +25,42 @@ type Pipe = {
 local PipeRack = {}
 
 local returnAfter = 20
+local pipeRadius = 1.405
 local colors = Shape.Colors
 
 local function standIn(model: Model)
 	local metal = Enum.Material.Metal
-	for _, x in { -11, 11 } do
-		Shape.Part(model, "Rack", Vector3.new(1, 9, 1), CFrame.new(x, 4.5, 3.4), colors.Orange, metal)
-		Shape.Part(model, "Rack", Vector3.new(1, 6, 1), CFrame.new(x, 3, -3.9), colors.Orange, metal)
+	for _, x in { -9.75, 9.75 } do
+		Shape.Part(model, "Rack", Vector3.new(1, 8.4, 1), CFrame.new(x, 4.2, 5.63), colors.Blue, metal)
+		Shape.Part(model, "Rack", Vector3.new(1, 4.9, 1), CFrame.new(x, 2.45, -5.54), colors.Blue, metal)
 	end
-	local slope = math.atan(0.3)
+	local slope = math.atan(3.41 / 12.13)
 	local bed = Shape.Part(
 		model,
 		"Rack",
-		Vector3.new(23.6, 0.5, 8.6),
-		CFrame.new(0, 7.9, 0.2) * CFrame.Angles(slope, 0, 0),
-		colors.Orange,
+		Vector3.new(20.4, 0.44, 12.6),
+		CFrame.new(0, 6.575, 0.035) * CFrame.Angles(-slope, 0, 0),
+		colors.Steel,
 		metal
 	)
 	Surfaces.Apply(bed, "Metal")
 	local stops = Shape.Part(
 		model,
 		"Stops",
-		Vector3.new(23.2, 2.6, 0.76),
-		CFrame.new(0, 6.5, -3.9),
+		Vector3.new(20.4, 2.12, 0.42),
+		CFrame.new(0, 5.86, -6),
 		colors.Yellow,
 		metal
 	)
-	Shape.Moving(stops, "Hinge", Vector3.xAxis, 80, Shape.Root(model).CFrame * CFrame.new(0, 5.6, -3.9))
+	Shape.Moving(stops, "Hinge", Vector3.xAxis, 110, Shape.Root(model).CFrame * CFrame.new(0, 4.833, -6))
 	local pipeTurn = CFrame.fromMatrix(Vector3.zero, Vector3.zAxis, Vector3.yAxis, -Vector3.xAxis)
-	Shape.Marker(model, "Pipe1", CFrame.new(0, 7.52, -2.6) * pipeTurn)
-	Shape.Marker(model, "Pipe2", CFrame.new(0, 8.12, -0.6) * pipeTurn)
-	Shape.Marker(model, "Pipe3", CFrame.new(0, 8.72, 1.4) * pipeTurn)
-	Shape.Marker(model, "Pipe4", CFrame.new(0, 9.32, 3.4) * pipeTurn)
+	for index = 1, 4 do
+		local z = -4.17 + (index - 1) * 3.10
+		local y = 4.87 + (z + 6.03) * math.tan(slope) + (pipeRadius + 0.244) / math.cos(slope)
+		Shape.Marker(model, "Pipe" .. index, CFrame.new(0, y, z) * pipeTurn)
+	end
+	Shape.Marker(model, "Release", CFrame.new(12.2, 0, 3.4))
+	Shape.Marker(model, "TestLane", CFrame.new(0, 0, -11.8))
 end
 
 local function pipeStandIn(model: Model)
@@ -62,30 +68,66 @@ local function pipeStandIn(model: Model)
 		model,
 		"Pipe",
 		22,
-		2.9,
-		CFrame.new(0, 1.3, 0) * CFrame.Angles(0, math.pi / 2, 0),
+		pipeRadius * 2,
+		CFrame.new(0, pipeRadius, 0) * CFrame.Angles(0, math.pi / 2, 0),
 		colors.Steel,
-		Enum.Material.Metal
+		Enum.Material.Metal,
+		false
 	)
 	pipe.CastShadow = true
-	Shape.Marker(model, "Center", CFrame.new(0, 1.3, 0))
+	Shape.Marker(model, "Center", CFrame.new(0, pipeRadius, 0))
+end
+
+local function rollingCollider(model: Model): BasePart
+	local visual = Shape.Need(model, "Pipe")
+	local part = Shape.Cylinder(
+		model,
+		"RollCollider",
+		22,
+		pipeRadius * 2,
+		CFrame.new(0, pipeRadius, 0) * CFrame.Angles(0, math.pi / 2, 0),
+		colors.Steel,
+		Enum.Material.Concrete
+	)
+	part.Transparency, part.CastShadow, part.CanTouch = 1, false, true
+	part.CustomPhysicalProperties = PhysicalProperties.new(3.0, 0.72, 0.12, 3, 1)
+	for _, child in model:GetChildren() do
+		if child:IsA("BasePart") and (child == visual or child:GetAttribute("Owner") == "Pipe") then
+			child.CanCollide, child.CanQuery, child.CanTouch = false, false, false
+			child.Massless, child.Anchored = true, false
+		end
+	end
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = part, visual
+	weld.Parent = part
+	return part
 end
 
 function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local base = Shape.Place(context, zone)
-	local model = Shape.Spawn(context, "PipeRack", base * CFrame.new(0, 0, 9), context.Root, standIn)
+	local model = Shape.Spawn(context, "PipeRack", base * CFrame.new(0, 0, 8), context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
 	local front = root.CFrame.LookVector
 	local stops = Motion.Group(model, { "Stops" })
-	local stopRange = stops.Primary:GetAttribute("Range") :: number? or 80
+	local stopRange = stops.Primary:GetAttribute("Range") :: number? or 110
+	local stopWeld = Instance.new("Weld")
+	stopWeld.Name = "ReleasePivot"
+	stopWeld.C0 = root.CFrame:ToObjectSpace(stops.Pivot)
+	stopWeld.C1 = stops.Primary.CFrame:ToObjectSpace(stops.Pivot)
+	stopWeld.Part0, stopWeld.Part1 = root, stops.Primary
+	stopWeld.Parent = stops.Primary
+	for _, part in stops.Parts do
+		part.Anchored = false
+	end
+	local stopRig = GlideRig.Joint(stopWeld, Vector3.xAxis, true)
+	local openTime = 0.46
 	local pipes: { Pipe } = {}
 	for index = 1, 4 do
-		local home = Shape.At(model, "Pipe" .. index)
+		local home = Shape.At(model, "Pipe" .. index) - Vector3.yAxis * pipeRadius
 		local pipeModel = Shape.Spawn(context, "Pipe", home, model, pipeStandIn)
 		pipeModel.Name = "Pipe" .. index
-		local part = Shape.Need(pipeModel, "Pipe")
-		part.CustomPhysicalProperties = PhysicalProperties.new(4, 0.3, 0.2, 1, 1)
+		local part = rollingCollider(pipeModel)
 		table.insert(pipes, {
 			Model = pipeModel,
 			Part = part,
@@ -103,36 +145,23 @@ function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local hitAt: { [Instance]: number } = {}
 	local control: Controls.Control
 
-	local stopCollide: { [BasePart]: boolean } = {}
-	for _, part in stops.Parts do
-		stopCollide[part] = part.CanCollide
-	end
-
-	local function collideStops(on: boolean)
-		for part, original in stopCollide do
-			part.CanCollide = on and original
-		end
-	end
-
 	local function home()
 		for _, pipe in pipes do
 			pipe.Part.Anchored = true
-			pipe.Part.CanTouch = false
 			pipe.Part.AssemblyLinearVelocity = Vector3.zero
 			pipe.Part.AssemblyAngularVelocity = Vector3.zero
 			pipe.Model:PivotTo(pipe.Home)
 			pipe.Part.CFrame = pipe.Home * pipe.Offset
 			pipe.Landed = false
 		end
-		Motion.Park(stops)
-		collideStops(true)
+		GlideRig.Snap(stopRig, 0)
 		loose = false
 		table.clear(hitAt)
 		control.Enable(true)
 	end
 
 	local function hit(pipe: Pipe, part: BasePart)
-		if not loose then
+		if not loose or part:IsDescendantOf(model) then
 			return
 		end
 		local velocity = pipe.Part.AssemblyLinearVelocity
@@ -189,6 +218,7 @@ function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		loose = true
+		fetching = false
 		operator = player
 		control.Enable(false)
 		if not used[player.UserId] then
@@ -205,20 +235,23 @@ function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				return
 			end
 			Sfx.Play(context, stops.Primary, "World", "Creak")
-			collideStops(false)
-			Motion.Swing(stops, -stopRange, 4)
+			GlideRig.Play(stopRig, { Glide.Ease("QuadOut", openTime, 0, -stopRange) })
+			task.delay(openTime, function()
+				if run == token then
+					GlideRig.Apply(stopRig, -stopRange)
+				end
+			end)
 			for index, pipe in pipes do
-				task.delay((index - 1) * 0.15, function()
+				task.delay(openTime + (index - 1) * 0.22 + 1 / 120, function()
 					if run ~= token then
 						return
 					end
 					local part = pipe.Part
-					part.CanTouch = true
 					part.Anchored = false
 					pcall(part.SetNetworkOwner, part, nil)
-					local push = front * 6
+					local push = front * 3.4
 					part.AssemblyLinearVelocity = push
-					part.AssemblyAngularVelocity = Vector3.new(push.Z, 0, -push.X) / 1.45
+					part.AssemblyAngularVelocity = Vector3.new(0, 1, 0):Cross(push) / pipeRadius
 				end)
 			end
 			Sfx.Play(context, root, "Hit", "Clang")
@@ -237,11 +270,18 @@ function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		fetching = true
 		operator = player
-		local spot = root.CFrame * CFrame.new(0, 0, -10)
+		local run = token
+		local spot = if Shape.Attachment(model, "TestLane")
+			then Shape.At(model, "TestLane")
+			else root.CFrame * CFrame.new(0, 0, -10)
 		Crowd.Fetch(context, {
 			At = spot,
 			Near = 5,
 			Owner = model,
+			Walk = spot.Position,
+			IsCurrent = function()
+				return fetching and token == run and not loose
+			end,
 			Board = function(dummy: Model)
 				fetching = false
 				Crowd.Caption(dummy, "Just standing here")
@@ -256,7 +296,9 @@ function PipeRack.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	control = Controls.Add(
 		context,
 		"Lever",
-		root.CFrame * CFrame.new(8, 0, 5.5) * CFrame.Angles(0, math.pi, 0),
+		if Shape.Attachment(model, "Release")
+			then Shape.At(model, "Release")
+			else root.CFrame * CFrame.new(8, 0, 5.5) * CFrame.Angles(0, math.pi, 0),
 		"Release pipes",
 		"Pipe rack",
 		0.5,

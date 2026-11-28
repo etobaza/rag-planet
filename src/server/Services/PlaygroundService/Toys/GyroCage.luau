@@ -2,6 +2,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -12,18 +14,40 @@ local Types = require(script.Parent.Parent.Types)
 local GyroCage = {}
 
 local spinSeconds = 5
+local motorAcceleration = math.deg(3)
+local coastSeconds = 1.6
+local homeSpeed = math.deg(2.5)
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
 
 type Ring = {
 	Primary: BasePart,
 	Parts: { BasePart },
-	Rest: { CFrame },
 	Collide: { boolean },
 	Axis: Vector3,
-	Hinge: HingeConstraint?,
+	Rig: GlideRig.Rig?,
 	Speed: number,
 }
+
+local function wrap(angle: number): number
+	return (angle + 180) % 360 - 180
+end
+
+local function spinTrack(speed: number): { Glide.Segment }
+	local rate = math.deg(speed)
+	local ramp = rate / motorAcceleration
+	local spun = rate * ramp / 2
+	local cruiseTo = spun + rate * (spinSeconds - ramp)
+	local stopped = cruiseTo + rate * ramp / 2
+	local home = wrap(stopped)
+	return {
+		Glide.Fall(ramp, 0, spun, 0),
+		Glide.Ease("Linear", spinSeconds - ramp, spun, cruiseTo),
+		Glide.Fall(ramp, cruiseTo, stopped, rate),
+		Glide.Hold(coastSeconds - ramp, home),
+		Glide.Ease("Linear", math.abs(home) / homeSpeed, home, 0),
+	}
+end
 
 local function frame(position: Vector3, axis: Vector3): CFrame
 	local x = axis.Unit
@@ -127,9 +151,8 @@ local function collect(model: Model, names: { string }, axis: Vector3): Ring?
 	if not primary then
 		return nil
 	end
-	local rest, collide = {}, {}
+	local collide = {}
 	for index, part in list do
-		rest[index] = part.CFrame
 		collide[index] = part.CanCollide
 		if part ~= primary and not part:FindFirstChildOfClass("WeldConstraint") then
 			local weld = Instance.new("WeldConstraint")
@@ -143,39 +166,22 @@ local function collect(model: Model, names: { string }, axis: Vector3): Ring?
 	return {
 		Primary = primary,
 		Parts = list,
-		Rest = rest,
 		Collide = collide,
 		Axis = Shape.Root(model).CFrame:VectorToWorldSpace(direction),
-		Hinge = nil,
+		Rig = nil,
 		Speed = 0,
 	}
 end
 
-local function hinge(ring: Ring, base: BasePart, center: Vector3): HingeConstraint
-	local existing = ring.Hinge
-	if existing then
-		existing.Enabled = true
-		return existing
-	end
+local function mount(ring: Ring, base: BasePart, center: Vector3): GlideRig.Rig
 	local world = frame(center, ring.Axis)
-	local a0 = Instance.new("Attachment")
-	a0.Name = "GyroA0"
-	a0.Parent = base
-	a0.WorldCFrame = world
-	local a1 = Instance.new("Attachment")
-	a1.Name = "GyroA1"
-	a1.Parent = ring.Primary
-	a1.WorldCFrame = world
-	local made = Instance.new("HingeConstraint")
-	made.Name = "GyroHinge"
-	made.Attachment0 = a0
-	made.Attachment1 = a1
-	made.MotorMaxTorque = 1e9
-	made.ServoMaxTorque = 1e9
-	made.MotorMaxAcceleration = 3
-	made.Parent = ring.Primary
-	ring.Hinge = made
-	return made
+	local joint = Instance.new("Weld")
+	joint.Name = "GyroJoint"
+	joint.C0 = base.CFrame:ToObjectSpace(world)
+	joint.C1 = ring.Primary.CFrame:ToObjectSpace(world)
+	joint.Part0, joint.Part1 = base, ring.Primary
+	joint.Parent = ring.Primary
+	return GlideRig.Joint(joint, Vector3.xAxis, true)
 end
 
 function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
@@ -205,47 +211,42 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
 
-	local function bases(index: number): BasePart
-		return if index == 1 then root else rings[index - 1].Primary
+	for index, ring in rings do
+		ring.Rig = mount(ring, if index == 1 then root else rings[index - 1].Primary, center)
+	end
+	for _, ring in rings do
+		for _, part in ring.Parts do
+			part.Anchored = false
+		end
 	end
 
 	local function free()
 		for _, ring in rings do
 			for _, part in ring.Parts do
 				part.CanCollide = false
-				part.Anchored = false
+			end
+			if ring.Rig then
+				GlideRig.Play(ring.Rig, spinTrack(ring.Speed))
 			end
 		end
-		for index, ring in rings do
-			hinge(ring, bases(index), center)
-			pcall(ring.Primary.SetNetworkOwner, ring.Primary, nil)
+		Crowd.Lease(context, strapped, operator)
+	end
+
+	local function freeze()
+		for _, ring in rings do
+			if ring.Rig then
+				GlideRig.Apply(ring.Rig, GlideRig.Value(ring.Rig))
+			end
 		end
 	end
 
 	local function park()
 		for _, ring in rings do
-			if ring.Hinge then
-				ring.Hinge.Enabled = false
+			if ring.Rig then
+				GlideRig.Snap(ring.Rig, 0)
 			end
 			for index, part in ring.Parts do
-				part.Anchored = true
-				part.AssemblyLinearVelocity = Vector3.zero
-				part.AssemblyAngularVelocity = Vector3.zero
-				part.CFrame = ring.Rest[index]
 				part.CanCollide = ring.Collide[index]
-			end
-		end
-	end
-
-	local function drive(kind: Enum.ActuatorType, scale: number)
-		for _, ring in rings do
-			local constraint = ring.Hinge
-			if constraint then
-				constraint.ActuatorType = kind
-				constraint.AngularVelocity = ring.Speed * scale
-				constraint.AngularSpeed = 2.5
-				constraint.AngularResponsiveness = 40
-				constraint.TargetAngle = 0
 			end
 		end
 	end
@@ -253,6 +254,7 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local function unstrap(): Model?
 		local dummy = strapped
 		strapped = nil
+		Crowd.Lease(context, dummy, nil)
 		if release then
 			release()
 			release = nil
@@ -266,39 +268,53 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Sfx.Loop(context, root, "World", "SpinLoop", false)
 	end
 
+	local function settle(current: number, untilTime: number)
+		if current ~= token then
+			return
+		end
+		local aligned = true
+		for _, ring in rings do
+			if ring.Rig and math.abs(wrap(GlideRig.Value(ring.Rig))) > 1.5 then
+				aligned = false
+				break
+			end
+		end
+		if not aligned and os.clock() < untilTime then
+			task.delay(0.12, settle, current, untilTime)
+			return
+		end
+		park()
+		phase = "Ready"
+		control.Enable(true)
+	end
+
 	local function fling(current: number)
 		if current ~= token then
 			return
 		end
+		local stillStrapped = strapped ~= nil and context.Busy[strapped] == "Strapped"
+		freeze()
 		local dummy = unstrap()
 		Crowd.Fx(context, Wire.Spark, center, Vector3.yAxis, 10)
 		Crowd.Shake(context, center, 0.35)
-		if dummy and dummy.Parent then
+		if stillStrapped and dummy and dummy.Parent then
 			local angle = context.Random:NextNumber(-math.pi / 3, math.pi / 3)
 			local direction = (place.Rotation * CFrame.Angles(0, angle, 0)).LookVector
 			Crowd.Launch(context, dummy, direction * 60 + Vector3.yAxis * 25, operator, "GyroCage", true)
 			task.delay(0.6, function()
-				if dummy.Parent then
+				if current == token and dummy.Parent then
 					Crowd.Caption(dummy, "Spun out of the gyro cage!")
 					Crowd.Say(context, dummy, "Dizzy")
 				end
 			end)
 		end
-		drive(Enum.ActuatorType.Motor, 0)
-		task.delay(1.6, function()
+		task.delay(coastSeconds, function()
 			if current ~= token then
 				return
 			end
-			drive(Enum.ActuatorType.Servo, 1)
+			stop()
 			Sfx.Play(context, root, "World", "Creak")
-			task.delay(2.2, function()
-				if current == token then
-					stop()
-					park()
-					phase = "Ready"
-					control.Enable(true)
-				end
-			end)
+			task.delay(0.45, settle, current, os.clock() + 3.5)
 		end)
 	end
 
@@ -313,7 +329,6 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				return
 			end
 			free()
-			drive(Enum.ActuatorType.Motor, 1)
 			Sfx.Loop(context, root, "World", "SpinLoop", true)
 			job = Jobs.Every(context, "GyroCage", 0.5, function()
 				if current ~= token then
@@ -335,7 +350,7 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	local function strap(dummy: Model)
-		if strapped or (phase ~= "Ready" and phase ~= "Fetching") then
+		if strapped or phase ~= "Fetching" or not dummy.Parent or dummy:GetAttribute("Mode") == "Held" then
 			return
 		end
 		local seat = Shape.At(model, "Seat")
@@ -353,6 +368,9 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		operator = player
 		control.Enable(false)
+		phase = "Fetching"
+		token += 1
+		local current = token
 		if not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "GyroCage")
@@ -361,17 +379,25 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		for _, dummy in models do
 			if context.Busy[dummy] == nil then
 				strap(dummy)
-				return
+				if (phase :: string) ~= "Fetching" then
+					return
+				end
 			end
 		end
-		phase = "Fetching"
-		local current = token
 		Crowd.Fetch(context, {
 			At = Shape.At(model, "Seat"),
 			Walk = (place * CFrame.new(0, 0, -9)).Position,
 			Near = 7,
 			Owner = model,
-			Board = strap,
+			Board = function(dummy)
+				if current == token and (phase :: string) == "Fetching" then
+					strap(dummy)
+					if (phase :: string) == "Fetching" then
+						phase = "Ready"
+						control.Enable(true)
+					end
+				end
+			end,
 			Fail = function()
 				if current == token and (phase :: string) == "Fetching" then
 					phase = "Ready"

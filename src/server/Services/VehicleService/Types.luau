@@ -7,10 +7,11 @@ local Lanes = require(script.Parent.Lanes)
 
 export type Panel = {
 	Part: BasePart,
-	Weld: WeldConstraint,
-	Offset: CFrame,
 	Detached: boolean,
+	Looks: { Look },
 }
+
+export type Look = { Part: BasePart, Transparency: number, CanQuery: boolean }
 
 export type Rider = {
 	Lane: number,
@@ -89,7 +90,6 @@ export type Context = {
 	ByModel: { [Model]: Vehicle },
 	Kits: { [string]: Kit },
 	Folder: Folder,
-	Debris: Folder,
 	Npcs: Folder?,
 	Characters: { Model },
 	Targets: { Instance },

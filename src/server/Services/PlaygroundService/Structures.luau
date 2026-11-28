@@ -4,6 +4,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Crowd = require(script.Parent.Crowd)
+local Habitats = require(script.Parent.Habitats)
 local Motion = require(script.Parent.Motion)
 local Shape = require(script.Parent.Shape)
 local Sfx = require(script.Parent.Sfx)
@@ -130,40 +131,51 @@ local builders: { [string]: Builder } = {
 		Shape.Marker(model, "Item", CFrame.new(0, 5.5, 0))
 	end,
 	Bench = function(model)
-		local seat =
-			Shape.Part(model, "Slats", Vector3.new(7, 0.4, 2), CFrame.new(0, 1.8, 0), colors.Wood, wood)
+		local seat = Shape.Part(
+			model,
+			"Slats",
+			Vector3.new(6.1, 0.42, 1.6),
+			CFrame.new(0, 1.79, -0.18),
+			colors.Wood,
+			wood
+		)
 		Surfaces.Apply(seat, "Wood")
-		Shape.Part(model, "Slats", Vector3.new(7, 1.6, 0.3), CFrame.new(0, 2.9, 1.1), colors.Wood, wood)
-		for _, x in { -3, 3 } do
+		Shape.Part(
+			model,
+			"Slats",
+			Vector3.new(6, 1.7, 0.34),
+			CFrame.new(0, 3.08, 0.6) * CFrame.Angles(math.rad(12.3), 0, 0),
+			colors.Wood,
+			wood
+		)
+		for _, x in { -3.1, 3.1 } do
 			Shape.Part(
 				model,
 				"Frame",
-				Vector3.new(0.4, 1.8, 2.2),
-				CFrame.new(x, 0.9, 0.1),
+				Vector3.new(0.5, 2.8, 3),
+				CFrame.new(x, 1.4, -0.05),
 				colors.Dark,
 				metal
 			)
 		end
-		Shape.Marker(model, "Seat1", CFrame.new(-1.75, 2, 0))
-		Shape.Marker(model, "Seat2", CFrame.new(1.75, 2, 0))
+		Shape.Marker(model, "Seat1", CFrame.new(-1.6, 2, -0.1))
+		Shape.Marker(model, "Seat2", CFrame.new(1.6, 2, -0.1))
 	end,
 	LogBench = function(model)
-		Shape.Cylinder(model, "Log", 8, 2.4, CFrame.new(0, 1.2, 0), colors.Wood, wood)
-		Shape.Marker(model, "Seat1", CFrame.new(-2, 2.4, 0))
-		Shape.Marker(model, "Seat2", CFrame.new(2, 2.4, 0))
-	end,
-	NewsBox = function(model)
-		Shape.Part(model, "Box", Vector3.new(2, 3.4, 2), CFrame.new(0, 1.7, 0), colors.Blue, metal)
-		Shape.Part(
-			model,
-			"Window",
-			Vector3.new(1.6, 1.2, 0.1),
-			CFrame.new(0, 2.4, -1.02),
-			colors.Glass,
-			Enum.Material.Glass,
-			false
-		)
-		Shape.Marker(model, "Face", CFrame.new(0, 2.4, -1.1))
+		Shape.Part(model, "Log", Vector3.new(7.72, 1.15, 2.2), CFrame.new(0, 0.875, 0), colors.Wood, wood)
+		Shape.Part(model, "Seat", Vector3.new(8, 0.15, 2.2), CFrame.new(0, 1.525, 0), colors.Wood, wood)
+		for _, x in { -2.64, 2.64 } do
+			Shape.Part(
+				model,
+				"Cradles",
+				Vector3.new(1.28, 0.68, 2.08),
+				CFrame.new(x, 0.34, 0),
+				colors.Wood,
+				wood
+			)
+		end
+		Shape.Marker(model, "Seat1", CFrame.new(-1.8, 1.6, 0))
+		Shape.Marker(model, "Seat2", CFrame.new(1.8, 1.6, 0))
 	end,
 	VehiclePad = function(model)
 		Shape.Marker(model, "Spawn", CFrame.new(0, 1, 0) * CFrame.Angles(0, math.pi, 0))
@@ -364,6 +376,11 @@ local function harvest(context: Types.Context, model: Model, zone: Types.Zone)
 		for _, at in Shape.Numbered(model, "Seat") do
 			Shape.Spot(context, if zone.Options.Ring then "Ring" else "Watch", at)
 		end
+		if zone.Options.Ring then
+			for _, at in Shape.Numbered(model, "Watch") do
+				Shape.Spot(context, "RingWatch", at)
+			end
+		end
 		Shape.Spot(context, "Climb", Shape.At(model, "Aisle"))
 	elseif name == "SpawnPlaza" then
 		for _, at in Shape.Numbered(model, "Spawn") do
@@ -377,8 +394,6 @@ local function harvest(context: Types.Context, model: Model, zone: Types.Zone)
 	elseif name == "DisplayStand" then
 		CollectionService:AddTag(model, "SandboxShowcase")
 		Shape.Spot(context, "Showcase", Shape.At(model, "Item"))
-	elseif name == "NewsBox" then
-		CollectionService:AddTag(model, "SandboxNews")
 	elseif name == "VehiclePad" then
 		local spawn = Shape.Place(context, zone) * CFrame.Angles(0, math.pi, 0)
 		local vehicles = context.Services.VehicleService
@@ -388,30 +403,108 @@ local function harvest(context: Types.Context, model: Model, zone: Types.Zone)
 		Shape.Spot(context, "VehiclePad", spawn)
 	elseif name == "Bullseye" then
 		Shape.Spot(context, "Target", Shape.At(model, "Center"))
-	elseif name == "PinWall" then
-		CollectionService:AddTag(model, "SandboxPinWall")
 	elseif name == "Plinth" then
 		Shape.Spot(context, "Plinth", Shape.At(model, "Top"))
-	elseif name == "Lookout" then
-		Shape.Spot(context, "Drop", Shape.At(model, "Top"))
-		Shape.Spot(context, "Climb", Shape.At(model, "Climb"))
 	elseif name == "BoulderRun" then
 		Shape.Area(context, zone.Name, "Lane", model:GetPivot(), Vector3.new(zone.W, 8, zone.D), false)
 	end
 end
 
-local function gate(context: Types.Context, model: Model): Types.Machine
-	local leaves = { Motion.Group(model, { "LeafL" }), Motion.Group(model, { "LeafR" }) }
+local function kitEnclosure(context: Types.Context, zone: Types.Zone, name: string): (Model?, Model?)
+	local paddock = name == "Paddock"
+	local kit = context.Kit
+	local key = if paddock then "PaddockFence" else "PenFence"
+	if not kit or not kit.Has(key) or (paddock and not kit.Has("PaddockGate")) then
+		return nil, nil
+	end
+	local footing = Shape.Place(context, zone)
+	local model = Shape.Model(zone.Name, footing)
+	local gateAt = CFrame.new(0, 0, -zone.D / 2)
+	local animated: Model? = nil
+	local opening = 11
+	if paddock then
+		animated = kit.Spawn("PaddockGate", footing * gateAt, model)
+		if not animated then
+			model:Destroy()
+			return nil, nil
+		end
+		opening = 30.9
+	end
+	local nominal = if paddock then 16 else 12
+	local halfWidth, halfDepth = zone.W / 2, zone.D / 2
+	local function segments(from: Vector3, to: Vector3): boolean
+		local distance = (to - from).Magnitude
+		local count = math.max(1, math.round(distance / nominal))
+		local length = distance / count
+		local direction = (to - from).Unit
+		for index = 1, count do
+			local point = from + direction * length * (index - 0.5)
+			local frame = footing * CFrame.fromMatrix(point, direction, Vector3.yAxis)
+			local segment: Model? = kit.Spawn(key, frame, model)
+			if not segment then
+				return false
+			end
+			local root = Shape.Root(segment)
+			local scale = length / nominal
+			for _, part in segment:GetChildren() do
+				if part:IsA("BasePart") and part ~= root then
+					local offset = frame:ToObjectSpace(part.CFrame)
+					local position = offset.Position
+					part.Size = Vector3.new(part.Size.X * scale, part.Size.Y, part.Size.Z)
+					part.CFrame = frame
+						* CFrame.new(position.X * scale, position.Y, position.Z)
+						* offset.Rotation
+				end
+			end
+		end
+		return true
+	end
+	local a = Vector3.new(-halfWidth, 0, -halfDepth)
+	local b = Vector3.new(halfWidth, 0, -halfDepth)
+	local c = Vector3.new(halfWidth, 0, halfDepth)
+	local d = Vector3.new(-halfWidth, 0, halfDepth)
+	if
+		not (
+			segments(a, Vector3.new(-opening / 2, 0, -halfDepth))
+			and segments(Vector3.new(opening / 2, 0, -halfDepth), b)
+			and segments(b, c)
+			and segments(c, d)
+			and segments(d, a)
+		)
+	then
+		model:Destroy()
+		return nil, nil
+	end
+	Shape.Marker(model, "Gate", gateAt)
+	model.Parent = context.Root
+	return model, animated
+end
+
+local function gate(context: Types.Context, model: Model, moving: Model): Types.Machine
+	local leaves = { Motion.Group(moving, { "LeafL" }), Motion.Group(moving, { "LeafR" }) }
 	local open = false
-	local control = Shape.Attachment(model, "Control") or Shape.Root(model)
-	local prompt = Shape.Prompt(control, "Open gate", "Paddock", 0.5, 12, function(player: Player)
+	local control = Shape.Attachment(moving, "Control") or Shape.Root(moving)
+	local prompt: ProximityPrompt
+	prompt = Shape.Prompt(control, "Open gate", "Paddock", 0.5, 12, function(player: Player)
 		if open then
 			return
 		end
 		open = true
+		prompt.Enabled = false
 		Sfx.Play(context, Shape.Root(model), "World", "GateCreak")
 		for _, leaf in leaves do
-			Motion.Swing(leaf, leaf.Primary:GetAttribute("Range") :: number? or 100, 1.4)
+			local angle = leaf.Primary:GetAttribute("Range") :: number? or 100
+			if moving ~= model then
+				-- The authored leaves touch the jamb just before 88 degrees.
+				angle = math.clamp(angle, -84, 84)
+			end
+			Motion.Swing(leaf, angle, 1.4)
+			local hinge = leaf.Hinge
+			if hinge then
+				hinge.LowerAngle = math.min(0, angle)
+				hinge.UpperAngle = math.max(0, angle)
+				hinge.LimitsEnabled = true
+			end
 		end
 		Crowd.Caption(model, "Gate open!")
 		Crowd.Seen(context, model:GetPivot().Position, "Gate", 80)
@@ -441,17 +534,25 @@ function Structures.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		marker:Destroy()
 		return nil
 	end
-	local model = Shape.Spawn(context, name, Shape.Place(context, zone), context.Root, function(made: Model)
-		builder(made, zone)
-	end)
+	local assembled: Model? = nil
+	local animated: Model? = nil
+	if name == "Paddock" or name == "Pen" then
+		assembled, animated = kitEnclosure(context, zone, name)
+	end
+	local model = assembled
+		or Shape.Spawn(context, name, Shape.Place(context, zone), context.Root, function(made: Model)
+			builder(made, zone)
+		end)
 	model.Name = zone.Name
 	harvest(context, model, zone)
 	if name == "Paddock" or name == "Pen" then
 		local size = Vector3.new(zone.W, 20, zone.D)
 		Shape.Area(context, zone.Options.Animal :: string, "Animal", model:GetPivot(), size, false)
 	end
-	if name == "Paddock" then
-		return gate(context, model)
+	if name == "Pen" then
+		Habitats.Dress(context, model, zone.Options.Animal :: string, zone.D)
+	elseif name == "Paddock" then
+		return gate(context, model, animated or model)
 	end
 	return nil
 end

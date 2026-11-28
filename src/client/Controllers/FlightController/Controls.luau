@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local actions = ReplicatedStorage.FlightInputs
@@ -47,7 +48,28 @@ function Controls.Create(
 		Walking = false,
 		Refresh = function() end,
 	}
-	trove:Add(actions.Flight.Pressed:Connect(switch))
+	local shown: { [ProximityPrompt]: boolean } = {}
+	trove:Add(ProximityPromptService.PromptShown:Connect(function(prompt)
+		shown[prompt] = true
+	end))
+	trove:Add(ProximityPromptService.PromptHidden:Connect(function(prompt)
+		shown[prompt] = nil
+	end))
+	trove:Add(actions.Flight.Pressed:Connect(function()
+		if input.Walking and ProximityPromptService.Enabled then
+			local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+			local binding = actions.Flight:FindFirstChild(if gamepad then "Gamepad" else "Keyboard")
+			if binding and binding:IsA("InputBinding") and binding.KeyCode ~= Enum.KeyCode.None then
+				for prompt in shown do
+					local key = if gamepad then prompt.GamepadKeyCode else prompt.KeyboardKeyCode
+					if key == binding.KeyCode and prompt.Enabled and prompt:IsDescendantOf(workspace) then
+						return
+					end
+				end
+			end
+		end
+		switch()
+	end))
 	trove:Add(actions.Plot.Pressed:Connect(route))
 	trove:Add(actions.SelectCity.Pressed:Connect(cycle))
 	trove:Add(actions.Tumble.Pressed:Connect(tumble))

@@ -71,18 +71,21 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 	model.Name = zone.Name
 	local root = Shape.Root(model)
 	local names: { string } = {}
+	local back = Shape.Find(model, "Back")
+	if back and back:GetAttribute("Motion") then
+		table.insert(names, "Back")
+	end
+	if Shape.Find(model, "Ribbing") then
+		table.insert(names, "Ribbing")
+	end
 	for index = 1, 5 do
 		local ring = Shape.Find(model, "Ring" .. index)
 		if ring and ring:GetAttribute("Motion") then
 			table.insert(names, ring.Name)
 		end
 	end
-	local back = Shape.Find(model, "Back")
-	if back and back:GetAttribute("Motion") then
-		table.insert(names, "Back")
-	end
-	local group = if #names > 0 then Motion.Group(model, names) else nil
 	local center = Shape.At(model, "Center")
+	local onBoard = if back then back.CFrame:ToObjectSpace(center) else CFrame.identity
 	local scale = if back then back.Size.X / 16 else 1
 	local sensor = Shape.Sensor(
 		model,
@@ -90,6 +93,11 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 		Vector3.new(16 * scale, 16 * scale, 2.4),
 		root.CFrame:ToObjectSpace(center)
 	)
+	local group: Motion.Group? = nil
+	if #names > 0 then
+		table.insert(names, sensor.Name)
+		group = Motion.Group(model, names)
+	end
 	local token = 0
 	local total = 0
 	local last = 0
@@ -135,13 +143,19 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 	local function hit(part: BasePart)
 		local now = os.clock()
 		local assembly = part.AssemblyRootPart or part
-		local speed = part.AssemblyLinearVelocity.Magnitude
+		if part:IsDescendantOf(model) then
+			return
+		end
+		local face = if back then back.CFrame * onBoard else center
+		local relative = part.AssemblyLinearVelocity
+			- (if back then back.AssemblyLinearVelocity else Vector3.zero)
+		local speed = -relative:Dot(face.LookVector)
 		if speed < minimumSpeed or now - last < 0.12 or (recent[assembly] or 0) > now then
 			return
 		end
 		last = now
 		recent[assembly] = now + 0.6
-		local offset = center:PointToObjectSpace(part.Position)
+		local offset = face:PointToObjectSpace(part.Position)
 		local radius = math.sqrt(offset.X * offset.X + offset.Y * offset.Y) / scale
 		local score = 0
 		for index, limit in radii do
@@ -151,8 +165,8 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 			end
 		end
 		sway(math.clamp(speed / 40, 0.4, 1))
-		Crowd.Shake(context, center.Position, 0.15)
-		Crowd.Fx(context, Wire.Dust, part.Position, center.LookVector, 3)
+		Crowd.Shake(context, face.Position, 0.15)
+		Crowd.Fx(context, Wire.Dust, part.Position, face.LookVector, 3)
 		Sfx.Play(context, root, "Hit", "Thunk", nil, math.clamp(1.2 - speed / 200, 0.7, 1.2))
 		if score == 0 then
 			Crowd.Caption(model, "Missed the rings!")
@@ -167,9 +181,9 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 			Crowd.Say(context, dummy, "Hurt")
 		end
 		if score == 100 then
-			Crowd.Fx(context, Wire.Confetti, center.Position, center.LookVector, 10)
-			Crowd.Seen(context, center.Position, "Cheer", 60)
-			local player = nearest(center.Position)
+			Crowd.Fx(context, Wire.Confetti, face.Position, face.LookVector, 10)
+			Crowd.Seen(context, face.Position, "Cheer", 60)
+			local player = nearest(face.Position)
 			if player and not used[player.UserId] then
 				used[player.UserId] = true
 				context.Stunt(player, "Bullseye")
@@ -181,6 +195,8 @@ function TargetBoard.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 
 	local function reset()
 		token += 1
+		last = 0
+		table.clear(recent)
 		total = 0
 		model:SetAttribute("Score", nil)
 		if group then

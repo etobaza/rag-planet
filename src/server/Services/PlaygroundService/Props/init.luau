@@ -3,11 +3,11 @@
 local Shape = require(script.Parent.Shape)
 local Types = require(script.Parent.Types)
 local Breakables = require(script.Breakables)
-local Debris = require(script.Debris)
 local Loose = require(script.Loose)
 local Materials = require(script.Materials)
 local PropTypes = require(script.Types)
 local Standins = require(script.Standins)
+local Structures = require(script.Structures)
 
 type State = PropTypes.State
 
@@ -20,29 +20,37 @@ local function stateFor(context: Types.Context): State
 	if existing then
 		return existing
 	end
-	local folder = Instance.new("Folder")
-	folder.Name = "Debris"
-	folder.Parent = context.Root
-	local now = os.clock()
 	local state: State = {
 		Context = context,
-		Folder = folder,
-		Debris = {},
-		Flying = 0,
-		Bucket = Materials.Bucket(240, 60, now),
-		Carve = Materials.Bucket(6, 3, now),
+		Carve = Materials.Bucket(6, 3, os.clock()),
 		Carves = 0,
 		Breakables = {},
+		PieceByPart = {},
+		Structures = {},
+		ChunkByPart = {},
+		SectionByPart = {},
 		Loose = {},
 		Status = {},
-		DebrisJob = nil,
 		RegrowJob = nil,
 		StatusJob = nil,
 		SmokeJob = nil,
+		RebuildJob = nil,
 		KeeperJob = nil,
 	}
 	states[context] = state
 	return state
+end
+
+local function chunksFor(context: Types.Context, name: string, model: Model): Instance
+	local kit = context.Kit
+	local fragments = name .. "Chunks"
+	if model:GetAttribute("Kit") and kit and kit.Has(fragments) then
+		local spawned = kit.Spawn(fragments, model:GetPivot(), Instance.new("Folder"))
+		if spawned then
+			return spawned
+		end
+	end
+	return model
 end
 
 function Props.Build(context: Types.Context, zone: Types.Zone): Types.Machine?
@@ -58,6 +66,23 @@ function Props.Build(context: Types.Context, zone: Types.Zone): Types.Machine?
 	end
 	local model = Shape.Spawn(context, name, Shape.Place(context, zone), context.Root, builder)
 	model.Name = zone.Name
+	local holder = chunksFor(context, name, model)
+	local structure = Structures.Build(state, zone, model, holder)
+	if holder ~= model then
+		holder:Destroy()
+	end
+	if structure then
+		return {
+			Name = zone.Name,
+			Model = model,
+			Reset = function()
+				Structures.Rebuild(state, structure)
+			end,
+			Stop = function()
+				Structures.Stop(state, structure)
+			end,
+		}
+	end
 	local breakable = Breakables.Build(state, zone, model)
 	return {
 		Name = zone.Name,
@@ -66,8 +91,7 @@ function Props.Build(context: Types.Context, zone: Types.Zone): Types.Machine?
 			Breakables.Rebuild(state, breakable)
 		end,
 		Stop = function()
-			Breakables.Stop(breakable)
-			Debris.Clear(state)
+			Breakables.Stop(state, breakable)
 		end,
 	}
 end
@@ -78,11 +102,19 @@ function Props.Damage(
 	kind: number,
 	amount: number,
 	point: Vector3?,
-	by: Player?
+	by: Player?,
+	push: Vector3?
 ): boolean
 	local state = states[context]
 	if not state then
 		return false
+	end
+	local chunk, owned = Structures.Find(state, part, point)
+	if owned then
+		if chunk then
+			Structures.Hit(state, chunk, kind, amount, point, push, by)
+		end
+		return true
 	end
 	local piece = Breakables.Find(state, part)
 	if piece then
@@ -105,6 +137,25 @@ function Props.Damage(
 		end
 	end
 	return false
+end
+
+function Props.Blast(
+	context: Types.Context,
+	center: Vector3,
+	radius: number,
+	damage: number,
+	kind: number,
+	by: Player?
+)
+	local state = states[context]
+	if state then
+		Structures.Blast(state, center, radius, damage, kind, by)
+	end
+end
+
+function Props.Owns(context: Types.Context, part: BasePart): boolean
+	local state = states[context]
+	return state ~= nil and (state.ChunkByPart[part] ~= nil or state.SectionByPart[part] ~= nil)
 end
 
 return Props

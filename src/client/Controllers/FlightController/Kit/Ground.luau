@@ -2075,10 +2075,13 @@ local function shore(emit: Emit, cell: Cell)
 	quay(emit, cell, false)
 end
 
-function Ground.Far(cell: Cell, emit: Emit, pits: { number }?)
+function Ground.Far(cell: Cell, emit: Emit, pits: { number }?, surfaceCut: { number }?)
 	if pits and #pits > 0 then
 		lining(emit, cell, pits)
-		emit = pitted(emit, pits)
+	end
+	local cut = surfaceCut or pits
+	if cut and #cut > 0 then
+		emit = pitted(emit, cut)
 	end
 	local deep: Emit = function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
 		emit(layer, tone, normal, ax, ay - 0.2, az, bx, by - 0.2, bz, cx, cy - 0.2, cz, dx, dy - 0.2, dz)

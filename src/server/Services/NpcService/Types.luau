@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local GlideRig = require(script.Parent.Parent.Parent.Utils.GlideRig)
 
 export type Mode = string
 
@@ -60,7 +61,8 @@ export type Stimulus = {
 export type Boxer = {
 	Bout: any,
 	Foe: Npc,
-	Corner: Vector3?,
+	Route: { Vector3 },
+	Waypoint: number,
 	DownFor: number,
 	SwingUntil: number,
 	BoxAt: number,
@@ -74,13 +76,13 @@ export type Boxer = {
 	LungeUntil: number,
 	TalkAt: number,
 	Stalled: number,
-	Last: Vector3,
-	Home: Vector3,
 }
 
 export type Ringside = {
 	Bout: any,
 	Spot: Vector3,
+	Approach: Vector3?,
+	Frame: CFrame?,
 	CheerAt: number,
 }
 
@@ -88,7 +90,7 @@ export type BenchSeat = {
 	Index: number | Vector3,
 	Frame: CFrame,
 	Stand: CFrame?,
-	Tween: Tween?,
+	Glide: GlideRig.Rig?,
 	Leaving: boolean,
 }
 

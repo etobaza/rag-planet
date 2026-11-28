@@ -21,7 +21,9 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 - [Sandbox gadgets and Lab](docs/architecture/SandboxGadgets.md) covers beam and gadget tools, darts, Lab click modes and local time controls.
 - [Sandbox tools](docs/architecture/SandboxTools.md) covers the tool catalogue and the melee, gun, throw, launcher and explosive families.
 - [Tool models](docs/architecture/ToolModels.md) covers the Blender-built held and projectile models, their rig table and runtime loading.
-- [Playground](docs/architecture/Playground.md) covers the park layout, its machines, hazard beds, pools, pits, props, breakables and the helpers they share.
+- [Playground](docs/architecture/Playground.md) covers the park layout, its machines, hazard beds, pools, pits, props and the helpers they share.
+- [Machine motion](docs/architecture/MachineMotion.md) covers server-timed motion clients play for machines, benches and peels.
+- [Breakables](docs/architecture/Breakables.md) covers the chunked buildings and walls, legacy breakable props, debris and rebuilds.
 - [Playground kit](docs/architecture/PlaygroundKit.md) covers the procedural Blender kit of playground toys, structures, hazards and props, its generated data and the server spawner.
 - [Progression and economy](docs/architecture/Progress.md) covers KOs and unlocks, milestones, daily tests, calendar, gifts, stunts and stickers, saved data, leaderboards, passes and products.
 - [World events](docs/architecture/Events.md) covers one-tap park events, weather and time-of-day grades, and server headlines.

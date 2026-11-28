@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local Stats = game:GetService("Stats")
@@ -106,6 +107,16 @@ function FlightController.Shock(_self: any)
 end
 
 function FlightController.Switch(_self: any)
+	local character = Players.LocalPlayer.Character
+	if
+		character
+		and (
+			character:GetAttribute("RocketRiding") == true
+			or character:GetAttribute("ElevatorRiding") == true
+		)
+	then
+		return
+	end
 	sendAction(if grounded then Flight.FlyAction else Flight.WalkAction)
 end
 

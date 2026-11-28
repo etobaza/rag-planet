@@ -2,6 +2,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -10,7 +12,7 @@ local Types = require(script.Parent.Parent.Types)
 
 local Trampoline = {}
 
-local dip = -1.5
+local dip = -0.76
 local colors = Shape.Colors
 
 local function standIn(model: Model)
@@ -55,19 +57,21 @@ end
 function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local model = Shape.Spawn(context, "Trampoline", Shape.Place(context, zone), context.Root, standIn)
 	model.Name = zone.Name
-	local mat = Motion.Group(model, { "Mat" })
-	local matPart = mat.Primary
+	local matGroup = Motion.Group(model, { "Mat" })
+	local matPart = matGroup.Primary
 	local range = matPart:GetAttribute("Range") :: number? or dip
+	local mat = GlideRig.Group(matGroup, false)
 	local bed = Shape.At(model, "Bed")
 	local root = Shape.Root(model)
 	local recent: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
 	local used: { [number]: boolean } = {}
-	local token = 0
 
 	local function squash(fall: number)
-		token += 1
-		local run = token
-		Motion.Shift(mat, range * math.clamp(fall / 60, 0.3, 1))
+		local depth = range * math.clamp(fall / 60, 0.3, 1)
+		GlideRig.Play(mat, {
+			Glide.Ease("QuadOut", 0.10, GlideRig.Value(mat), depth),
+			Glide.Ease("QuadOut", 0.18, depth, 0),
+		})
 		Sfx.Play(
 			context,
 			matPart,
@@ -76,11 +80,6 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 			math.clamp(0.5 + fall / 200, 0.5, 1),
 			math.clamp(1.3 - fall / 250, 0.6, 1.3)
 		)
-		task.delay(0.15, function()
-			if run == token then
-				Motion.Park(mat)
-			end
-		end)
 	end
 
 	local function bounceNpc(body: Model, part: BasePart, fall: number)
@@ -126,8 +125,8 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local sensor = Shape.Sensor(
 		model,
 		"Bounce",
-		Vector3.new(15, 6, 15),
-		root.CFrame:ToObjectSpace(bed) * CFrame.new(0, 3, 0)
+		Vector3.new(15.8, 2.4, 15.8),
+		root.CFrame:ToObjectSpace(CFrame.new(bed.Position + Vector3.yAxis * 0.9))
 	)
 	sensor.Touched:Connect(function(part: BasePart)
 		local fall = -part.AssemblyLinearVelocity.Y
@@ -138,6 +137,10 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		local player = if npc then nil else Crowd.Victim(part)
 		local key: Instance? = npc or player
 		if not key then
+			return
+		end
+		local offset = part.Position - bed.Position
+		if offset.X * offset.X + offset.Z * offset.Z > 7.85 ^ 2 then
 			return
 		end
 		local now = os.clock()
@@ -154,8 +157,7 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	end)
 
 	local function reset()
-		token += 1
-		Motion.Park(mat)
+		GlideRig.Snap(mat, 0)
 		table.clear(recent)
 	end
 

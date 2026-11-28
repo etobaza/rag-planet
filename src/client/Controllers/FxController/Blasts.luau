@@ -94,6 +94,15 @@ function Blasts.Blast(context: Context, position: Vector3, _direction: Vector3, 
 	context.Audio:Play(Cues.Debris, position, 0.7)
 end
 
+function Blasts.Cannon(context: Context, position: Vector3, direction: Vector3, _amount: number)
+	local mouth = CFrame.lookAlong(position, direction)
+	Emitters.Burst(context, "BlastFlash", mouth, 1, 0.6)
+	Emitters.Burst(context, "Fireball", mouth, 2, 0.4)
+	Emitters.Burst(context, "GunSmoke", mouth, 6, 1.5)
+	Emitters.Burst(context, "BlastSmoke", rising(position + direction * 2), 3, 0.45)
+	Shots.Flash(context, position, 19, 3)
+end
+
 function Blasts.Fire(context: Context, position: Vector3, _direction: Vector3, amount: number)
 	local frame = rising(position)
 	if amount < 6 then

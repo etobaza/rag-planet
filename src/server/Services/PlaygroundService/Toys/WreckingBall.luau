@@ -16,6 +16,8 @@ local WreckingBall = {}
 
 local pullSpeed = 0.8
 local swingSeconds = 9
+local parkSpeed = 0.85
+local stagingSeconds = 8
 local colors = Shape.Colors
 
 local function standIn(model: Model)
@@ -60,21 +62,73 @@ local function standIn(model: Model)
 	Shape.Marker(model, "Hinge", CFrame.new(0, 41, 0))
 end
 
+local function ballCollider(model: Model, ball: BasePart)
+	local center = Shape.At(model, "Ball").Position
+	local radius = math.max(ball.Size.X, ball.Size.Z) / 2
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part:GetAttribute("Owner") == ball.Name then
+			part:Destroy()
+		end
+	end
+	ball.CanCollide, ball.CanTouch, ball.CanQuery = false, false, false
+	local offset = Shape.Root(model).CFrame:PointToObjectSpace(center)
+	local collider = Shape.Ball(model, "BallCollider", radius * 2, CFrame.new(offset), colors.Dark)
+	collider.Transparency, collider.CastShadow = 1, false
+	collider:SetAttribute("Owner", ball.Name)
+	return collider, radius
+end
+
+local function intersects(frame: CFrame, half: Vector3, at: Vector3, radiusSquared: number): boolean
+	local point = frame:PointToObjectSpace(at)
+	local x = math.max(0, math.abs(point.X) - half.X)
+	local y = math.max(0, math.abs(point.Y) - half.Y)
+	local z = math.max(0, math.abs(point.Z) - half.Z)
+	return x * x + y * y + z * z <= radiusSquared
+end
+
+local function touches(part: BasePart, from: Vector3, to: Vector3, radius: number, steps: number): boolean
+	for index = 0, steps do
+		if intersects(part.CFrame, part.Size * 0.5, from:Lerp(to, index / steps), radius * radius) then
+			return true
+		end
+	end
+	return false
+end
+
+local function reaches(model: Model, from: Vector3, to: Vector3, radius: number, steps: number): boolean
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and touches(part, from, to, radius, steps) then
+			return true
+		end
+	end
+	return false
+end
+
+local function nearby(player: Player, position: Vector3): boolean
+	local body = Crowd.Root(player)
+	return body ~= nil
+		and player:GetAttribute("Walking") == true
+		and (body.Position - position).Magnitude <= 13
+end
+
 function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local base = Shape.Place(context, zone)
 	local model = Shape.Spawn(context, "WreckingBall", base, context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
-	local swing = Motion.Group(model, { "Ball", "Chain" })
 	local ball = Shape.Need(model, "Ball")
+	local collider, radius = ballCollider(model, ball)
+	local swing = Motion.Group(model, { "Ball", "Chain" })
 	local range = swing.Primary:GetAttribute("Range") :: number? or 75
 	local yaw = zone.Turn * math.pi / 2
+	local aim = Shape.Attachment(model, "Target")
+	local forward = if aim then -aim.Position.Z else 13
 	local targetZone: Types.Zone = {
 		Name = zone.Name .. "Target",
 		Kind = "Breakable",
 		Model = "BrickWall",
-		X = zone.X - math.sin(yaw) * 13,
-		Z = zone.Z - math.cos(yaw) * 13,
+		X = zone.X - math.sin(yaw) * forward,
+		Z = zone.Z - math.cos(yaw) * forward,
 		W = 16,
 		D = 1.6,
 		Turn = zone.Turn,
@@ -84,93 +138,164 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	local parts = OverlapParams.new()
 	parts.FilterType = Enum.RaycastFilterType.Include
 	parts.FilterDescendantsInstances = { context.Root }
+	parts.RespectCanCollide = true
 	parts.MaxParts = 30
 
 	local token = 0
 	local busy = false
 	local fetching = false
+	local staged: Model? = nil
 	local operator: Player? = nil
 	local used: { [number]: boolean } = {}
 	local hitAt: { [Instance]: number } = {}
 	local job: Types.Job? = nil
 	local control: Controls.Control
+	local sendPrompt: ProximityPrompt
+	local stage = Shape.Attachment(model, "Staging")
+	local sendMarker = Shape.Attachment(model, "Send")
+	local meeting = if stage
+		then stage.WorldPosition
+		else root.CFrame:PointToWorldSpace(Vector3.new(0, 0, -5))
+
+	local function refresh()
+		control.Enable(not busy and not fetching)
+		sendPrompt.Enabled = not busy and not fetching and staged == nil
+	end
+
+	local function clearStage()
+		local dummy = staged
+		staged = nil
+		if dummy and context.Busy[dummy] == "WreckingBall" then
+			Crowd.Free(context, dummy)
+		end
+	end
 
 	local function settle(run: number)
 		if run ~= token then
 			return
 		end
 		Jobs.Stop(job)
-		job = nil
-		Motion.Swing(swing, 0, 0.45)
+		Motion.Swing(swing, 0, parkSpeed)
 		Sfx.Play(context, root, "World", "Creak", nil, 0.7)
-		task.delay(3.4, function()
+		local started = os.clock()
+		job = Jobs.Every(context, "WreckingBallPark", 0.1, function()
 			if run ~= token then
-				return
+				return false
+			end
+			if
+				os.clock() - started < 4
+				and (math.abs(Motion.Angle(swing)) > 0.65 or ball.AssemblyAngularVelocity.Magnitude > 0.12)
+			then
+				return true
 			end
 			Motion.Park(swing)
+			collider.CanCollide = true
+			clearStage()
+			job = nil
 			busy = false
-			control.Enable(true)
+			operator = nil
+			refresh()
+			return false
 		end)
 	end
 
-	local function smash(velocity: Vector3, speed: number)
-		local now = os.clock()
-		for _, part in workspace:GetPartBoundsInBox(ball.CFrame, Vector3.new(11, 11, 11), parts) do
-			if part.Anchored and not part:IsDescendantOf(model) and (hitAt[part] or 0) < now then
+	local function strikeProps(
+		at: CFrame,
+		size: Vector3,
+		from: Vector3,
+		to: Vector3,
+		steps: number,
+		velocity: Vector3,
+		now: number
+	)
+		local impacted = false
+		for _, part in workspace:GetPartBoundsInBox(at, size, parts) do
+			if
+				part:IsDescendantOf(model)
+				or (hitAt[part] or 0) >= now
+				or not touches(part, from, to, radius, steps)
+			then
+				continue
+			end
+			if Props.Damage(context, part, Body.Blunt, velocity.Magnitude * 3, from, operator) then
 				hitAt[part] = now + 0.5
-				if Props.Damage(context, part, Body.Blunt, speed * 3, ball.Position, operator) then
-					Crowd.Fx(context, Wire.Dust, part.Position, velocity.Unit, 8)
-					Crowd.Shake(context, ball.Position, math.min(speed / 120, 0.8))
-					Sfx.Play(context, ball, "World", "BreakBrick")
-				end
+				impacted = true
+			end
+		end
+		if impacted then
+			Crowd.Fx(context, Wire.Dust, to, velocity.Unit, 8)
+			Crowd.Shake(context, to, math.min(velocity.Magnitude / 120, 0.8))
+			Sfx.Play(context, ball, "World", "BreakBrick")
+		end
+	end
+
+	local function strikeBodies(
+		at: CFrame,
+		size: Vector3,
+		from: Vector3,
+		to: Vector3,
+		steps: number,
+		velocity: Vector3,
+		now: number
+	)
+		local speed = velocity.Magnitude
+		local planar = Vector3.new(velocity.X, 0, velocity.Z)
+		local out = if planar.Magnitude > 0.5 then planar.Unit else root.CFrame.LookVector
+		local fling = out * speed * 1.15 + Vector3.yAxis * speed * 0.35
+		local models, people = Crowd.Query(context, at, size, true)
+		for index, body in models do
+			local torso = Crowd.Torso(body)
+			if
+				not torso
+				or index > 8
+				or (hitAt[body] or 0) >= now
+				or not reaches(body, from, to, radius, steps)
+			then
+				continue
+			end
+			hitAt[body] = now + 1
+			if body == staged then
+				clearStage()
+			end
+			Crowd.Strike(context, torso, fling, Body.Blunt, 15 + speed * 0.6, "WreckingBall", operator)
+			Crowd.Caption(body, "Wrecked!")
+			Crowd.Say(context, body, "Flying")
+			Crowd.Shake(context, to, math.min(speed / 120, 0.8))
+			Crowd.Fx(context, Wire.Thud, torso.Position, out, math.min(speed, 60))
+			Sfx.Play(context, ball, "Hit", "ThudBig")
+		end
+		for _, person in people do
+			local character = person.Character
+			if
+				character
+				and (hitAt[character] or 0) < now
+				and reaches(character, from, to, radius, steps)
+			then
+				hitAt[character] = now + 1
+				Crowd.Knock(context, person, fling, "WreckingBall")
 			end
 		end
 	end
 
 	local function sweep(run: number)
-		local born = os.clock()
-		job = Jobs.Every(context, "WreckingBall", 0.1, function()
+		local born, previous = os.clock(), collider.Position
+		job = Jobs.Every(context, "WreckingBall", 0.1, function(dt)
 			if run ~= token then
 				return false
 			end
-			local velocity = ball.AssemblyLinearVelocity
-			local speed = velocity.Magnitude
-			if speed > 8 then
-				local now = os.clock()
-				local planar = Vector3.new(velocity.X, 0, velocity.Z)
-				local out = if planar.Magnitude > 0.5 then planar.Unit else root.CFrame.LookVector
-				local fling = out * speed * 1.15 + Vector3.yAxis * speed * 0.35
-				local models, people = Crowd.Query(context, ball.CFrame, Vector3.new(10, 10, 10), true)
-				for index, body in models do
-					local torso = Crowd.Torso(body)
-					if torso and index <= 8 and (hitAt[body] or 0) < now then
-						hitAt[body] = now + 1
-						Crowd.Strike(
-							context,
-							torso,
-							fling,
-							Body.Blunt,
-							15 + speed * 0.6,
-							"WreckingBall",
-							operator
-						)
-						Crowd.Caption(body, "Wrecked!")
-						Crowd.Say(context, body, "Flying")
-						Crowd.Shake(context, ball.Position, math.min(speed / 120, 0.8))
-						Crowd.Fx(context, Wire.Thud, torso.Position, out, math.min(speed, 60))
-						Sfx.Play(context, ball, "Hit", "ThudBig")
-					end
-				end
-				for _, person in people do
-					local character = person.Character
-					if character and (hitAt[character] or 0) < now then
-						hitAt[character] = now + 1
-						Crowd.Knock(context, person, fling, "WreckingBall")
-					end
-				end
-				smash(velocity, speed)
+			local now, current = os.clock(), collider.Position
+			local delta = current - previous
+			local velocity = delta / dt
+			if velocity.Magnitude > 8 then
+				local steps = math.clamp(math.ceil(delta.Magnitude), 1, 24)
+				local at = CFrame.new((previous + current) / 2)
+				local size = Vector3.new(math.abs(delta.X), math.abs(delta.Y), math.abs(delta.Z))
+					+ Vector3.one * (2 * radius)
+				strikeBodies(at, size, previous, current, steps, velocity, now)
+				strikeProps(at, size, previous, current, steps, velocity, now)
 			end
-			if os.clock() - born > swingSeconds then
+			previous = current
+			if now - born > swingSeconds then
 				settle(run)
 				return false
 			end
@@ -179,12 +304,13 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	end
 
 	local function swingIt(player: Player)
-		if busy then
+		if busy or fetching or not nearby(player, Shape.At(control.Model, "Lever").Position) then
 			return
 		end
 		busy = true
 		operator = player
-		control.Enable(false)
+		refresh()
+		collider.CanCollide = false
 		if not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "WreckingBall")
@@ -196,6 +322,11 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		Sfx.Play(context, root, "World", "Ratchet")
 		Sfx.Play(context, root, "World", "Alarm")
 		Motion.Swing(swing, -range, pullSpeed)
+		local hinge = swing.Hinge
+		if hinge then
+			hinge.LowerAngle, hinge.UpperAngle = -range - 2, range + 2
+			hinge.LimitsEnabled = true
+		end
 		Crowd.Seen(context, root.Position, "Toy", 80)
 		task.delay(math.rad(range) / pullSpeed + 0.5, function()
 			if run ~= token then
@@ -208,30 +339,52 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	end
 
 	local function send(player: Player)
-		if fetching or busy then
+		if
+			fetching
+			or busy
+			or staged
+			or not nearby(player, if sendMarker then sendMarker.WorldPosition else root.Position)
+		then
 			return
 		end
 		fetching = true
-		operator = player
-		local spot = root.CFrame * CFrame.new(0, 0, -6)
+		refresh()
+		local run = token
 		Crowd.Fetch(context, {
-			At = spot,
-			Near = 5,
+			At = CFrame.new(meeting + Vector3.yAxis * 2),
+			Near = 3,
+			Walk = meeting,
 			Owner = model,
+			IsCurrent = function()
+				return fetching and run == token
+			end,
+			CanBoard = function(dummy: Model)
+				return context.Busy[dummy] == nil and dummy:GetAttribute("Mode") ~= "Held"
+			end,
 			Board = function(dummy: Model)
 				fetching = false
+				staged = dummy
+				Crowd.Hold(context, dummy, "WreckingBall")
 				Crowd.Caption(dummy, "What's this for?")
 				Crowd.Say(context, dummy, "Curious")
+				refresh()
+				task.delay(stagingSeconds, function()
+					if staged == dummy and not busy and run == token then
+						clearStage()
+						refresh()
+					end
+				end)
 			end,
 			Fail = function()
 				fetching = false
+				refresh()
 			end,
 		})
 	end
 
 	control =
 		Controls.Add(context, "Lever", Shape.At(model, "Control"), "Swing", "Wrecking ball", 0.4, swingIt)
-	Shape.Prompt(root, "Send a dummy", "Wrecking ball", 0.3, 18, send)
+	sendPrompt = Shape.Prompt(sendMarker or root, "Send a dummy", "Wrecking ball", 0.3, 12, send)
 
 	local function reset()
 		token += 1
@@ -240,8 +393,11 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		Jobs.Stop(job)
 		job = nil
 		table.clear(hitAt)
+		clearStage()
+		operator = nil
 		Motion.Park(swing)
-		control.Enable(true)
+		collider.CanCollide = true
+		refresh()
 		if target and target.Reset then
 			target.Reset()
 		end

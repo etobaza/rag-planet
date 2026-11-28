@@ -113,6 +113,39 @@ export type Pieces = {
 	Group: boolean?,
 }
 
+export type Chip = {
+	Part: BasePart,
+	Model: Instance,
+	Build: any,
+	Born: number,
+	Life: number,
+	Still: number,
+	Settled: boolean,
+	Fade: number,
+	Alpha: number,
+}
+
+export type Clump = { Root: BasePart, Parts: { BasePart }, Welds: { Instance }, Born: number, Speed: number }
+
+export type Fall = {
+	Parts: { BasePart },
+	Rest: { CFrame },
+	Pivot: Vector3,
+	Axis: Vector3,
+	Angle: number,
+	Born: number,
+	Seconds: number,
+}
+
+export type Rubble = {
+	Chips: { Chip },
+	Clumps: { Clump },
+	Topples: { Fall },
+	Sources: { [Instance]: { [number]: BasePart } },
+	Group: boolean?,
+	Last: number,
+}
+
 export type Mark = { Parts: { BasePart }, Host: BasePart, Born: number, Kind: number }
 
 export type Tint = {
@@ -248,6 +281,7 @@ export type Context = {
 	Pools: Pools,
 	Splats: Splats,
 	Pieces: Pieces,
+	Rubble: Rubble,
 	Marks: Marks,
 	Status: Status,
 	Shots: Shots,

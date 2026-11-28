@@ -2,6 +2,7 @@
 
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
+local Bed = require(script.Parent.Bed)
 
 local SnakeTrench = {}
 
@@ -51,6 +52,11 @@ function SnakeTrench.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 	local hole = zone.Options.Hole :: { number }
 	local root = Shape.Root(model)
 	Shape.Spot(context, "Climb", Shape.At(model, "Exit"))
+	local climb = Shape.Attachment(model, "Climb1")
+	if climb then
+		Bed.Truss(model, root.CFrame:ToObjectSpace(climb.WorldCFrame), 8.75)
+		Shape.Spot(context, "Climb", Shape.At(model, "Exit1"))
+	end
 	Shape.Spot(context, "Den", Shape.At(model, "Den"))
 	Shape.Area(
 		context,

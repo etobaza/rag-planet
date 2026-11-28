@@ -206,7 +206,11 @@ end
 
 local function face(state: State, camera: Camera, dt: number)
 	local humanoid, root = state.Humanoid, state.Root
-	if not humanoid or not root then
+	if
+		not humanoid
+		or not root
+		or (state.Character and state.Character:GetAttribute("RocketRiding") == true)
+	then
 		return
 	end
 	local facing = state.Facing and not limp(humanoid) and humanoid.Health > 0
@@ -425,7 +429,11 @@ function Camera.Rest(state: State)
 	end
 	state.AppliedFov = nil
 	local humanoid = state.Humanoid
-	if humanoid and not humanoid.AutoRotate then
+	if
+		humanoid
+		and not humanoid.AutoRotate
+		and not (state.Character and state.Character:GetAttribute("RocketRiding") == true)
+	then
 		humanoid.AutoRotate = true
 	end
 end

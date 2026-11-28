@@ -160,14 +160,14 @@ def export(objects, view_layer, path):
             os.remove(temporary)
 
 
-def split_exports(scene, view_layer, render, triangles, name, output_dir):
+def split_exports(scene, view_layer, render, triangles, name, output_dir, collections):
     grouped = set()
     exports = []
     for collection in sorted(scene.collection.children, key=lambda item: item.name):
         members = [obj for obj in render if obj.name in collection.all_objects]
         meshes = [obj for obj in members if obj.type == "MESH"]
         grouped.update(members)
-        if not meshes:
+        if not meshes or (collections is not None and collection.name not in collections):
             continue
         os.makedirs(os.path.join(output_dir, name), exist_ok=True)
         exports.append({
@@ -182,7 +182,7 @@ def split_exports(scene, view_layer, render, triangles, name, output_dir):
     return exports
 
 
-def process(blend_path, output_dir):
+def process(blend_path, output_dir, collections=None):
     bpy.ops.wm.open_mainfile(filepath=blend_path, load_ui=False)
     scene = bpy.context.scene
     view_layer = bpy.context.view_layer
@@ -218,10 +218,14 @@ def process(blend_path, output_dir):
         raise ModelError(problems)
     os.makedirs(output_dir, exist_ok=True)
     name = asset_name(blend_path)
+    if collections is not None:
+        available = {collection.name for collection in scene.collection.children if any(obj in meshes for obj in collection.all_objects)}
+        if not scene.get(SPLIT_PROPERTY) or collections - available:
+            raise ModelError([f"{name}: requested collections must contain visible meshes in a split asset: {', '.join(sorted(collections - available))}"])
     if scene.get(SPLIT_PROPERTY):
         if collision:
             raise ModelError([f"scene {scene.name}: {SPLIT_PROPERTY} masters cannot carry a {COLLISION_COLLECTION} collection"])
-        exports = split_exports(scene, view_layer, render, triangles, name, output_dir)
+        exports = split_exports(scene, view_layer, render, triangles, name, output_dir, collections)
         return {"asset": name, "scene": scene.name, "size_studs": size_in_studs(meshes, depsgraph), "exports": exports}
     exports = [{
         "file": name + ".fbx",
@@ -241,10 +245,16 @@ def process(blend_path, output_dir):
 
 def main():
     arguments = sys.argv[sys.argv.index("--") + 1:]
+    target = None
+    collections = None
+    if arguments[:1] == ["--collections"]:
+        _, target, selected, *arguments = arguments
+        collections = set(selected.split(","))
     failed = False
     for blend_path, output_dir in zip(arguments[0::2], arguments[1::2]):
         try:
-            print("RESULT " + json.dumps(process(blend_path, output_dir)), flush=True)
+            selected = collections if asset_name(blend_path) == target else None
+            print("RESULT " + json.dumps(process(blend_path, output_dir, selected)), flush=True)
         except ModelError as error:
             failed = True
             print("ERROR " + json.dumps({"asset": asset_name(blend_path), "problems": error.problems}), flush=True)

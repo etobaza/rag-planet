@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -15,7 +16,7 @@ local Types = require(script.Parent.Parent.Types)
 local Fan = {}
 
 local length = 220
-local radius = 26
+local radius = 20
 local cone = 0.3
 local peak = 300
 local runSeconds = 25
@@ -23,6 +24,23 @@ local spinUp = 2.6
 local spinDown = 3
 local rotorSpeed = 14
 local colors = Shape.Colors
+
+local function pressure(mouth: CFrame, position: Vector3, depth: number, expansion: number): number
+	local offset = mouth:PointToObjectSpace(position)
+	local distance = -offset.Z
+	if distance < 0 or distance >= depth then
+		return 0
+	end
+	local progress = distance / depth
+	local spread = radius * (1 + expansion * progress)
+	local edge = 1 - Vector2.new(offset.X, offset.Y).Magnitude / spread
+	return math.clamp(edge * 4, 0, 1) * (1 - progress) ^ 1.5
+end
+
+local function inRotor(point: Vector3, frame: CFrame, bladeRadius: number, halfDepth: number): boolean
+	local offset = frame:PointToObjectSpace(point)
+	return math.abs(offset.Z) <= halfDepth and Vector2.new(offset.X, offset.Y).Magnitude <= bladeRadius
+end
 
 local function standIn(model: Model)
 	local metal = Enum.Material.Metal
@@ -75,14 +93,29 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		table.insert(names, "RotorBlade")
 	end
 	local rotor = Motion.Group(model, names)
+	local spinner = GlideRig.Group(rotor, true)
 	local root = Shape.Root(model)
 	local outlet = Shape.At(model, "Wind")
 	local axis = outlet.LookVector
 	local hub = Shape.At(model, "Hub").Position
 	local tunnel = outlet * CFrame.new(0, 0, -length / 2)
 	local tunnelSize = Vector3.new(1, 1, 0) * radius * (1 + cone) * 2 + Vector3.new(0, 0, length)
-	local blades = outlet * CFrame.new(0, 0, 3)
-	local intake = Shape.At(model, "Intake") * CFrame.new(0, 0, -10)
+	local bladePlane = Shape.Attachment(model, "BladePlane")
+	local bladeLimit = Shape.Attachment(model, "BladeLimit")
+	local bladeCenter = if bladePlane then bladePlane.WorldPosition else rotor.Pivot.Position
+	local blades = CFrame.lookAlong(bladeCenter, axis, outlet.UpVector)
+	local bladeRadius = math.max(rotor.Primary.Size.X, rotor.Primary.Size.Y) * 0.5
+	local bladeDepth = rotor.Primary.Size.Z * 0.5
+	if bladeLimit then
+		local span = blades:PointToObjectSpace(bladeLimit.WorldPosition)
+		bladeRadius = Vector2.new(span.X, span.Y).Magnitude
+		bladeDepth = math.abs(span.Z)
+	end
+	local bladeSize = Vector3.new(bladeRadius, bladeRadius, bladeDepth) * 2
+	local intake = CFrame.lookAlong(Shape.At(model, "Intake").Position, -axis, outlet.UpVector)
+	local intakeLength = 23
+	local intakeVolume = intake * CFrame.new(0, 0, -intakeLength / 2)
+	local intakeSize = Vector3.new(radius * 2, radius * 2, intakeLength)
 	local push = (axis + Vector3.yAxis * 0.22).Unit
 	local props = OverlapParams.new()
 	props.FilterType = Enum.RaycastFilterType.Include
@@ -97,23 +130,13 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
 
-	local function power(elapsed: number): number
-		if elapsed < runSeconds then
-			return math.clamp(elapsed / spinUp, 0, 1)
-		end
-		return math.clamp(1 - (elapsed - runSeconds) / spinDown, 0, 1)
-	end
-
 	local function blowBody(body: Model, torso: BasePart, strength: number, dt: number)
-		local offset = outlet:PointToObjectSpace(torso.Position)
-		local distance = -offset.Z
-		local spread = radius * (1 + cone * math.max(distance, 0) / length)
-		if distance < -2 or distance > length or Vector2.new(offset.X, offset.Y).Magnitude > spread then
+		local flow = pressure(outlet, torso.Position, length, cone) * strength
+		if flow <= 0 then
 			return
 		end
-		local falloff = (1 - math.clamp(distance, 0, length) / length) ^ 1.5
-		local accel = peak * falloff * strength
-		local wind = 170 * falloff * strength
+		local accel = peak * flow
+		local wind = 170 * flow
 		local along = torso.AssemblyLinearVelocity:Dot(axis)
 		local gain = math.min(accel * dt, math.max(0, wind - along))
 		if gain <= 0 then
@@ -137,12 +160,7 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		if not rootPart or (rearm[player] or 0) > now then
 			return
 		end
-		local offset = outlet:PointToObjectSpace(rootPart.Position)
-		local distance = -offset.Z
-		if distance < -2 or distance > length or Vector2.new(offset.X, offset.Y).Magnitude > radius * 1.3 then
-			return
-		end
-		local wind = 64 * (1 - math.clamp(distance, 0, length) / length) ^ 1.5 * strength
+		local wind = 64 * pressure(outlet, rootPart.Position, length, cone) * strength
 		if wind > 42 and Crowd.Knock(context, player, push * (wind + 30) + Vector3.yAxis * 14, "Fan") then
 			rearm[player] = now + 5
 		end
@@ -151,13 +169,26 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local function blowProps(strength: number, dt: number)
 		local combat = context.Services.CombatService
 		local count = 0
+		local seen: { [BasePart]: boolean } = {}
 		for _, part in workspace:GetPartBoundsInBox(tunnel, tunnelSize, props) do
-			if not part.Anchored and count < 10 then
-				local distance = -outlet:PointToObjectSpace(part.Position).Z
-				if distance > 0 and distance < length then
+			local assembly = part.AssemblyRootPart
+			if
+				assembly
+				and not assembly.Anchored
+				and not assembly:GetAttribute("Motion")
+				and not seen[assembly]
+			then
+				seen[assembly] = true
+				local position = assembly.AssemblyCenterOfMass
+				local flow = pressure(outlet, position, length, cone) * strength
+				local along = assembly.AssemblyLinearVelocity:Dot(axis)
+				local gain = math.min(peak * flow * dt, 170 * flow - along)
+				if gain > 0 then
 					count += 1
-					local accel = peak * (1 - distance / length) ^ 1.5 * strength
-					combat.Hits.Prop(combat:Context(), part, part.Position, push * accel * dt * 40, 0, nil)
+					combat.Hits.Prop(combat:Context(), assembly, position, push * gain * 40, 0, nil)
+					if count == 10 then
+						break
+					end
 				end
 			end
 		end
@@ -167,12 +198,16 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		if strength < 0.3 then
 			return
 		end
-		local models, people = Crowd.Query(context, blades, Vector3.new(28, 28, 8), true)
+		local models, people = Crowd.Query(context, blades, bladeSize, true)
 		for _, body in models do
-			if (cut[body] or 0) <= now then
+			local torso = Crowd.Torso(body)
+			if
+				torso
+				and (cut[body] or 0) <= now
+				and inRotor(torso.Position, blades, bladeRadius, bladeDepth)
+			then
 				cut[body] = now + 0.5
-				local torso = Crowd.Torso(body)
-				local at = if torso then torso.Position else outlet.Position
+				local at = torso.Position
 				Crowd.Hurt(context, body, nil, Body.Sharp, 22 * strength, Vector3.zero, operator)
 				Crowd.Launch(context, body, push * 60 * strength, operator, "Fan")
 				Crowd.Fx(context, Wire.Goo, at, axis, 8)
@@ -183,17 +218,28 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 		end
 		for _, player in people do
-			Crowd.Knock(context, player, push * 40 + Vector3.yAxis * 10, "Blade")
+			local rootPart = Crowd.Root(player)
+			if
+				rootPart
+				and (rearm[player] or 0) <= now
+				and inRotor(rootPart.Position, blades, bladeRadius, bladeDepth)
+				and Crowd.Knock(context, player, push * 40 + Vector3.yAxis * 10, "Blade")
+			then
+				rearm[player] = now + 5
+			end
 		end
 	end
 
 	local function suck(strength: number, dt: number)
-		local models = Crowd.Query(context, intake, Vector3.new(40, 40, 20))
+		local models = Crowd.Query(context, intakeVolume, intakeSize)
 		for index, body in models do
 			local torso = Crowd.Torso(body)
 			if torso and index <= 6 then
-				local pull = (hub - torso.Position).Unit * 60 * strength * dt
-				context.Services.NpcService:Push(body, torso, pull * Ragdoll.Mass(body), operator)
+				local flow = pressure(intake, torso.Position, intakeLength, 0) * strength
+				local gain = math.min(60 * flow * dt, 40 * flow - torso.AssemblyLinearVelocity:Dot(axis))
+				if gain > 0 then
+					context.Services.NpcService:Push(body, torso, axis * gain * Ragdoll.Mass(body), operator)
+				end
 			end
 		end
 	end
@@ -202,7 +248,8 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		token += 1
 		Jobs.Stop(job)
 		job = nil
-		Motion.Park(rotor)
+		operator = nil
+		GlideRig.Snap(spinner, GlideRig.Value(spinner) % 360)
 		Sfx.Loop(context, root, "World", "FanLoop", false)
 		table.clear(blown)
 		table.clear(cut)
@@ -224,7 +271,8 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local run = token
 		local started = os.clock()
 		local ticks = 0
-		Motion.Spin(rotor, rotorSpeed, rotorSpeed / spinUp)
+		local coasting = false
+		GlideRig.Spin(spinner, rotorSpeed, rotorSpeed / spinUp)
 		Sfx.Play(context, root, "World", "MotorStart")
 		Sfx.Loop(context, root, "World", "FanLoop", true, 0.6)
 		Crowd.Seen(context, hub, "Toy", 90)
@@ -235,15 +283,18 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			local now = os.clock()
 			local elapsed = now - started
-			local strength = power(elapsed)
+			local speed = math.abs(math.rad(GlideRig.Rate(spinner)))
+			local strength = math.min(speed / rotorSpeed, 1)
 			ticks += 1
-			if elapsed >= runSeconds and elapsed - dt < runSeconds then
-				Motion.Spin(rotor, 0, rotorSpeed / spinDown)
+			if not coasting and elapsed >= runSeconds then
+				coasting = true
+				GlideRig.Spin(spinner, 0, rotorSpeed / spinDown)
 			end
 			if ticks % 5 == 0 then
 				Sfx.Loop(context, root, "World", "FanLoop", strength > 0.05, 0.6 + 0.6 * strength)
 			end
-			if elapsed >= runSeconds + spinDown then
+			local stopped = elapsed >= runSeconds + spinDown
+			if stopped and (strength < 0.05 or elapsed >= runSeconds + spinDown + 1) then
 				job = nil
 				stop()
 				return false

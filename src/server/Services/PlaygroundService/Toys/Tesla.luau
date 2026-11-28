@@ -109,7 +109,7 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local best = reach
 		for _, body in models do
 			local torso = Crowd.Torso(body)
-			if torso then
+			if torso and body:GetAttribute("Hazard") ~= "Water" then
 				local distance = ((torso.Position - base) * Vector3.new(1, 0, 1)).Magnitude
 				if distance < best then
 					primary, primaryTorso, best = body, torso, distance
@@ -122,7 +122,7 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			local chained = 0
 			for _, body in models do
 				local torso = Crowd.Torso(body)
-				if body ~= primary and torso and chained < 2 then
+				if body ~= primary and torso and body:GetAttribute("Hazard") ~= "Water" and chained < 2 then
 					if (torso.Position - primaryTorso.Position).Magnitude < chainReach then
 						chained += 1
 						shock(body, torso, secondary, primaryTorso.Position, now)
@@ -133,7 +133,12 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		for _, player in people do
 			local rootPart = Crowd.Root(player)
-			if rootPart and ((rootPart.Position - base) * Vector3.new(1, 0, 1)).Magnitude < reach then
+			if
+				rootPart
+				and player.Character
+				and player.Character:GetAttribute("PlaygroundWaterSurface") == nil
+				and ((rootPart.Position - base) * Vector3.new(1, 0, 1)).Magnitude < reach
+			then
 				if (zapped[player] or 0) <= now then
 					zapped[player] = now + 1
 					bolt(rootPart.Position, top)
@@ -172,16 +177,16 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			local area = pool.Area
 			local models, people = Crowd.Query(context, area.CFrame, area.Size + Vector3.new(0, 6, 0), true)
 			bolt(pool.Entry, top)
-			local shown = 0
-			for index, body in models do
+			local touched = 0
+			for _, body in models do
 				local torso = Crowd.Torso(body)
-				if torso and index <= 8 then
+				if torso and body:GetAttribute("Hazard") == "Water" and touched < 8 then
+					touched += 1
 					local falloff =
 						math.max(poolFloor, 1 - (torso.Position - pool.Entry).Magnitude / poolFalloff)
 					local jolt = Vector3.new(0, 4, 0)
 					Crowd.Hurt(context, body, torso, Body.Shock, power * falloff, jolt, operator)
-					if shown < 4 then
-						shown += 1
+					if touched <= 4 then
 						Crowd.Fx(context, Wire.Zap, torso.Position, Vector3.yAxis, 6)
 					end
 					if (zapped[body] or 0) <= now then
@@ -191,12 +196,16 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				end
 			end
 			for _, player in people do
-				if (zapped[player] or 0) <= now then
+				if
+					player.Character
+					and player.Character:GetAttribute("PlaygroundWaterSurface") ~= nil
+					and (zapped[player] or 0) <= now
+				then
 					zapped[player] = now + 1
 					Crowd.Knock(context, player, Vector3.new(0, 7, 0), "Blast")
 				end
 			end
-			if #models > 0 and not awarded[1] and operator then
+			if touched > 0 and not awarded[1] and operator then
 				awarded[1] = true
 				context.Stunt(operator, "ElectricPool")
 			end

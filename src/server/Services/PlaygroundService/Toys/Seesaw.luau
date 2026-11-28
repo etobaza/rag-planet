@@ -2,6 +2,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -12,8 +14,11 @@ local Seesaw = {}
 
 local threshold = 16
 local halfLength = 20
-local tilt = 16
+local tilt = 14
 local settle = 0.7
+local slamSpeed = 7
+local rebound = 2
+local reboundTime = 0.1
 local colors = Shape.Colors
 
 local function standIn(model: Model)
@@ -82,6 +87,8 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local beam = group.Primary
 	local root = Shape.Root(model)
 	local range = math.abs(beam:GetAttribute("Range") :: number? or tilt)
+	local seesaw = GlideRig.Group(group, true)
+	local angle = range
 	local pivot = group.Pivot.Position
 	local ends = { A = Shape.At(model, "EndA"), B = Shape.At(model, "EndB") }
 	local down = "A"
@@ -98,17 +105,6 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		return beam.CFrame:PointToWorldSpace(onBeam[side])
 	end
 
-	local function hold()
-		if group.Hinge then
-			group.Hinge.Enabled = false
-		end
-		for _, part in group.Parts do
-			part.Anchored = true
-			part.AssemblyAngularVelocity = Vector3.zero
-		end
-		group.Live = false
-	end
-
 	local function flip(landed: string, impact: number, by: Player?)
 		if busy or landed == down then
 			return
@@ -116,25 +112,20 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		busy = true
 		token += 1
 		local run = token
-		local held = table.create(#group.Parts)
-		for index, part in group.Parts do
-			held[index] = part.CFrame
-		end
-		Motion.Loose(group)
-		local hinge = group.Hinge :: HingeConstraint
-		hinge.LimitsEnabled = true
-		hinge.UpperAngle = range
-		hinge.LowerAngle = -range
-		hinge.Restitution = 0.15
-		for index, part in group.Parts do
-			part.CFrame = held[index]
-		end
-		local arm = endPoint(landed) - pivot
-		local spin = group.Axis * 7
-		if spin:Cross(arm).Y > 0 then
-			spin = -spin
-		end
-		beam.AssemblyAngularVelocity = spin
+		local from, target = angle, -angle
+		local back = target + math.sign(from - target) * rebound
+		local slam = math.rad(math.abs(target - from)) / slamSpeed
+		angle = target
+		GlideRig.Play(seesaw, {
+			Glide.Ease("Linear", slam, from, target),
+			Glide.Ease("QuadOut", reboundTime, target, back),
+			Glide.Ease("QuadIn", reboundTime, back, target),
+		})
+		task.delay(slam, function()
+			if run == token then
+				GlideRig.Apply(seesaw, target)
+			end
+		end)
 		local launched = if landed == "A" then "B" else "A"
 		down = landed
 		local speed = math.min(impact * 1.05 + 10, 90)
@@ -163,7 +154,6 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		task.delay(settle, function()
 			if run == token then
-				hold()
 				busy = false
 			end
 		end)
@@ -186,7 +176,7 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	for _, side in { "A", "B" } do
 		local at = root.CFrame:ToObjectSpace(ends[side])
-		local sensor = Shape.Sensor(model, "Pad" .. side, Vector3.new(8, 9, 14), at * CFrame.new(0, 3, 0))
+		local sensor = Shape.Sensor(model, "Pad" .. side, Vector3.new(5.5, 9, 7.4), at * CFrame.new(0, 3, 0))
 		sensor.Touched:Connect(function(part: BasePart)
 			touched(part, side)
 		end)
@@ -195,7 +185,8 @@ function Seesaw.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local function rest()
 		token += 1
 		busy = false
-		Motion.Turn(group, range)
+		angle = range
+		GlideRig.Snap(seesaw, range)
 		down = if endPoint("A").Y < endPoint("B").Y then "A" else "B"
 	end
 	rest()

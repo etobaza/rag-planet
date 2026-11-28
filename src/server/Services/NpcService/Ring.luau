@@ -7,6 +7,7 @@ local Nav = require(ReplicatedStorage.Sandbox.Nav)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Benches = require(script.Parent.Benches)
 local Brain = require(script.Parent.Brain)
 local Move = require(script.Parent.Move)
 local Speech = require(script.Parent.Speech)
@@ -16,13 +17,16 @@ type Npc = Types.Npc
 type World = Types.World
 type Boxer = Types.Boxer
 
+type WatchSpot = { Position: Vector3, Approach: Vector3?, Seat: CFrame? }
+
 export type Arena = {
 	Center: Vector3,
 	Half: number,
-	Corners: { Vector3 },
-	Exit: Vector3?,
+	Routes: { { Vector3 } },
+	WatchSeats: { CFrame },
 	Bell: (() -> ())?,
 	Finish: ((winner: Model?, loser: Model?) -> ())?,
+	Cancel: (() -> ())?,
 }
 
 export type Bout = {
@@ -33,8 +37,7 @@ export type Bout = {
 	Arena: Arena,
 	Cheer: number,
 	Watchers: { Npc },
-	Spots: { Vector3 },
-	SpotAt: number,
+	Spots: { WatchSpot },
 	Winner: Npc?,
 	Loser: Npc?,
 }
@@ -65,16 +68,19 @@ local function upright(npc: Npc): boolean
 	return npc.Rig.Model.Parent ~= nil and npc.Body.Alive and npc.Body.Conscious and not downModes[npc.Mode]
 end
 
-function Ring.Fit(npc: Npc): boolean
+local function available(npc: Npc): boolean
 	return upright(npc)
 		and npc.Boxer == nil
-		and npc.Ringside == nil
 		and not npc.Zombie
 		and npc.Role ~= "Armed"
 		and npc.HeldBy == nil
 		and npc.Rig.Model:GetAttribute("Busy") == nil
 		and Body.Arms(npc.Body) > 0
 		and npc.Scale < NpcConfig.Giant
+end
+
+function Ring.Fit(npc: Npc): boolean
+	return available(npc) and npc.Ringside == nil and npc.Seat == nil
 end
 
 local function inside(arena: Arena, x: number, z: number, y: number): Vector3
@@ -97,24 +103,6 @@ local function onMat(arena: Arena, npc: Npc): boolean
 		and math.abs(offset.Y - rise(npc)) < tune.Height
 end
 
-local function entry(arena: Arena, corner: Vector3): Vector3
-	local out = (corner - arena.Center) * flat
-	local reach = math.max(math.abs(out.X), math.abs(out.Z), 0.1)
-	return arena.Center + out * ((arena.Half + tune.Apron) / reach)
-end
-
-local function place(arena: Arena, npc: Npc, corner: Vector3)
-	local height = rise(npc)
-	npc.Goal, npc.Path = nil, nil
-	npc.Rig.Model:PivotTo(
-		CFrame.lookAt(
-			corner + Vector3.new(0, height, 0),
-			Vector3.new(arena.Center.X, corner.Y + height, arena.Center.Z)
-		)
-	)
-	npc.Rig.Root.AssemblyLinearVelocity = Vector3.zero
-end
-
 local function stepTo(npc: Npc, goal: Vector3, speed: number)
 	local humanoid = npc.Rig.Humanoid
 	local wanted = speed * npc.Scale
@@ -125,9 +113,37 @@ local function stepTo(npc: Npc, goal: Vector3, speed: number)
 	humanoid:MoveTo(goal)
 end
 
+local function walkRoute(npc: Npc, boxer: Boxer, now: number, entering: boolean)
+	local point = boxer.Route[boxer.Waypoint]
+	if not point then
+		return
+	end
+	local root = npc.Rig.Root.Position
+	local tolerance = if entering and boxer.Waypoint == 1 then tune.Arrive else 1.45
+	local feet = root.Y - rise(npc)
+	if Move.Distance(root, point) <= tolerance and math.abs(feet - point.Y) < 1.15 then
+		boxer.Waypoint += 1
+		return
+	end
+	if entering and boxer.Waypoint == 1 then
+		Move.To(npc, point, NpcConfig.WalkSpeed, now, zoneOf(point))
+	else
+		stepTo(npc, point, NpcConfig.WalkSpeed)
+	end
+end
+
 local function hold(npc: Npc)
 	npc.Goal, npc.Path = nil, nil
+	npc.Rig.Humanoid:Move(Vector3.zero)
 	npc.Rig.Humanoid:MoveTo(npc.Rig.Root.Position)
+end
+
+local function footwork(npc: Npc, goal: Vector3, speed: number)
+	local offset = (goal - npc.Rig.Root.Position) * flat
+	local humanoid = npc.Rig.Humanoid
+	humanoid.WalkSpeed = speed * npc.Scale
+	npc.Goal, npc.Path = nil, nil
+	humanoid:Move(if offset.Magnitude > 0.14 then offset.Unit else Vector3.zero)
 end
 
 local function face(npc: Npc, toward: Vector3)
@@ -148,7 +164,15 @@ local function release(world: World, npc: Npc, now: number)
 	end
 	npc.Boxer = nil
 	npc.Rig.Humanoid.AutoRotate = true
-	if upright(npc) and (npc.State == "Ring" or npc.State == "RingWalk" or npc.State == "RingWin") then
+	if
+		upright(npc)
+		and (
+			npc.State == "Ring"
+			or npc.State == "RingWalk"
+			or npc.State == "RingWin"
+			or npc.State == "RingExit"
+		)
+	then
 		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
 	end
 end
@@ -159,47 +183,61 @@ local function close(world: World, bout: Bout, now: number, quiet: boolean?)
 		return
 	end
 	table.remove(bouts, index)
-	local exit = bout.Arena.Exit
 	for _, npc in { bout.A, bout.B } do
 		release(world, npc, now)
-		if exit and upright(npc) and npc.Rig.Model.Parent then
-			npc.Home = exit
-			Brain.Enter(world, npc, "WalkHome", "Wander", now, tune.LeaveMax, nil)
-		end
 	end
 	for _, watcher in bout.Watchers do
 		if watcher.Ringside and watcher.Ringside.Bout == bout then
 			watcher.Ringside = nil
+			Benches.Leave(world, watcher, false)
 			if watcher.State == "RingWatch" then
 				Brain.Enter(world, watcher, "Idle", "Idle", now, 1, nil)
 			end
 		end
 	end
 	table.clear(bout.Watchers)
-	local finish = bout.Arena.Finish
-	if finish and not quiet then
+	if quiet then
+		return
+	end
+	if bout.Phase == "WalkIn" and bout.Arena.Cancel then
+		task.spawn(bout.Arena.Cancel)
+	elseif bout.Arena.Finish then
 		local winner, loser = bout.Winner, bout.Loser
-		task.spawn(finish, if winner then winner.Rig.Model else nil, if loser then loser.Rig.Model else nil)
+		task.spawn(
+			bout.Arena.Finish,
+			if winner then winner.Rig.Model else nil,
+			if loser then loser.Rig.Model else nil
+		)
 	end
 end
 
-local function spots(arena: Arena): { Vector3 }
-	local list: { Vector3 } = {}
-	local reach = arena.Half + tune.WatchGap
-	local side = reach * 2
-	local count = tune.Spots
-	for index = 0, count - 1 do
-		local along = index / count * side * 4
-		local edge, offset = along // side, along % side - reach
-		local x, z = offset, -reach
-		if edge == 1 then
-			x, z = reach, offset
-		elseif edge == 2 then
-			x, z = -offset, reach
-		elseif edge == 3 then
-			x, z = -reach, -offset
+local function spots(arena: Arena): { WatchSpot }
+	local list: { WatchSpot } = {}
+	for _, seat in arena.WatchSeats do
+		local front = seat.Position + seat.LookVector * (NpcConfig.BenchStand + 0.32)
+		local ground = arena.Routes[1][1].Y
+		local point = Vector3.new(front.X, ground, front.Z)
+		local approach = Nav.SeatApproach(seat - Site.Center, NpcConfig.BenchStand)
+		local entry = if approach then approach + Site.Center else front + seat.LookVector * 3
+		table.insert(
+			list,
+			{ Position = point, Approach = Vector3.new(entry.X, ground, entry.Z), Seat = seat }
+		)
+	end
+	if #list > 0 then
+		return list
+	end
+	local bank = arena.Half + tune.WatchGap
+	for _, side in { -1, 1 } do
+		for x = -12, 12, 4 do
+			table.insert(list, {
+				Position = Vector3.new(
+					arena.Center.X + x,
+					arena.Routes[1][1].Y,
+					arena.Center.Z + side * bank
+				),
+			})
 		end
-		table.insert(list, Vector3.new(arena.Center.X + x, arena.Center.Y, arena.Center.Z + z))
 	end
 	return list
 end
@@ -222,7 +260,13 @@ function Ring.Pair(world: World, center: Vector3): (Npc?, Npc?)
 end
 
 function Ring.Start(world: World, a: Npc, b: Npc, arena: Arena, now: number): Bout?
-	if a == b or not (Ring.Fit(a) and Ring.Fit(b)) then
+	if
+		a == b
+		or #arena.Routes < 2
+		or #arena.Routes[1] < 4
+		or #arena.Routes[2] < 4
+		or not (Ring.Fit(a) and Ring.Fit(b))
+	then
 		return nil
 	end
 	local bout: Bout = {
@@ -234,15 +278,11 @@ function Ring.Start(world: World, a: Npc, b: Npc, arena: Arena, now: number): Bo
 		Cheer = 0,
 		Watchers = {},
 		Spots = spots(arena),
-		SpotAt = 0,
 		Winner = nil,
 		Loser = nil,
 	}
-	local half = arena.Half * 0.7
 	for index, npc in { a, b } do
-		local corner = arena.Corners[index]
-			or arena.Center
-				+ Vector3.new(if index == 1 then -half else half, 0, if index == 1 then -half else half)
+		local route = arena.Routes[index]
 		local finish = npc.Errand
 		if finish then
 			npc.Errand = nil
@@ -252,7 +292,8 @@ function Ring.Start(world: World, a: Npc, b: Npc, arena: Arena, now: number): Bo
 		npc.Boxer = {
 			Bout = bout,
 			Foe = if index == 1 then b else a,
-			Corner = corner,
+			Route = route,
+			Waypoint = if onMat(arena, npc) then #route else 1,
 			DownFor = 0,
 			SwingUntil = 0,
 			BoxAt = 0,
@@ -266,8 +307,6 @@ function Ring.Start(world: World, a: Npc, b: Npc, arena: Arena, now: number): Bo
 			LungeUntil = 0,
 			TalkAt = now + 4,
 			Stalled = now,
-			Last = npc.Rig.Root.Position,
-			Home = corner,
 		}
 		Brain.Enter(world, npc, "RingWalk", "Wander", now, nil, nil)
 		npc.Think = now
@@ -284,24 +323,15 @@ local function bell(world: World, bout: Bout, now: number)
 	bout.Phase, bout.Since = "Fight", now
 	for _, npc in { bout.A, bout.B } do
 		local boxer = npc.Boxer
-		if boxer and boxer.Corner then
-			local corner = boxer.Corner
-			boxer.Home = corner
-			if upright(npc) and not onMat(bout.Arena, npc) then
-				place(bout.Arena, npc, corner)
-			end
-			boxer.Corner = nil
+		if boxer and upright(npc) then
 			boxer.BoxAt = now + random:NextNumber(tune.Every[1], tune.Every[2])
-		end
-		if upright(npc) then
 			npc.Rig.Humanoid.AutoRotate = false
 			Brain.Enter(world, npc, "Ring", "Chase", now, nil, "FightStance")
 			npc.Think = now
 		end
 	end
-	local ring = bout.Arena.Bell
-	if ring then
-		task.spawn(ring)
+	if bout.Arena.Bell then
+		task.spawn(bout.Arena.Bell)
 	end
 end
 
@@ -310,7 +340,7 @@ local function beaten(npc: Npc, dt: number): boolean
 	if not boxer or not npc.Rig.Model.Parent or not npc.Body.Alive or not npc.Body.Conscious then
 		return true
 	end
-	if downModes[npc.Mode] then
+	if downModes[npc.Mode] or npc.Rig.Ragdolled then
 		boxer.DownFor += dt
 		return boxer.DownFor >= tune.Count
 	end
@@ -326,13 +356,27 @@ end
 local function ringside(world: World, bout: Bout, now: number)
 	local center = bout.Arena.Center
 	for _, npc in world.Near(center, tune.CallRadius, nearby) do
-		if #bout.Watchers >= tune.Watchers or bout.SpotAt >= #bout.Spots then
+		if #bout.Watchers >= tune.Watchers or #bout.Spots == 0 then
 			return
 		end
 		if Ring.Fit(npc) and Brain.Calm(npc) and npc.State ~= "RingWatch" then
-			bout.SpotAt += 1
-			local spot = bout.Spots[bout.SpotAt * tune.SpotStep % #bout.Spots + 1]
-			npc.Ringside = { Bout = bout, Spot = spot, CheerAt = now + random:NextNumber(2, tune.CheerEvery) }
+			local best, nearest = 1, math.huge
+			for index, candidate in bout.Spots do
+				local distance =
+					Move.Distance(npc.Rig.Root.Position, candidate.Approach or candidate.Position)
+				if distance < nearest then
+					best, nearest = index, distance
+				end
+			end
+			local spot = bout.Spots[best]
+			table.remove(bout.Spots, best)
+			npc.Ringside = {
+				Bout = bout,
+				Spot = spot.Position,
+				Approach = spot.Approach,
+				Frame = spot.Seat,
+				CheerAt = now + random:NextNumber(2, tune.CheerEvery),
+			}
 			table.insert(bout.Watchers, npc)
 			Brain.Enter(world, npc, "RingWatch", "Wander", now, nil, nil)
 			npc.Think = now
@@ -340,52 +384,60 @@ local function ringside(world: World, bout: Bout, now: number)
 	end
 end
 
+local function readyToFight(bout: Bout, npc: Npc): boolean
+	local boxer = npc.Boxer
+	return boxer ~= nil and boxer.Waypoint > #boxer.Route and onMat(bout.Arena, npc)
+end
+
+local function beginExit(bout: Bout, now: number)
+	bout.Phase, bout.Since = "Exit", now
+	for _, npc in { bout.A, bout.B } do
+		local boxer = npc.Boxer
+		if boxer then
+			local route = boxer.Route
+			boxer.Route = { route[3], route[2], route[1] }
+			local feet = npc.Rig.Root.Position.Y - rise(npc)
+			boxer.Waypoint = if feet < bout.Arena.Center.Y - 1.4 then #boxer.Route else 1
+			npc.Rig.Humanoid.AutoRotate = true
+			npc.Think = now
+		end
+	end
+end
+
+local function exited(npc: Npc): boolean
+	local boxer = npc.Boxer
+	return not npc.Rig.Model.Parent or not npc.Body.Alive or boxer == nil or boxer.Waypoint > #boxer.Route
+end
+
 local function advance(world: World, bout: Bout, dt: number, now: number)
 	bout.Cheer = math.max(0, bout.Cheer - dt)
 	local a, b = bout.A, bout.B
 	local age = now - bout.Since
 	if bout.Phase == "WalkIn" then
-		if not (a.Rig.Model.Parent and b.Rig.Model.Parent) then
+		if not (a.Rig.Model.Parent and b.Rig.Model.Parent) or age >= tune.WalkMax then
 			close(world, bout, now)
-			return
-		end
-		local ready = true
-		for _, npc in { a, b } do
-			local boxer = npc.Boxer
-			local corner = boxer and boxer.Corner
-			if boxer and corner then
-				local root = npc.Rig.Root.Position
-				if (root - boxer.Last).Magnitude > 0.5 then
-					boxer.Last, boxer.Stalled = root, now
-				end
-				local near = ((root - entry(bout.Arena, corner)) * flat).Magnitude <= tune.Arrive
-				local there = onMat(bout.Arena, npc) or near or now - boxer.Stalled > tune.Stall
-				ready = ready and there
-			end
-		end
-		if ready or age >= tune.WalkMax then
+		elseif readyToFight(bout, a) and readyToFight(bout, b) then
 			bell(world, bout, now)
 		end
 	elseif bout.Phase == "Fight" then
 		local aOut, bOut = beaten(a, dt), beaten(b, dt)
-		local away = strayed(bout, a) or strayed(bout, b)
-		if aOut or bOut or away or age >= tune.MaxSeconds then
-			if aOut == bOut then
-				close(world, bout, now)
-				return
-			end
-			local winner, loser = if aOut then b else a, if aOut then a else b
-			bout.Winner, bout.Loser = winner, loser
-			bout.Cheer = tune.WinSeconds
+		if aOut or bOut or strayed(bout, a) or strayed(bout, b) or age >= tune.MaxSeconds then
 			bout.Phase, bout.Since = "Over", now
-			if upright(winner) then
-				winner.Rig.Humanoid.AutoRotate = true
-				hold(winner)
-				Brain.Enter(world, winner, "RingWin", "Idle", now, tune.WinSeconds, "Cheer")
-				Speech.Say(world, winner, "Victory", now, true)
+			if aOut ~= bOut then
+				local winner, loser = if aOut then b else a, if aOut then a else b
+				bout.Winner, bout.Loser = winner, loser
+				bout.Cheer = tune.WinSeconds
+				if upright(winner) then
+					winner.Rig.Humanoid.AutoRotate = true
+					hold(winner)
+					Brain.Enter(world, winner, "RingWin", "Idle", now, tune.WinSeconds, "Cheer")
+					Speech.Say(world, winner, "Victory", now, true)
+				end
 			end
 		end
-	elseif age >= tune.WinSeconds then
+	elseif bout.Phase == "Over" and age >= tune.WinSeconds then
+		beginExit(bout, now)
+	elseif bout.Phase == "Exit" and ((exited(a) and exited(b)) or age >= tune.LeaveMax) then
 		close(world, bout, now)
 	end
 end
@@ -525,7 +577,7 @@ local function box(world: World, npc: Npc, boxer: Boxer, bout: Bout, now: number
 	if gap < tight or not upright(foe) then
 		boxer.Lunge = nil
 		Brain.Pose(world, npc, nil)
-		stepTo(npc, along(keep), tune.BackOff)
+		footwork(npc, along(keep), tune.BackOff)
 		return
 	end
 	local lunge = boxer.Lunge
@@ -536,17 +588,17 @@ local function box(world: World, npc: Npc, boxer: Boxer, bout: Bout, now: number
 		end
 		if now < boxer.LungeUntil and gap <= keep + tune.Slack + 1 then
 			Brain.Pose(world, npc, nil)
-			stepTo(npc, along(lungeTo), tune.Step * tune.Lunge)
+			footwork(npc, along(lungeTo), tune.Step * tune.Lunge)
 			return
 		end
 		boxer.Lunge = nil
 	end
 	if gap > keep + tune.Slack then
 		Brain.Pose(world, npc, nil)
-		stepTo(npc, along(keep), tune.Step)
+		footwork(npc, along(keep), tune.Step)
 	elseif gap < keep - tune.SlackIn then
 		Brain.Pose(world, npc, nil)
-		stepTo(npc, along(keep), tune.BackOff)
+		footwork(npc, along(keep), tune.BackOff)
 	else
 		if now >= boxer.CircleAt then
 			boxer.CircleAt = now + random:NextNumber(tune.Circle[1], tune.Circle[2])
@@ -556,7 +608,7 @@ local function box(world: World, npc: Npc, boxer: Boxer, bout: Bout, now: number
 			local turn = boxer.CircleSide * tune.Orbit
 			local cos, sin = math.cos(turn), math.sin(turn)
 			Brain.Pose(world, npc, nil)
-			stepTo(
+			footwork(
 				npc,
 				inside(
 					arena,
@@ -579,7 +631,7 @@ local function box(world: World, npc: Npc, boxer: Boxer, bout: Bout, now: number
 		else
 			boxer.Lunge, boxer.LungeUntil = swing, now + tune.LungeSeconds
 			Brain.Pose(world, npc, nil)
-			stepTo(npc, along(lungeTo), tune.Step * tune.Lunge)
+			footwork(npc, along(lungeTo), tune.Step * tune.Lunge)
 		end
 	end
 end
@@ -592,34 +644,55 @@ local function watch(world: World, npc: Npc, now: number): boolean
 	local bout: Bout = seat.Bout
 	if
 		not table.find(bouts, bout)
-		or not Ring.Fit(npc)
+		or not available(npc)
 		or (npc.State ~= "RingWatch" and not Brain.Calm(npc))
 	then
 		npc.Ringside = nil
+		Benches.Leave(world, npc, true)
 		local index = table.find(bout.Watchers, npc)
 		if index then
 			table.remove(bout.Watchers, index)
 		end
 		return false
 	end
-	local center = bout.Arena.Center
-	if Move.Distance(npc.Rig.Root.Position, seat.Spot) > tune.SpotReach then
+	if not npc.Seat and Move.Distance(npc.Rig.Root.Position, seat.Spot) > tune.SpotReach then
 		Brain.Enter(world, npc, "RingWatch", "Wander", now, nil, nil)
-		if not Move.To(npc, seat.Spot, NpcConfig.WalkSpeed, now, zoneOf(seat.Spot)) then
-			seat.Spot = npc.Rig.Root.Position
+		local approach = seat.Approach
+		if approach and Move.Distance(npc.Rig.Root.Position, approach) < 2.4 then
+			seat.Approach = nil
+			npc.Goal, npc.Path = nil, nil
+			stepTo(npc, seat.Spot, NpcConfig.WalkSpeed)
+		elseif not approach and seat.Frame then
+			stepTo(npc, seat.Spot, NpcConfig.WalkSpeed)
+		elseif
+			not Move.To(npc, approach or seat.Spot, NpcConfig.WalkSpeed, now, zoneOf(approach or seat.Spot))
+		then
+			seat.Approach = nil
+			seat.Spot, seat.Frame = npc.Rig.Root.Position, nil
 		end
 		return true
 	end
+	local frame = seat.Frame
+	if frame and not npc.Seat and not world.Seats[frame.Position] then
+		Brain.Enter(world, npc, "RingWatch", "Watch", now, nil, "Sit")
+		local picked: Types.BenchSeat = { Index = frame.Position, Frame = frame, Leaving = false }
+		npc.Seat, world.Seats[picked.Index] = picked, npc
+		Benches.Sit(npc, picked)
+	end
 	Move.Stop(npc)
-	Move.Face(npc, center)
-	Brain.Enter(world, npc, "RingWatch", "Watch", now, nil, nil)
+	if not npc.Seat then
+		Move.Face(npc, bout.Arena.Center)
+		Brain.Enter(world, npc, "RingWatch", "Watch", now, nil, nil)
+	end
 	if bout.Cheer > 0 or now >= seat.CheerAt then
 		if now >= seat.CheerAt then
 			seat.CheerAt = now + tune.CheerEvery * random:NextNumber(0.7, 1.3)
 		end
 		if now >= (npc.Hits.Cheered or 0) then
 			npc.Hits.Cheered = now + tune.CheerFor
-			Brain.Cheer(world, npc)
+			if not npc.Seat then
+				Brain.Cheer(world, npc)
+			end
 			Speech.Say(world, npc, "Cheer", now)
 		end
 	end
@@ -637,34 +710,44 @@ function Ring.Think(world: World, npc: Npc, now: number): boolean
 		return false
 	end
 	if bout.Phase == "WalkIn" then
-		local corner = boxer.Corner
-		if corner then
-			Brain.Enter(world, npc, "RingWalk", "Wander", now, nil, nil)
-			local door = entry(bout.Arena, corner)
-			if not onMat(bout.Arena, npc) and Move.Distance(npc.Rig.Root.Position, door) > tune.Arrive then
-				Move.To(npc, door, NpcConfig.WalkSpeed, now, zoneOf(door))
-			else
-				Move.Stop(npc)
-				Move.Face(npc, bout.Arena.Center)
-			end
+		Brain.Enter(world, npc, "RingWalk", "Wander", now, nil, nil)
+		if readyToFight(bout, npc) then
+			Move.Stop(npc)
+			Move.Face(npc, bout.Arena.Center)
+		else
+			walkRoute(npc, boxer, now, true)
 		end
 		return true
 	elseif bout.Phase == "Fight" then
+		if not upright(npc) or npc.Rig.Ragdolled then
+			return true
+		end
+		if not onMat(bout.Arena, npc) then
+			if now - boxer.Stalled >= tune.Stall then
+				npc.Rig.Humanoid.AutoRotate = true
+				Brain.Enter(world, npc, "RingWalk", "Wander", now, nil, nil)
+				if boxer.Waypoint > #boxer.Route then
+					boxer.Waypoint = 1
+				end
+				walkRoute(npc, boxer, now, true)
+			end
+			return true
+		end
 		if npc.State ~= "Ring" then
 			npc.Rig.Humanoid.AutoRotate = false
 			Brain.Enter(world, npc, "Ring", "Chase", now, nil, "FightStance")
 		end
-		if onMat(bout.Arena, npc) then
-			boxer.Stalled = now
-		elseif now - boxer.Stalled > tune.Stall then
-			boxer.Stalled = now
-			place(bout.Arena, npc, boxer.Home)
-		end
+		boxer.Stalled = now
+		boxer.Waypoint = #boxer.Route + 1
 		box(world, npc, boxer, bout, now)
 		if now >= boxer.TalkAt then
 			boxer.TalkAt = now + random:NextNumber(tune.Talk[1], tune.Talk[2])
 			Speech.Say(world, npc, "Fight", now)
 		end
+		return true
+	elseif bout.Phase == "Exit" then
+		Brain.Enter(world, npc, "RingExit", "Wander", now, nil, nil)
+		walkRoute(npc, boxer, now, false)
 		return true
 	end
 	return now < npc.Until and npc.State == "RingWin"

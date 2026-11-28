@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import sys
@@ -13,10 +14,15 @@ DATA = os.path.join(ASSET, "Source", "Playground.json")
 
 
 def main():
-    arguments = sys.argv[sys.argv.index("--") + 1 :]
-    update = "--update" in arguments
-    batches = [argument for argument in arguments if argument != "--update"]
-    if update:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--models")
+    parser.add_argument("batches", nargs="+")
+    options = parser.parse_intermixed_args(sys.argv[sys.argv.index("--") + 1 :])
+    requested = set(options.models.split(",")) if options.models else None
+    if requested and not options.update:
+        parser.error("--models requires --update")
+    if options.update:
         bpy.ops.wm.open_mainfile(filepath=MASTER)
         with open(DATA, encoding="utf-8") as handle:
             kit = json.load(handle)
@@ -29,14 +35,18 @@ def main():
     scene["export_split"] = True
     collections = []
     merged = set()
-    for batch in sorted(batches):
+    for batch in sorted(options.batches):
         path = os.path.join(SCRATCH, batch + ".blend")
         with open(os.path.join(SCRATCH, batch + ".json"), encoding="utf-8") as handle:
             data = json.load(handle)
+        if requested:
+            data = {name: info for name, info in data.items() if name in requested}
+        if not data:
+            continue
         duplicate = set(data) & merged
         if duplicate:
             raise SystemExit(f"[merge] duplicate models {sorted(duplicate)} in {batch}")
-        if update:
+        if options.update:
             for collection in list(scene.collection.children):
                 if collection.name in data:
                     for obj in list(collection.all_objects):
@@ -47,6 +57,8 @@ def main():
         with bpy.data.libraries.load(path, link=False) as (source, target):
             target.collections = [name for name in source.collections if name in data]
         collections.extend(target.collections)
+    if requested and requested - merged:
+        raise SystemExit(f"[merge] missing requested models {sorted(requested - merged)}")
     for collection in sorted(collections, key=lambda c: c.name):
         scene.collection.children.link(collection)
     for library in list(bpy.data.libraries):

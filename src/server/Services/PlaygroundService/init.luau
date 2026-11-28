@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Layout = require(ReplicatedStorage.Sandbox.Layout)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local Base = require(script.Base)
@@ -106,7 +107,19 @@ local function registerGroups()
 		PhysicsService:RegisterCollisionGroup("SandboxDebris")
 	end
 	PhysicsService:CollisionGroupSetCollidable("SandboxDebris", "SandboxDebris", false)
+	if not PhysicsService:IsCollisionGroupRegistered("SandboxRubble") then
+		PhysicsService:RegisterCollisionGroup("SandboxRubble")
+	end
+	PhysicsService:CollisionGroupSetCollidable("SandboxRubble", "SandboxDebris", false)
+	for _, name in { Ragdoll.DownGroup, Ragdoll.LooseGroup, Ragdoll.CrawlGroup } do
+		if not PhysicsService:IsCollisionGroupRegistered(name) then
+			PhysicsService:RegisterCollisionGroup(name)
+		end
+		PhysicsService:CollisionGroupSetCollidable("SandboxRubble", name, false)
+	end
 end
+
+local props: any = nil
 
 local function moduleFor(zone: Types.Zone): ModuleScript?
 	local folder = if zone.Kind == "Toy"
@@ -117,13 +130,13 @@ local function moduleFor(zone: Types.Zone): ModuleScript?
 	return if found and found:IsA("ModuleScript") then found else nil
 end
 
-local function buildZone(zone: Types.Zone, props: any)
+local function buildZone(zone: Types.Zone, builder: any)
 	local machine: Types.Machine? = nil
 	if zone.Kind == "Structure" then
 		machine = Structures.Build(context, zone)
 	elseif zone.Kind == "Prop" or zone.Kind == "Breakable" then
-		if props then
-			machine = props.Build(context, zone)
+		if builder then
+			machine = builder.Build(context, zone)
 		end
 	else
 		local module = moduleFor(zone)
@@ -193,9 +206,7 @@ function PlaygroundService.Start(_self: any)
 	built = Base.Build(Folders.Get("Ground"), Site, Layout.Sunken())
 	markers()
 	local propsModule = script:FindFirstChild("Props")
-	local props = if propsModule and propsModule:IsA("ModuleScript")
-		then (require :: any)(propsModule)
-		else nil
+	props = if propsModule and propsModule:IsA("ModuleScript") then (require :: any)(propsModule) else nil
 	for _, zone in Layout.Zones do
 		task.spawn(buildZone, zone, props)
 	end
@@ -219,11 +230,6 @@ function PlaygroundService.Destroy(_self: any)
 	end
 	table.clear(context.Machines)
 	table.clear(context.Jobs)
-	for _, area in context.Areas do
-		if area.Kind == "Water" then
-			workspace.Terrain:FillBlock(area.CFrame, area.Size, Enum.Material.Air)
-		end
-	end
 	if built then
 		built:Destroy()
 		built = nil
@@ -302,6 +308,35 @@ end
 
 function PlaygroundService.Busy(_self: any, model: Model): string?
 	return context.Busy[model]
+end
+
+function PlaygroundService.Damage(
+	_self: any,
+	part: BasePart,
+	kind: number,
+	amount: number,
+	point: Vector3,
+	push: Vector3,
+	by: Player?
+): boolean
+	return props ~= nil and props.Damage(context, part, kind, amount, point, by, push)
+end
+
+function PlaygroundService.Blast(
+	_self: any,
+	center: Vector3,
+	radius: number,
+	damage: number,
+	kind: number,
+	by: Player?
+)
+	if props then
+		props.Blast(context, center, radius, damage, kind, by)
+	end
+end
+
+function PlaygroundService.Structural(_self: any, part: BasePart): boolean
+	return props ~= nil and props.Owns(context, part)
 end
 
 function PlaygroundService.Context(_self: any): Types.Context

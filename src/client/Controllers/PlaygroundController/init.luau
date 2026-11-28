@@ -2,21 +2,16 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Vide = require(ReplicatedStorage.Packages.Vide)
 local Captions = require(script.Captions)
 local Readouts = require(script.Readouts)
 local Smoulder = require(script.Smoulder)
 
 local PlaygroundController = { Name = "PlaygroundController" }
 local captionTag = "SandboxCaption"
-local newsSeconds = 8
 local controllers: { [string]: any } = {}
 local connections: { RBXScriptConnection } = {}
 local captioned: { [Instance]: RBXScriptConnection } = {}
 local watched: { [Model]: { RBXScriptConnection } } = {}
-local news = Vide.source("")
-local stopHeadlines: (() -> ())? = nil
 local alive = false
 
 local routes: { [string]: (model: Model) -> () } = {
@@ -28,20 +23,10 @@ local routes: { [string]: (model: Model) -> () } = {
 	Health = Smoulder.Refresh,
 }
 
-local function report(target: Instance, text: string, at: number)
-	if target:GetAttribute("Npc") == nil or workspace:GetServerTimeNow() - at > newsSeconds then
-		return
-	end
-	local npcs = controllers.NpcController
-	local name = if npcs then npcs:DisplayName(target) else nil
-	news(if name then `{name}: {text}` else text)
-end
-
 local function caption(target: Instance)
 	local text, at = target:GetAttribute("Caption"), target:GetAttribute("CaptionAt")
 	if type(text) == "string" and type(at) == "number" then
 		Captions.Show(target, text, at)
-		report(target, text, at)
 	end
 end
 
@@ -145,22 +130,6 @@ local function follow(folder: Instance)
 	end
 end
 
-local function headlines()
-	local events = controllers.EventController
-	if not events then
-		return
-	end
-	stopHeadlines = Vide.root(function()
-		Vide.effect(function()
-			local list = events:Headlines()
-			local latest = list[1]
-			if type(latest) == "string" and latest ~= "" then
-				news(latest)
-			end
-		end)
-	end)
-end
-
 function PlaygroundController.Init(_self: any, registry: { [string]: any })
 	controllers = registry
 end
@@ -168,7 +137,6 @@ end
 function PlaygroundController.Start(_self: any)
 	alive = true
 	Smoulder.Bind(controllers.FxController)
-	headlines()
 	task.spawn(function()
 		local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 		if not alive then
@@ -203,17 +171,9 @@ function PlaygroundController.Destroy(_self: any)
 	for model in watched do
 		unwatch(model)
 	end
-	if stopHeadlines then
-		stopHeadlines()
-		stopHeadlines = nil
-	end
 	Captions.Destroy()
 	Readouts.Clear()
 	Smoulder.Clear()
-end
-
-function PlaygroundController.GetNews(_self: any): string
-	return news()
 end
 
 return PlaygroundController

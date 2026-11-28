@@ -191,7 +191,7 @@ local function spots(): { [string]: { CFrame } }
 	local playground = context.Services.PlaygroundService
 	local found: { [string]: { CFrame } } = {}
 	if playground and playground.Spots then
-		for _, kind in { "Web", "Den", "Kennel", "Seat", "Watch", "Wander" } do
+		for _, kind in { "Web", "Den", "Kennel", "KennelGate", "KennelNap", "Seat", "Watch", "Wander" } do
 			found[kind] = playground:Spots(kind)
 		end
 	end
@@ -583,6 +583,15 @@ local function whistle(player: Player)
 			brains.Dog.Whistle(context, animal, player)
 		end
 	end
+end
+
+function AnimalService.KennelGateNeeded(_self: any): boolean
+	for _, animal in context.Animals do
+		if animal.Pen.Name == "Dog" and animal.Kind == "Dog" and animal.Data.Free and not animal.Leaving then
+			return true
+		end
+	end
+	return false
 end
 
 local function gate(_player: Player?, _model: Instance?)

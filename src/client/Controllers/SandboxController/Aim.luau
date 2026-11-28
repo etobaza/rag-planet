@@ -21,6 +21,7 @@ export type State = {
 }
 
 local Aim = { FocusRange = 400, FocusEvery = 0.05, FocusAhead = 8 }
+local castLimit = 1000
 
 function Aim.New(): State
 	local params = RaycastParams.new()
@@ -113,7 +114,9 @@ function Aim.Target(state: State, range: number): RaycastResult?
 	end
 	local reach = if exact then exact.Distance else length
 	local radius = Feel.AssistRadius(math.max(0, reach - along), state.Touch)
-	local assisted = workspace:Spherecast(origin, radius, direction * reach, state.Params)
+	local skip = math.max(0, reach - castLimit)
+	local assisted =
+		workspace:Spherecast(origin + direction * skip, radius, direction * (reach - skip), state.Params)
 	if assisted and dynamic(assisted.Instance) then
 		return within(assisted, anchor, range)
 	end

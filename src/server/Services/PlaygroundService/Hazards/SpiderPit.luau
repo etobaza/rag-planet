@@ -96,10 +96,20 @@ function SpiderPit.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		Bed.Lip(model, Vector2.new(hole[1], hole[2]), info.Hole, concrete)
 	end
 	local root = Shape.Root(model)
-	local exit = Shape.At(model, "Exit")
-	local offset = root.CFrame:ToObjectSpace(exit).Position
-	Bed.Truss(model, CFrame.new(offset.X, -depth / 2, offset.Z + 1.9), depth + 0.8)
-	Shape.Spot(context, "Climb", exit)
+	local climbs = Shape.Numbered(model, "Climb")
+	if #climbs > 0 then
+		for _, climb in climbs do
+			Bed.Truss(model, root.CFrame:ToObjectSpace(climb), depth + 0.8)
+		end
+		for _, exit in Shape.Numbered(model, "Exit") do
+			Shape.Spot(context, "Climb", exit)
+		end
+	else
+		local exit = Shape.At(model, "Exit")
+		local offset = root.CFrame:ToObjectSpace(exit).Position
+		Bed.Truss(model, CFrame.new(offset.X, -depth / 2, offset.Z + 1.9), depth + 0.8)
+		Shape.Spot(context, "Climb", exit)
+	end
 	Shape.Spot(context, "Web", Shape.At(model, "Web"))
 	Shape.Area(
 		context,

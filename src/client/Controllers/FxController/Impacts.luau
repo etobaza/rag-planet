@@ -16,6 +16,7 @@ type Surface = "Stone" | "Metal" | "Wood" | "Glass" | "Soil" | "Sand" | "Water" 
 
 local Impacts = {}
 local random = Random.new()
+local hullRed = Color3.fromRGB(200, 58, 48)
 local woodDust = Color3.fromRGB(200, 180, 150)
 local soilDust = Color3.fromRGB(150, 124, 96)
 local metalChips = Color3.fromRGB(150, 152, 158)
@@ -240,6 +241,15 @@ function Impacts.Dig(context: Context, position: Vector3, direction: Vector3, am
 	Emitters.Burst(context, "Dirt", CFrame.lookAt(spot, spot + up), 8)
 	Emitters.Burst(context, "Dust", CFrame.lookAt(spot, spot + up), 2, 0.8, soilDust)
 	context.Audio:Play(Cues.Dig, spot)
+end
+
+function Impacts.Wreckage(context: Context, position: Vector3, _direction: Vector3, amount: number)
+	local total = if context.Settings.Low then math.ceil(amount / 2) else amount
+	for index = 1, total do
+		local flat = random:NextUnitVector() * Vector3.new(1, 0, 1)
+		local launch = flat * random:NextNumber(40, 80) + Vector3.new(0, 45, 0)
+		Pieces.Spawn(context, "Hull", position, launch, 12, if index % 3 == 0 then hullRed else nil)
+	end
 end
 
 return table.freeze(Impacts)

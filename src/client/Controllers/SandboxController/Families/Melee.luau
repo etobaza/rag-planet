@@ -174,7 +174,7 @@ local function contact(
 ): boolean
 	local part = result.Instance
 	local body = Strike.Body(part)
-	if body or not part.Anchored then
+	if body or not part.Anchored or Strike.Breakable(part) then
 		local owner: Instance = body or part.AssemblyRootPart or part
 		if state.Seen[owner] or state.Bodies >= Combat.Bodies(tool) then
 			return false
@@ -365,7 +365,7 @@ local function saw(context: Types.Context, tool: Tools.Tool, now: number)
 		return
 	end
 	local part = result.Instance
-	if Strike.Body(part) or not part.Anchored then
+	if Strike.Body(part) or not part.Anchored or Strike.Breakable(part) then
 		Packets.ToolHit:Fire(tool.Id, part, result.Position, forward)
 		Strike.Push(part, forward, tool.Impulse)
 		Strike.Effect(context, Wire.Goo, result.Position, -forward, 6)

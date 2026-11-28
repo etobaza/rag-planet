@@ -37,12 +37,18 @@ def main():
     phase.add_argument("--merge", action="store_true", help="Merge previously built batches")
     phase.add_argument("--build-only", action="store_true", help="Build and check scratch batches for review")
     parser.add_argument("--update", action="store_true", help="Replace only the named batches in the master")
+    parser.add_argument("--models", help="Replace only these comma-separated models, with --update")
     parser.add_argument("batches", nargs="*")
     options = parser.parse_intermixed_args()
     available = sorted(f[:-3] for f in os.listdir(os.path.join(TOOLS, "batches")) if f.endswith(".py") and not f.startswith("_"))
     if options.update and (not options.batches or options.build_only):
         parser.error("--update requires named batches and a merge")
-    unknown = set(options.batches) - set(available)
+    if options.models and not options.update:
+        parser.error("--models requires --update")
+    known = set(available)
+    if options.merge and options.update:
+        known.update(path.stem for path in Path(SCRATCH).glob("*.blend") if path.with_suffix(".json").is_file())
+    unknown = set(options.batches) - known
     if unknown:
         parser.error(f"unknown batches: {', '.join(sorted(unknown))}")
     batches = list(dict.fromkeys(options.batches)) or available
@@ -60,7 +66,9 @@ def main():
             raise SystemExit(f"batches with defects or errors: {', '.join(failed)}")
     if options.build_only:
         return
-    merge = ["--update", *batches] if options.update else sorted(f[:-6] for f in os.listdir(SCRATCH) if f.endswith(".blend"))
+    merge = ["--update", *batches] if options.update else [batch for batch in available if Path(SCRATCH, batch + ".blend").is_file()]
+    if options.models:
+        merge.extend(("--models", options.models))
     result = subprocess.run([exe, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(TOOLS, "merge_playground.py"), "--", *merge], capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED="0"))
     for line in (result.stdout + result.stderr).splitlines():
         if line.startswith(("[merge", "Traceback", "  File", "Error")):

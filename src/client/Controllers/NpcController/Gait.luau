@@ -42,7 +42,7 @@ local function special(npc: Npc): string?
 		return "Sit"
 	end
 	local state = npc.Humanoid:GetState()
-	if state == Enum.HumanoidStateType.Swimming then
+	if state == Enum.HumanoidStateType.Swimming or npc.Model:GetAttribute("Hazard") == "Water" then
 		return if npc.Speed > NpcLook.MoveAbove then "Swim" else "SwimIdle"
 	end
 	return nil

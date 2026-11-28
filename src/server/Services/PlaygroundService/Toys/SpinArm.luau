@@ -22,6 +22,48 @@ local wake = 120
 local idleSeconds = 10
 local colors = Shape.Colors
 
+type StrikeBox = { Frame: CFrame, HalfSize: Vector3 }
+
+local function strikeBoxes(rotor: Motion.Group): { StrikeBox }
+	local boxes: { StrikeBox } = {}
+	for _, part in rotor.Parts do
+		if part.CanCollide then
+			table.insert(boxes, { Frame = rotor.Pivot:ToObjectSpace(part.CFrame), HalfSize = part.Size / 2 })
+		end
+	end
+	return boxes
+end
+
+local function intersects(position: Vector3, boxes: { StrikeBox }): boolean
+	for _, box in boxes do
+		local at = box.Frame:PointToObjectSpace(position)
+		local half = box.HalfSize
+		local dx, dy, dz =
+			math.max(0, math.abs(at.X) - half.X),
+			math.max(0, math.abs(at.Y) - half.Y),
+			math.max(0, math.abs(at.Z) - half.Z)
+		if dx * dx + dy * dy + dz * dz <= 1.44 then
+			return true
+		end
+	end
+	return false
+end
+
+local function clearBearing(model: Model, rotor: Motion.Group)
+	for _, bearing in model:GetChildren() do
+		local owner = bearing:GetAttribute("Owner") or bearing.Name
+		if bearing:IsA("BasePart") and bearing.CanCollide and (owner == "Hub" or owner == "Column") then
+			for _, part in rotor.Parts do
+				if part.CanCollide then
+					local clearance = Instance.new("NoCollisionConstraint")
+					clearance.Part0, clearance.Part1 = bearing, part
+					clearance.Parent = part
+				end
+			end
+		end
+	end
+end
+
 local function arenaStandIn(model: Model)
 	local side = 2 * 45 * math.tan(math.pi / 8) + 1
 	for index = 0, 7 do
@@ -55,10 +97,10 @@ local function armStandIn(model: Model)
 	local rotor =
 		Shape.Part(model, "Rotor", Vector3.new(76, 2.4, 3), CFrame.new(0, 4.6, 0), colors.Yellow, metal)
 	Shape.Moving(rotor, "Spin", Vector3.yAxis, 0, rotor.CFrame)
-	for _, x in { -36.5, 36.5 } do
+	for index, x in { -36.5, 36.5 } do
 		local pad = Shape.Part(
 			model,
-			"Pads",
+			if index == 1 then "PadLeft" else "PadRight",
 			Vector3.new(3, 3.6, 3.8),
 			CFrame.new(x, 4.6, 0),
 			colors.Red,
@@ -79,19 +121,13 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 	local model = Shape.Spawn(context, "SpinArm", place, context.Root, armStandIn)
 	model.Name = zone.Name
-	local rotor = Motion.Group(model, { "Rotor" })
-	for _, child in model:GetChildren() do
-		if child.Name == "Pads" and child:IsA("BasePart") then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = rotor.Primary
-			weld.Part1 = child
-			weld.Parent = child
-			table.insert(rotor.Parts, child)
-			table.insert(rotor.Rest, child.CFrame)
-		end
-	end
-	local bar = rotor.Primary
-	local barAxis = if bar.Size.X >= bar.Size.Z then Vector3.xAxis else Vector3.zAxis
+	local names = if Shape.Find(model, "Pads")
+		then { "Rotor", "Pads" }
+		else { "Rotor", "PadLeft", "PadRight" }
+	local rotor = Motion.Group(model, names)
+	clearBearing(model, rotor)
+	local boxes = strikeBoxes(rotor)
+	local previous = rotor.Pivot
 	local center = Shape.At(model, "Center").Position
 	local hub = Shape.Find(model, "Hub") or Shape.Root(model)
 	local sweep = CFrame.new(center + Vector3.new(0, 4, 0))
@@ -107,20 +143,26 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local control: Controls.Control
 
 	local function bat(spin: Vector3, now: number)
-		local direction = bar.CFrame:VectorToWorldSpace(barAxis) * Vector3.new(1, 0, 1)
-		if direction.Magnitude < 0.1 then
+		local current = rotor.Primary:GetPivot()
+		local before = previous
+		previous = current
+		if spin.Magnitude < 0.1 then
 			return
 		end
-		direction = direction.Unit
-		local models, people = Crowd.Query(context, sweep, Vector3.new(84, 8, 84), true)
+		local _, angle = before.Rotation:ToObjectSpace(current.Rotation):ToAxisAngle()
+		local steps = math.max(1, math.ceil(math.abs(angle) * reach / 2))
+		local path: { StrikeBox } = table.create(steps * #boxes)
+		for step = 1, steps do
+			local pose = before:Lerp(current, step / steps)
+			for _, box in boxes do
+				table.insert(path, { Frame = pose * box.Frame, HalfSize = box.HalfSize })
+			end
+		end
+		local models, people = Crowd.Query(context, sweep, Vector3.new(84, 11, 84), true)
 		local function check(position: Vector3): Vector3?
 			local offset = (position - center) * Vector3.new(1, 0, 1)
 			local distance = offset.Magnitude
-			if distance > reach + 1.5 or distance < 3 or position.Y - center.Y > 8 then
-				return nil
-			end
-			local across = math.abs(offset.X * direction.Z - offset.Z * direction.X)
-			if across > 2.5 + spin.Magnitude * distance * 0.1 then
+			if distance < 3 or not intersects(position, path) then
 				return nil
 			end
 			local tangent = spin:Cross(offset)
@@ -173,12 +215,13 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		spinning = true
 		token += 1
 		local run = token
+		previous = rotor.Primary:GetPivot()
 		setSpeed(os.clock())
 		hitJob = Jobs.Every(context, "SpinArm", 0.1, function()
 			if run ~= token then
 				return false
 			end
-			bat(bar.AssemblyAngularVelocity, os.clock())
+			bat(rotor.Primary.AssemblyAngularVelocity, os.clock())
 			return true
 		end)
 	end
@@ -205,14 +248,17 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				end
 			end
 			lonely = if near then 0 else lonely + dt
+			if boostUntil > 0 and now >= boostUntil then
+				boostUntil = 0
+				if spinning then
+					setSpeed(now)
+				end
+				control.Enable(true)
+			end
 			if near and not spinning then
 				wakeUp()
 			elseif spinning and lonely > idleSeconds then
 				sleep()
-			elseif spinning and boostUntil > 0 and now >= boostUntil then
-				boostUntil = 0
-				setSpeed(now)
-				control.Enable(true)
 			end
 			return true
 		end)
@@ -244,6 +290,9 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	local function reset()
 		boostUntil = 0
+		lonely = 0
+		operator = nil
+		table.clear(cooldown)
 		control.Enable(true)
 		sleep()
 	end

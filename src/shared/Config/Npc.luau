@@ -267,7 +267,7 @@ return table.freeze({
 	BuryWalk = 25,
 	BuryDrag = 60,
 	BuryDig = 3.5,
-	GraveSpacing = 11,
+	GraveSpacing = 13.6,
 	GraveRows = 4,
 	GraveMax = 16,
 	StraySeconds = table.freeze({ 70, 140 }),

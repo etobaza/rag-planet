@@ -1,5 +1,6 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local Shape = require(script.Parent.Shape)
 
 export type Group = {
@@ -70,10 +71,11 @@ end
 local function attach(group: Group): (Attachment, Attachment)
 	local root = Shape.Root(group.Model)
 	local world = frame(group.Pivot.Position, group.Axis)
-	local a0 = root:FindFirstChild("MotionA0") :: Attachment?
+	local baseName = `MotionA0_{group.Primary.Name}`
+	local a0 = root:FindFirstChild(baseName) :: Attachment?
 	if not a0 then
 		local made = Instance.new("Attachment")
-		made.Name = "MotionA0"
+		made.Name = baseName
 		made.Parent = root
 		a0 = made
 	end
@@ -98,7 +100,8 @@ local function free(group: Group)
 	group.Live = true
 	for index, part in group.Parts do
 		part.CFrame = group.Rest[index]
-		part.Massless = index > 1 and part:GetAttribute("Owner") ~= nil
+		part.Massless = index > 1
+			and (part:GetAttribute("Owner") ~= nil or part:FindFirstChild("RailWheel") ~= nil)
 		part.Anchored = false
 	end
 	pcall(group.Primary.SetNetworkOwner, group.Primary, nil)
@@ -164,11 +167,38 @@ function Motion.Loose(group: Group)
 	hinge(group).ActuatorType = Enum.ActuatorType.None
 end
 
-function Motion.Slide(group: Group, offset: number, speed: number)
+function Motion.Slide(group: Group, offset: number, speed: number, limit: number?)
 	local constraint = slider(group)
+	if limit then
+		constraint.LimitsEnabled = true
+		constraint.LowerLimit = 0
+		constraint.UpperLimit = limit
+	end
 	constraint.ActuatorType = Enum.ActuatorType.Servo
 	constraint.Speed = speed
 	constraint.TargetPosition = offset
+end
+
+function Motion.RollWheels(group: Group, radius: number?)
+	for _, part in group.Parts do
+		if not part.Name:match("^Wheel") or part:GetAttribute("Motion") ~= "Spin" then
+			continue
+		end
+		local original = part:FindFirstChild("MotionWeld")
+		if not original then
+			continue
+		end
+		local pivot = part:GetPivot()
+		original:Destroy()
+		local wheel = Instance.new("Weld")
+		wheel.Name = "RailWheel"
+		wheel.C0 = group.Primary.CFrame:ToObjectSpace(pivot)
+		wheel.C1 = part.CFrame:ToObjectSpace(pivot)
+		wheel.Part0, wheel.Part1 = group.Primary, part
+		wheel:SetAttribute("Radius", radius or part.Size.Y / 2)
+		wheel.Parent = part
+	end
+	CollectionService:AddTag(group.Model, "RailWheels")
 end
 
 function Motion.Drift(group: Group)

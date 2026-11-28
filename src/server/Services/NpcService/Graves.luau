@@ -40,9 +40,14 @@ function Graves.Slot(yard: CFrame): CFrame
 	return yard * CFrame.new(x, 0, z)
 end
 
-function Graves.Make(folder: Instance, yard: CFrame, epitaph: string): Model
+function Graves.Make(folder: Instance, yard: CFrame, epitaph: string, headless: boolean): Model
 	local slot = Graves.Slot(yard)
 	next += 1
+	for index = #made, 1, -1 do
+		if not made[index].Parent then
+			table.remove(made, index)
+		end
+	end
 	local old = made[1]
 	if #made >= NpcConfig.GraveMax and old then
 		table.remove(made, 1)
@@ -64,6 +69,7 @@ function Graves.Make(folder: Instance, yard: CFrame, epitaph: string): Model
 	stone.Parent = model
 	model.PrimaryPart = mound
 	model:SetAttribute("Epitaph", epitaph)
+	model:SetAttribute("Headless", headless)
 	model.Parent = folder
 	table.insert(made, model)
 	return model

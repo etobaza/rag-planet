@@ -60,8 +60,13 @@ function Honey.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local model = Shape.Spawn(context, "HoneyBed", Shape.Place(context, zone), context.Root, standIn)
 	model.Name = zone.Name
 	local root = Shape.Root(model)
-	local box, size = Bed.Over(model, poolW, poolD, -0.5, 2.5)
-	local sensor = Shape.Sensor(model, "Sensor", Vector3.new(poolW, 2.5, poolD), CFrame.new(0, 1.25, 0))
+	local liquid = Shape.Need(model, "Honey")
+	local exits = Shape.Numbered(model, "Exit")
+	local surface = Shape.At(model, "Surface").Position.Y - root.Position.Y
+	local box, size = Bed.Over(model, liquid.Size.X, liquid.Size.Z, -0.5, surface + 2.6)
+	local press, pressSize = Bed.Over(model, liquid.Size.X, liquid.Size.Z, 0, surface + 2.6)
+	local sensor = Shape.Sensor(model, "Sensor", pressSize, root.CFrame:ToObjectSpace(press))
+	Shape.Liquid(liquid, "Honey")
 	Shape.Area(
 		context,
 		zone.Name,
@@ -114,13 +119,29 @@ function Honey.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Sound = root,
 		Loop = nil,
 		People = true,
+		PlayerInside = function(part)
+			local at = box:PointToObjectSpace(part.Position)
+			return math.abs(at.X) < size.X / 2 and math.abs(at.Z) < size.Z / 2
+		end,
 		Slow = 0.2,
 		Sink = 0.35,
 		Keep = false,
 		Enter = enter,
 		Step = step,
 		Exit = function(_bed: Bed.Bed, victim: Bed.Victim): Vector3
-			return Bed.Edge(box, size, victim.Torso.Position, 4)
+			if #exits > 0 then
+				local closest = exits[1].Position
+				for index = 2, #exits do
+					local at = exits[index].Position
+					if
+						(victim.Torso.Position - at).Magnitude < (victim.Torso.Position - closest).Magnitude
+					then
+						closest = at
+					end
+				end
+				return closest + Vector3.yAxis * 0.7
+			end
+			return Bed.Edge(box, size, victim.Torso.Position, 4) + Vector3.new(0, 0.55, 0)
 		end,
 	})
 	return {

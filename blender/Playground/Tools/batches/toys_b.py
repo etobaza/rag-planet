@@ -1,6 +1,11 @@
 import math
 
+import bmesh
 from propkit import beam, box, cyl, lathe, model, prism, ring, rock, rod, span, sphere, sweep, torus, wheel
+from park_stations import target_board
+from sedan_donor import build_crash_car
+from rocket_albedo import HEIGHT as ROCKET_HEIGHT, atlas as rocket_atlas, uv as rocket_uv
+from train_donor import build_train
 
 
 def shrink(points, distance, floor=None):
@@ -29,213 +34,187 @@ def shrink(points, distance, floor=None):
     return result
 
 
-def car_wheel(part, centre, radius, width, side):
-    tire = lathe([(radius * 0.55, -width / 2), (radius * 0.9, -width / 2), (radius, -width * 0.3), (radius, width * 0.3), (radius * 0.9, width / 2), (radius * 0.55, width / 2)], center=centre, axis="X", seg=20, closed=True)
-    hub = cyl((centre[0] + side * 0.05, centre[1], centre[2]), radius * 0.62, width * 0.7, axis="X", seg=20)
-    cap = cyl((centre[0] + side * 0.2, centre[1], centre[2]), radius * 0.25, width * 0.7, axis="X", seg=12)
-    part.add(tire, hub, cap)
-
-
 @model
 def Rocket(m):
-    body = m.part("Body", "White")
-    body.add(cyl((0, 7.8, 0), 1.6, 10.6, seg=24))
-    body.add(ring((0, 2.9, 0), 1.75, 1.4, 0.6, seg=24))
-    nose = m.part("Nose", "Red", color=(196, 44, 36))
-    nose.add(lathe([(1.62, 12.9), (1.55, 14.2), (1.3, 15.5), (0.9, 16.6), (0.45, 17.3), (0, 17.7)], seg=24))
-    nose.add(ring((0, 8.2, 0), 1.75, 1.4, 0.7, seg=24))
-    for index in range(4):
-        nose.add(prism([(1.45, 2.7), (3.6, 0.0), (3.6, 1.3), (1.45, 6.4)], -0.18, 0.18, axis="X", rot=(0, 45 + index * 90, 0)))
-    nozzle = m.part("Nozzle", "SteelDark", shadow=False)
-    nozzle.add(lathe([(0, 0.7), (1.3, 0.6), (1.2, 1.2), (1.0, 2.0), (0.9, 2.9), (0, 2.9)], seg=20))
-    nozzle.cut(lathe([(0, 0.3), (1.1, 0.3), (0.95, 1.1), (0.5, 1.7), (0, 1.8)], seg=20))
-    window = m.part("Window", "Glass", collide="None", transparency=0.2, shadow=False)
-    window.add(cyl((0, 11.2, -1.55), 0.55, 0.5, axis="Z", seg=16))
-    trim = m.part("Trim", "SteelDark", collide="None", shadow=False)
-    trim.add(ring((0, 11.2, -1.75), 0.75, 0.5, 0.3, axis="Z", seg=16))
-    m.collide("Body", (0, 8.5, 0), (3.2, 15, 3.2))
-    m.collide("Nose", (0, 1.4, 0), (6.4, 2.8, 6.4))
-    m.marker("Seat", (0, 9.2, -2.1))
-    m.marker("Strap", (0, 7.2, -1.8))
-    m.marker("Exhaust", (0, 0.4, 0), look=(0, -1, 0), up=(0, 0, -1))
+    atlas = rocket_atlas()
+    hull = m.part("Body", "White", texture=atlas)
+    profile = [
+        (2.54, 1.57), (2.72, 1.78), (2.84, 2.39), (2.84, 5.20),
+        (2.84, 8.00), (2.82, 11.75), (2.78, 15.87), (2.71, 19.13),
+        (2.62, 21.15), (2.48, 22.39), (2.37, 22.77), (2.16, 23.55),
+        (1.83, 24.40), (1.38, 25.30), (.90, 26.15), (.48, 26.85),
+        (.22, 27.18), (.045, ROCKET_HEIGHT),
+    ]
+    hull.add(rocket_uv(lathe(profile, seg=32), "Shell"))
+
+    fins = m.part("Fins", "Red", texture=atlas)
+    mounts = m.part("LandingShoes", "SteelDark", texture=atlas, collide="None")
+    for angle in (-90, 0, 90):
+        fin = prism([(2.58, 2.64), (2.71, 9.45), (3.21, 8.92), (4.90, 2.12),
+                     (4.99, 1.02), (4.71, .69), (4.32, .74), (3.71, 2.50)],
+                    -.19, .19, axis="X", rot=(0, angle, 0), split=False)
+        bmesh.ops.bevel(fin, geom=list(fin.edges), offset=.10, segments=1, affect="EDGES")
+        fins.add(rocket_uv(fin, "Red", (.65, 9.5)))
+        offset = math.radians(angle)
+        x, z = math.sin(offset), math.cos(offset)
+        shoe = box((x*4.63, .72, z*4.63), (1.12, .51, 1.12), bevel=.13, rot=(0, angle, 0))
+        mounts.add(rocket_uv(shoe, "Graphite", (.44, 1.05)))
+        m.collide("Fins", (x*4.11, 1.66, z*4.11), (.42, 1.54, 1.42), rot=(0, angle, 0))
+        m.collide("Fins", (x*3.39, 5.03, z*3.39), (.40, 4.88, 1.0), rot=(0, angle, 0))
+
+    nozzle = m.part("Nozzle", "SteelDark", texture=atlas)
+    section = [(1.30, .26), (1.61, .26), (1.74, .47), (1.64, .82), (1.37, 1.34),
+               (1.28, 1.65), (1.64, 1.65), (1.64, 1.84), (1.06, 1.84),
+               (1.09, 1.41), (1.27, .73)]
+    nozzle.add(rocket_uv(lathe(section, seg=24, closed=True), "Graphite", (.26, 1.85)))
+    m.collide("Nozzle", (0, .80, 0), (2.34, .97, 2.34))
+
+    ports = m.part("Trim", "Steel", texture=atlas, collide="None", union=False)
+    windows = m.part("Window", "Glass", texture=atlas, material="Glass", collide="None",
+                     transparency=.08, shadow=False)
+    for y, z in [(9.56, -2.83), (13.43, -2.81), (17.30, -2.76)]:
+        rim = lathe([(.61, -.22), (.70, -.15), (.72, .11), (.60, .24), (.48, .24),
+                     (.47, -.13)], center=(0, y, z), axis=(0, 0, -1), seg=20, closed=True)
+        ports.add(rocket_uv(rim, "Steel", (y-.73, y+.73)))
+        pane = lathe([(.46, -.16), (.47, .175), (.425, .226)], center=(0, y, z),
+                     axis=(0, 0, -1), seg=20)
+        windows.add(rocket_uv(pane, "Window", (y-.48, y+.48)))
+
+    seat = m.part("Harness", "SteelDark", texture=atlas, collide="None", union=False)
+    def seat_shape(mesh, tile):
+        seat.add(rocket_uv(mesh, tile, (2.8, 8.4)))
+
+    seat_shape(box((0, 5.82, -2.94), (2.85, 3.7, .60), bevel=.18), "Graphite")
+    seat_shape(box((0, 5.95, -3.27), (2.58, 2.61, .42), bevel=.21), "Seat")
+    seat_shape(box((0, 7.56, -3.27), (1.77, .73, .39), bevel=.17), "Seat")
+    seat_shape(box((0, 4.53, -3.70), (3.38, .58, 1.72), bevel=.24), "Seat")
+    seat_shape(box((0, 3.17, -4.50), (2.83, .36, 1.20), bevel=.10), "Graphite")
+    for side in (-1, 1):
+        x = side * 1.56
+        seat_shape(beam((x, 4.57, -3.12), (x, 3.24, -4.52), .34, .31, bevel=.045), "Steel")
+        rail = sweep([(side*2.25, 4.48, -4.43), (side*2.25, 5.72, -4.76),
+                      (side*2.25, 7.15, -4.23), (side*2.20, 7.23, -3.21)], .18, sides=10)
+        seat_shape(rail, "Ochre")
+        seat_shape(rod((side*1.45, 4.78, -2.71), (side*2.25, 4.83, -4.54),
+                       .14, seg=10), "Graphite")
+        seat_shape(rod((side*1.09, 7.23, -3.03), (side*2.22, 7.23, -3.25),
+                       .14, seg=10), "Graphite")
+
+    for bottom, top, width, cross in [
+        (1.88, 8.0, 5.15, 2.35), (8.0, 15.87, 5.10, 2.32), (15.87, 21.15, 4.80, 2.15),
+        (21.15, 23.50, 4.01, 1.83), (23.50, 25.30, 2.66, 1.12), (25.30, 27.10, 1.18, .56),
+    ]:
+        for angle in (0, 90):
+            m.collide("Body", (0, (bottom+top)/2, 0), (width, top-bottom, cross), rot=(0, angle, 0))
+    m.marker("Seat", (0, 5.60, -4.05))
+    m.marker("Strap", (0, 6.00, -4.05))
+    m.marker("Exhaust", (0, .22, 0), look=(0, -1, 0), up=(0, 0, -1))
 
 
 @model
 def RocketPad(m):
-    pad = m.part("Pad", "Concrete")
-    pad.add(box((0, 0.6, 0), (22, 1.2, 22), bevel=0.25))
-    pad.add(box((0, 1.4, 0), (14, 0.6, 14), bevel=0.15))
-    plate = m.part("Plate", "Plate", shadow=False)
-    plate.add(cyl((0, 1.85, 0), 4.2, 0.5, seg=28))
-    gantry = m.part("Gantry", "Orange", color=(204, 78, 36))
-    gx = 8.5
+    atlas = rocket_atlas()
+    pad = m.part("Pad", "Concrete", texture=atlas)
+    pad.add(rocket_uv(box((0, .52, 0), (23.55, 1.04, 23.55), bevel=.27), "Deck"))
+    m.collide("Pad", (0, .48, 0), (23.4, .96, 23.4))
+    plate = m.part("Plate", "SteelDark", texture=atlas, shadow=False)
+    plate.add(rocket_uv(lathe([(4.32, .93), (4.40, 1.03), (4.33, 1.25), (4.14, 1.39),
+                               (2.11, 1.39), (1.95, 1.19), (1.95, .93)], seg=32, closed=True),
+                        "Graphite", (.90, 1.43)))
+    m.collide("Plate", (0, 1.16, 0), (5.95, .43, 5.95))
+    for x, z in ((-4.63, 0), (4.63, 0), (0, 4.63)):
+        plate.add(rocket_uv(box((x, 1.445, z), (1.38, .89, 1.38), bevel=.13),
+                            "Graphite", (1.0, 1.91)))
+        m.collide("Plate", (x, 1.44, z), (1.25, .88, 1.25))
+
+    gx = 8.69
+    pivot = (6.78, 23.45, 0)
+    tower = m.part("Gantry", "SteelDark", texture=atlas, union=False)
+    def structure(mesh):
+        tower.add(rocket_uv(mesh, "Graphite", (1.0, 27.3)))
+
+    structure(box((gx, 1.57, 0), (4.15, 1.25, 4.02), bevel=.15))
+    h = 1.40
+    levels = (2.1, 6.78, 11.41, 16.10, 20.78, 25.08)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            gantry.add(box((gx + sx * 1.6, 15.0, sz * 1.6), (0.7, 28.0, 0.7)))
-    for level in range(1, 8):
-        y = 1.6 + level * 3.6
-        for sz in (-1, 1):
-            gantry.add(box((gx, y, sz * 1.6), (3.9, 0.5, 0.5)))
-        for sx in (-1, 1):
-            gantry.add(box((gx + sx * 1.6, y, 0), (0.5, 0.5, 3.9)))
-    gantry.add(box((gx, 29.1, 0), (4.6, 0.6, 4.6), bevel=0.1))
-    gantry.add(box((gx, 1.9, 0), (4.6, 0.6, 4.6), bevel=0.1))
-    deck = m.part("Decks", "Plate", shadow=False)
-    for y in (9.2, 16.4, 23.6):
-        deck.add(box((gx, y + 0.35, 0), (3.6, 0.2, 3.6)))
-    arm = m.part("Arm", "Orange", color=(204, 78, 36), collide="Boxes", motion="Hinge", axis=(0, 1, 0), pivot=(gx - 1.6, 22.0, 0), travel=70)
-    arm.add(box((gx - 4.2, 22.0, 0), (5.4, 0.8, 1.0), bevel=0.1))
-    arm.add(cyl((gx - 1.6, 22.0, 0), 0.6, 1.6, seg=12))
-    arm.add(box((gx - 6.7, 22.0, 0), (0.6, 1.8, 2.6), bevel=0.08))
-    clamps = m.part("Clamps", "Yellow", shadow=False)
-    for angle in (0, 90, 180, 270):
-        rad = math.radians(angle)
-        clamps.add(box((math.sin(rad) * 2.6, 2.4, math.cos(rad) * 2.6), (1.0, 1.6, 1.0), bevel=0.12, rot=(0, angle, 0)))
-    m.collide("Pad", (0, 0.85, 0), (22, 1.7, 22))
-    m.collide("Gantry", (gx, 15, 0), (4.0, 28, 4.0))
-    m.collide("Arm", (gx - 4.2, 22, 0), (5.4, 0.8, 1))
-    m.marker("Mount", (0, 2.1, 0))
-    m.marker("Control", (14, 0, -10))
+            structure(box((gx+sx*h, 13.65, sz*h), (.55, 23.27, .55), bevel=.055))
+            m.collide("Gantry", (gx+sx*h, 13.4, sz*h), (.54, 23.1, .54))
+        for y in levels:
+            structure(box((gx+sx*h, y, 0), (.42, .33, 2.72), bevel=.037))
+            structure(box((gx, y+.038, sx*h), (2.72, .34, .45), bevel=.043))
+        for index, (bottom, top) in enumerate(zip(levels, levels[1:])):
+            side = 1 if index % 2 else -1
+            structure(beam((gx+side*(h-.21), bottom+.14, sx*h+.027), (gx-side*(h-.20), top-.14, sx*h+.027),
+                           .32, .27, bevel=.034))
+            structure(beam((gx+sx*h+.032, bottom+.14, -side*(h-.25)), (gx+sx*h+.032, top-.11, side*(h-.26)),
+                           .31, .29, bevel=.036))
+    structure(box((gx, 25.23, 0), (3.88, .47, 3.70), bevel=.11))
+    structure(box((8.05, 23.45, 0), (1.1, 1.79, 1.61), bevel=.15))
+    for y in (22.41, 24.43):
+        structure(box((7.44, y, 0), (1.88, .37, 1.48), bevel=.09))
+    structure(cyl((pivot[0], 23.42, 0), .17, 2.21, seg=16, bevel=.029))
+    m.collide("Gantry", (gx, 1.55, 0), (4.1, 1.20, 4.0))
+    m.collide("Gantry", (gx, 25.23, 0), (3.80, .43, 3.63))
+
+    access = m.part("Boarding", "SteelDark", texture=atlas, union=False)
+    def stair(mesh, tile="Steel"):
+        access.add(rocket_uv(mesh, tile, (1.04, 6.3)))
+
+    stairs = [(-10.89, 1.015)]
+    for index in range(6):
+        y, z = 1.46 + index*.56, -10.89 + index*.77
+        stairs += [(z, y), (z+.77, y)]
+        m.collide("Boarding", (0, (y+1.03)/2, z+.385), (3.27, y-1.03, .77))
+    stairs += [(-6.27, 4.66), (-5.43, 4.66), (-5.43, 1.015)]
+    stair(prism(stairs, -1.65, 1.65, axis="X"), "Graphite")
+    m.collide("Boarding", (0, 2.845, -5.85), (3.27, 3.63, .84))
+    for side in (-1, 1):
+        for z, y in ((-10.47, 1.44), (-8.16, 3.13), (-5.93, 4.61)):
+            stair(rod((side*1.57, y-.23, z), (side*1.57, y+1.63, z), .135, seg=10), "Ochre")
+        stair(sweep([(side*1.57, 3.04, -10.47), (side*1.57, 4.73, -8.16),
+                     (side*1.57, 6.21, -5.93), (side*1.57, 6.22, -5.57)], .134, sides=10), "Ochre")
+
+    rail = m.part("TowerRail", "Yellow", texture=atlas, collide="None", union=False)
+    for height in (25.98, 26.73):
+        for side in (-1, 1):
+            rail.add(rocket_uv(rod((gx-1.13, height, side*1.18), (gx+1.13, height, side*1.18),
+                                   .098, seg=10), "Ochre", (25.12, 26.85)))
+            rail.add(rocket_uv(rod((gx+side*1.13, height+.027, -1.18),
+                                   (gx+side*1.13, height+.027, 1.18), .094, seg=10),
+                               "Ochre", (25.12, 26.85)))
+    for sign in (-1, 1):
+        for side in (-1, 1):
+            x, z = gx+sign*1.13, side*1.18
+            rail.add(rocket_uv(rod((x, 25.40, z), (x, 26.80, z), .127, seg=10),
+                               "Ochre", (25.12, 26.85)))
+
+    arm = m.part("Arm", "SteelDark", texture=atlas, motion="Hinge", axis=(0, 1, 0), pivot=pivot, travel=80)
+    def linkage(piece, tile="Graphite"):
+        arm.add(rocket_uv(piece, tile, (22.6, 24.29)))
+
+    linkage(ring(pivot, .52, .328, 1.1, seg=20), "Ochre")
+    linkage(prism([(3.58, -.50), (5.70, -.315), (6.43, -.30), (6.50, -.20), (6.50, .21),
+                   (6.43, .30), (5.70, .315), (3.58, .51)],
+                  23.19, 23.72, axis="Y", split=False))
+    linkage(box((3.56, 23.46, 0), (.82, 1.15, 1.76), bevel=.17))
+    for side in (-1, 1):
+        linkage(box((3.13, 23.46, side*.79), (.64, .70, .35), bevel=.073), "Ochre")
+    m.collide("Arm", (5.04, 23.45, 0), (2.92, .51, .59))
+    m.collide("Arm", (3.58, 23.46, 0), (.72, .98, 1.61))
+    m.marker("Mount", (0, 1.44, 0))
+    m.marker("Control", (-8.25, 0, -9.1))
+    m.marker("Board", (0, 1.1, -10.25))
 
 
 @model
 def CrashCar(m):
-    cabin = [(4.8, 3.3), (3.6, 5.3), (-0.8, 5.4), (-3.0, 3.3)]
-    body = m.part("Body", "Yellow", color=(240, 196, 40))
-    body.add(prism([(-7.0, 1.0), (7.0, 1.0), (7.15, 2.0), (6.9, 3.2), (4.8, 3.45), (-3.0, 3.45), (-6.6, 3.2), (-7.15, 2.2)], -3.4, 3.4, axis="X"))
-    for z in (-4.4, 4.4):
-        body.cut(cyl((0, 1.45, z), 1.75, 8, axis="X", seg=20))
-    body.add(prism([(3.75, 5.0), (3.5, 5.48), (-0.9, 5.58), (-0.65, 5.1)], -3.1, 3.1, axis="X"))
-    for sx in (-1, 1):
-        body.add(beam((sx * 2.98, 3.3, 4.7), (sx * 2.98, 5.3, 3.55), 0.4, 0.4, up=(1, 0, 0)))
-        body.add(box((sx * 2.98, 4.4, 0.75), (0.4, 2.3, 0.45)))
-    glass = m.part("Glass", "Glass", collide="None", transparency=0.45, shadow=False)
-    glass.add(prism(cabin, -2.95, 2.95, axis="X", split=False))
-    trim = m.part("Trim", "Black", shadow=False)
-    for z in (-7.25, 7.25):
-        trim.add(box((0, 1.7, z), (6.6, 0.8, 0.6), bevel=0.15))
-    for sx in (-1, 1):
-        trim.add(box((sx * 3.42, 1.4, 0), (0.3, 0.5, 4.6)))
-        trim.add(box((sx * 3.2, 3.8, -2.4), (0.7, 0.35, 0.6), bevel=0.08))
-        trim.add(cyl((sx * 3.5, 2.6, -1.2), 0.5, 0.32, axis="X", seg=14))
-        trim.add(cyl((sx * 3.5, 2.6, 2.6), 0.5, 0.32, axis="X", seg=14))
-    trim.add(box((0, 2.35, -7.15), (3.0, 0.7, 0.3)))
-    lamps = m.part("Lamps", "Neon", material="Neon", color=(255, 246, 220), collide="None", shadow=False)
-    for sx in (-1, 1):
-        lamps.add(box((sx * 2.5, 2.6, -7.05), (1.2, 0.5, 0.4)))
-    tail = m.part("Tail", "Neon", material="Neon", color=(220, 30, 30), collide="None", shadow=False)
-    for sx in (-1, 1):
-        tail.add(box((sx * 2.6, 2.7, 7.05), (1.0, 0.45, 0.4)))
-    seats = m.part("Seats", "Fabric", color=(50, 52, 58), collide="None", shadow=False)
-    for sx in (-1.3, 1.3):
-        seats.add(box((sx, 3.65, 0.4), (1.6, 0.6, 1.8)))
-        seats.add(box((sx, 4.45, 1.3), (1.5, 1.5, 0.4), rot=(-10, 0, 0)))
-    seats.add(box((0, 3.65, 3.0), (4.8, 0.6, 1.4)))
-    seats.add(box((0, 3.8, -1.9), (5.0, 0.6, 0.7)))
-    seats.add(torus((-1.3, 4.3, -1.3), 0.55, 0.1, axis=(0, 0.5, 0.86), seg=16, sides=6))
-    wheels = {}
-    for name, x, z in (("WheelFL", -3.05, -4.4), ("WheelFR", 3.05, -4.4), ("WheelRL", -3.05, 4.4), ("WheelRR", 3.05, 4.4)):
-        part = m.part(name, "Rubber", collide="Boxes", motion="Spin", axis=(1, 0, 0), pivot=(x, 1.4, z), shadow=False)
-        car_wheel(part, (x, 1.4, z), 1.4, 1.0, 1 if x > 0 else -1)
-        m.collide(name, (x, 1.4, z), (1.0, 2.8, 2.8))
-        wheels[name] = part
-    m.collide("Body", (0, 2.2, 0), (6.8, 2.4, 14.2))
-    m.collide("Body", (0, 4.4, 0.9), (6.0, 2.0, 7.2))
-    m.marker("Seat", (-1.3, 3.6, 0.4))
-    m.marker("Windscreen", (-1.3, 4.4, -2.3), look=(0, 0.35, -0.94))
-    m.marker("Front", (0, 2.0, -7.6))
-
-
-@model
-def CrashWall(m):
-    block = m.part("Block", "Concrete")
-    block.add(box((0, 5.0, 1.8), (26, 10, 4.4), bevel=0.3))
-    block.add(box((0, 0.4, 1.0), (28, 0.8, 7.0), bevel=0.15))
-    pad = m.part("Pad", "Yellow", color=(242, 190, 30))
-    for index in range(6):
-        x = -10.0 + index * 4.0
-        pad.add(cyl((x, 3.85, -1.85), 1.9, 6.1, seg=20, bevel=0.25))
-    stripes = m.part("Stripes", "Black", collide="None", shadow=False)
-    for index in range(7):
-        x = -11.4 + index * 3.8
-        stripes.add(box((x, 7.9, -0.5), (1.2, 1.8, 0.3), rot=(0, 0, 35)))
-    for index in range(6):
-        x = -10.0 + index * 4.0
-        stripes.add(ring((x, 5.6, -1.85), 2.1, 1.8, 0.7, seg=20))
-    m.collide("Block", (0, 5, 1.8), (26, 10, 4.4))
-    m.collide("Pad", (0, 3.85, -1.85), (24, 6.1, 3.8))
-    m.marker("Face", (0, 4.0, -3.9))
-
-
-@model
-def CrashRail(m):
-    bed = m.part("Bed", "Paving", color=(150, 148, 142))
-    bed.add(box((0, 0.25, 0), (12, 0.5, 32)))
-    guide = m.part("Guide", "Steel")
-    guide.add(box((0, 0.6, 0), (0.6, 0.4, 32)))
-    guide.add(box((0, 0.95, 0), (0.35, 0.5, 32)))
-    lines = m.part("Lines", "White", collide="None", shadow=False)
-    for sx in (-1, 1):
-        lines.add(box((sx * 5.4, 0.57, 0), (0.45, 0.16, 32)))
-    for index in range(4):
-        lines.add(box((0, 0.57, -12 + index * 8), (2.4, 0.16, 0.4)))
-    m.collide("Bed", (0, 0.25, 0), (12, 0.5, 32))
-    m.marker("Start", (0, 0.5, 16))
-    m.marker("End", (0, 0.5, -16))
+    build_crash_car(m)
 
 
 @model
 def Train(m):
-    chassis = m.part("Chassis", "SteelDark")
-    chassis.add(box((0, 3.0, 0), (7.6, 1.2, 32), bevel=0.15))
-    for z in (-10.0, 10.0):
-        chassis.add(box((0, 2.0, z), (6.4, 1.2, 7.2)))
-        for sx in (-1, 1):
-            chassis.add(box((sx * 3.35, 1.6, z), (0.5, 1.4, 7.6)))
-    for sx in (-1, 1):
-        chassis.add(box((sx * 3.2, 2.0, 0), (0.6, 1.2, 8.0)))
-    body = m.part("Body", "Blue", color=(28, 74, 140))
-    body.add(box((0, 7.2, -11.6), (8.4, 7.4, 8.8), bevel=0.3))
-    body.add(box((0, 6.6, 4.6), (7.2, 6.2, 23.8), bevel=0.3))
-    body.add(box((0, 10.4, 4.6), (6.0, 1.4, 23.0), bevel=0.3))
-    body.cut(box((0, 8.8, -16.2), (6.8, 2.4, 1.2)))
-    for sx in (-1, 1):
-        body.cut(box((sx * 4.3, 8.8, -11.2), (1.2, 2.4, 5.6)))
-    cab_roof = m.part("Roof", "White")
-    cab_roof.add(box((0, 11.25, -11.6), (8.6, 0.9, 9.0), bevel=0.3))
-    cab_roof.add(box((0, 4.3, 0), (8.2, 0.7, 32.4)))
-    glass = m.part("Glass", "Glass", collide="None", transparency=0.4, shadow=False)
-    glass.add(box((0, 8.8, -11.6), (8.1, 2.5, 8.5)))
-    wheels = m.part("Wheels", "Steel", shadow=False)
-    for z in (-12.2, -7.8, 7.8, 12.2):
-        for sx in (-1, 1):
-            wheels.add(cyl((sx * 2.55, 1.4, z), 1.4, 0.5, axis="X", seg=18))
-            wheels.add(cyl((sx * 2.25, 1.4, z), 1.55, 0.2, axis="X", seg=18))
-        wheels.add(cyl((0, 1.4, z), 0.3, 5.2, axis="X", seg=10))
-    plow = m.part("Plow", "Yellow")
-    plow.add(prism([(-17.6, 0.5), (-16.0, 0.5), (-16.0, 3.6), (-16.6, 3.6)], -3.8, 3.8, axis="X"))
-    plow.add(box((0, 3.0, 16.4), (6.0, 1.0, 1.0), bevel=0.15))
-    plow_stripes = m.part("PlowStripes", "Black", collide="None", shadow=False)
-    for index in range(4):
-        x = -3.0 + index * 2.0
-        plow_stripes.add(box((x, 2.0, -17.0), (0.9, 2.6, 0.6), rot=(-25, 0, 35)))
-    lamps = m.part("Lamps", "Neon", material="Neon", color=(255, 244, 214), collide="None", shadow=False)
-    for sx in (-1, 1):
-        lamps.add(cyl((sx * 2.6, 5.6, -16.15), 0.5, 0.7, axis="Z", seg=14))
-    lamps.add(cyl((0, 10.65, -16.15), 0.4, 0.7, axis="Z", seg=14))
-    fittings = m.part("Fittings", "Steel", collide="None", shadow=False)
-    fittings.add(cyl((0, 12.2, -9.6), 0.35, 1.2, seg=10))
-    fittings.add(cyl((0.6, 12.85, -9.6), 0.3, 1.6, axis="X", seg=10))
-    fittings.add(cyl((-1.6, 11.6, 8.0), 0.7, 1.6, seg=14))
-    for sx in (-1, 1):
-        fittings.add(box((sx * 3.7, 6.6, 4.6), (0.3, 0.5, 22.0)))
-    m.collide("Chassis", (0, 2.6, 0), (7.6, 2.4, 32))
-    m.collide("Body", (0, 7.6, -11.6), (8.6, 8.2, 9.0))
-    m.collide("Body", (0, 7.0, 4.6), (7.2, 7.4, 23.8))
-    m.collide("Plow", (0, 2.0, -16.8), (7.6, 3.0, 1.6))
-    m.marker("Front", (0, 3.0, -18.0))
-    m.marker("Horn", (0, 12.9, -9.6))
-    m.marker("Seat", (-2.0, 7.0, -11.0))
+    build_train(m)
 
 
 @model
@@ -270,7 +249,7 @@ def TunnelShed(m):
     for sx in (-1, 1):
         walls.add(box((sx * 11.0, 6.0, 0), (2.2, 12.0, 44.0)))
         walls.add(box((sx * 11.3, 0.4, 0), (3.0, 0.8, 44.6)))
-    roof = m.part("Roof", "Steel", material="CorrodedMetal", color=(120, 112, 104))
+    roof = m.part("Roof", "Brick")
     roof.add(prism([(x, y + 11.6) for x, y in arch(12.4, 11.6)], -22.6, 22.6, axis="Z"))
     portal = m.part("Portal", "Concrete")
     for sz in (-1, 1):
@@ -288,95 +267,149 @@ def TunnelShed(m):
 
 @model
 def TargetBoard(m):
-    centre = (0, 10.0, 0)
-    stand = m.part("Stand", "Wood")
-    for sx in (-1, 1):
-        stand.add(beam((sx * 6.0, 0.0, 2.6), (sx * 7.6, 10.0, 0.9), 0.8, 0.8, up=(1, 0, 0)))
-        stand.add(beam((sx * 6.0, 0.0, -1.6), (sx * 7.6, 10.0, -0.1), 0.8, 0.8, up=(1, 0, 0)))
-        stand.add(box((sx * 7.6, 10.0, 0.4), (1.2, 1.6, 2.6), bevel=0.12))
-    stand.add(box((0, 2.0, 0.5), (13.0, 0.7, 0.7)))
-    back = m.part("Back", "WoodDark", collide="Boxes", motion="Hinge", axis=(1, 0, 0), pivot=centre, travel=8)
-    back.add(cyl((0, 10.0, 0.25), 7.4, 0.5, axis="Z", seg=40))
-    back.add(cyl(centre, 0.45, 14.4, axis="X", seg=12))
-    colours = {1: "Red", 2: "White", 3: "Red", 4: "White", 5: "Red"}
-    radii = [0, 1.4, 2.8, 4.2, 5.6, 7.0]
-    for index in range(1, 6):
-        inner = radii[index - 1] - 0.1 if index > 1 else 0
-        outer = radii[index]
-        front = 0.15 * (6 - index)
-        part = m.part(f"Ring{index}", colours[index], collide="None", motion="Hinge", axis=(1, 0, 0), pivot=centre, travel=8, shadow=False)
-        depth = front + 0.3
-        piece = cyl((0, 10.0, 0.3 - depth / 2), outer, depth, axis="Z", seg=40) if index == 1 else ring((0, 10.0, 0.3 - depth / 2), outer, max(inner, 0.2), depth, axis="Z", seg=40)
-        part.add(piece)
-    m.collide("Back", (0, 10, 0), (14.8, 14.8, 1.4))
-    m.collide("Stand", (0, 5, 0.5), (16, 10, 2.0))
-    m.marker("Center", (0, 10.0, -1.0))
-    m.marker("Hinge", centre, look=(1, 0, 0))
+    target_board(m)
 
 
 @model
 def WreckingBall(m):
-    hinge = (0, 41.0, 0)
-    frame = m.part("Frame", "Yellow")
+    hinge = (0, 40.82, 0)
+    head = (0, 7.55, 0)
+    motion = dict(motion="Hinge", axis=(1, 0, 0), pivot=hinge, travel=75)
+    ochre, graphite = (215, 165, 72), (47, 51, 57)
+    frame = m.part("Frame", "Yellow", color=ochre)
+    brackets = m.part("Brackets", "SteelDark", color=(60, 66, 71), union=False)
+    footing = m.part("Footing", "Concrete", color=(149, 156, 165), union=False)
+    housing = m.part("Housing", "SteelDark", color=graphite)
     for sx in (-1, 1):
-        frame.add(beam((sx * 9.6, 0.6, -6.0), (sx * 9.6, 41.2, -0.95), 1.4, 1.4, up=(1, 0, 0)))
-        frame.add(beam((sx * 9.6, 0.6, 6.0), (sx * 9.6, 41.2, 0.95), 1.4, 1.4, up=(1, 0, 0)))
-        frame.add(box((sx * 9.6, 14.0, 0), (1.0, 1.0, 9.0)))
-        frame.add(box((sx * 9.6, 41.4, 0), (2.4, 2.4, 4.2), bevel=0.15))
-    frame.add(box((0, 42.4, 0), (21.6, 1.6, 2.0), bevel=0.15))
-    footing = m.part("Footing", "Concrete")
-    for sx in (-1, 1):
-        footing.add(box((sx * 9.6, 0.5, 0), (3.6, 1.0, 14.6), bevel=0.15))
-    chain = m.part("Chain", "SteelDark", collide="None", motion="Hinge", axis=(1, 0, 0), pivot=hinge, travel=75, shadow=False)
-    chain.add(cyl(hinge, 0.7, 2.6, axis="X", seg=14))
-    chain.add(rod((0, 41.0, 0), (0, 13.0, 0), 0.35, seg=10))
-    chain.add(box((0, 13.0, 0), (1.6, 1.8, 0.7), bevel=0.15))
-    ball = m.part("Ball", "Black", color=(44, 44, 46), collide="Boxes", motion="Hinge", axis=(1, 0, 0), pivot=hinge, travel=75)
-    ball.add(sphere((0, 8.0, 0), 4.0, subdiv=3))
-    ball.add(cyl((0, 12.2, 0), 1.0, 1.6, seg=14))
-    m.collide("Ball", (0, 8, 0), (6.8, 7.2, 6.8))
-    for sx in (-1, 1):
-        m.collide("Frame", (sx * 9.6, 21, 0), (1.6, 41, 4))
-        m.collide("Footing", (sx * 9.6, 0.5, 0), (3.6, 1.0, 14.6))
-    m.collide("Frame", (0, 42.4, 0), (21.6, 1.6, 2))
+        footing.add(box((sx * 9.62, .55, 0), (3.65, 1.10, 15.65), bevel=.19))
+        m.collide("Footing", (sx * 9.62, .55, 0), (3.57, 1.10, 15.57))
+        for sz in (-1, 1):
+            foot = (sx * 9.62, 1.32, sz * 6.32)
+            top = (sx * 8.10, 41.94, sz * .92)
+            frame.add(beam(foot, top, 1.73, 1.66, bevel=.13))
+            brackets.add(box((foot[0], 1.36, foot[2]), (2.60, .66, 2.24), bevel=.13))
+            brackets.add(box((foot[0], 1.85, foot[2] * .986), (2.04, .65, 1.90), bevel=.1))
+            m.collide_beam("Frame", foot, top, 1.68, 1.61)
+            m.collide("Frame", (foot[0], 1.36, foot[2]), (2.52, .66, 2.18))
+        brackets.add(box((sx * 9.39, 7.19, 0), (.86, .92, 10.40), bevel=.1))
+        frame.add(box((sx * 8.09, 41.92, 0), (2.70, 2.84, 3.94), bevel=.15))
+        m.collide("Frame", (sx * 9.39, 7.19, 0), (.80, .84, 10.34))
+        housing.add(box((sx * 1.89, 41.30, 0), (1.56, 2.63, 3.64), bevel=.20))
+        housing.add(cyl((sx * 2.69, 40.82, 0), 1.24, .45, axis="X", seg=20, bevel=.09))
+        housing.add(cyl((sx * 2.90, 40.82, 0), .94, .25, axis="X", seg=18, bevel=.055))
+        for z in (-1.26, 1.26):
+            housing.add(cyl((sx * 2.62, 42.16, z), .18, .29, axis="X", seg=8, bevel=.04))
+        m.collide("Housing", (sx * 1.91, 41.30, 0), (1.51, 2.51, 3.51))
+    frame.add(box((0, 42.56, 0), (18.41, 1.69, 2.30), bevel=.14))
+    housing.add(box((0, 43.53, 0), (5.85, .54, 3.02), bevel=.11))
+    housing.add(cyl(hinge, .39, 2.49, axis="X", seg=20, bevel=.035))
+    m.collide("Frame", (0, 42.56, 0), (18.35, 1.63, 2.23))
+
+    chain = m.part("Chain", "SteelDark", color=(61, 66, 74), collide="None", shadow=False, union=False, **motion)
+    chain.add(ring(hinge, .76, .55, .86, axis="X", seg=20))
+    for i in range(17):
+        link = torus((0, 0, 0), .64, .14, axis="Z", seg=16, sides=7)
+        offset = 39.08 - 1.63 * i
+        for vertex in link.verts:
+            x, y, z = vertex.co
+            x, y = x * .86, y * 1.55 + offset
+            vertex.co = (z, y, -x) if i % 2 else (x, y, z)
+        chain.add(link)
+
+    def ball_paint(_point, face, _normal):
+        if 7.28 < face.y < 7.74:
+            return (77, 83, 92)
+        if face.y >= 11.48:
+            return (61, 66, 74)
+        return graphite
+
+    ball = m.part("Ball", "SteelDark", collide="None", paint=ball_paint, union=False, **motion)
+    ball.add(lathe([
+        (0, 3.28), (.86, 3.28), (1.72, 3.64), (2.80, 4.23), (3.72, 5.39),
+        (4.10, 6.42), (4.25, 7.14), (4.35, 7.28), (4.39, 7.47), (4.38, 7.74),
+        (4.28, 7.89), (4.14, 8.82), (3.71, 9.79), (2.77, 10.91), (1.62, 11.40),
+        (1.24, 11.48), (1.05, 11.75), (1.13, 11.84), (1.13, 12.15), (.86, 12.36), (0, 12.36),
+    ], seg=32))
     m.marker("Hinge", hinge, look=(1, 0, 0))
-    m.marker("Ball", (0, 8.0, 0))
-    m.marker("Control", (13, 0, -8))
+    m.marker("Ball", head)
+    m.marker("Control", (10.45, 0, -11.40))
+    m.marker("Target", (0, 0, -13))
+    m.marker("Staging", (0, 0, -5))
+    m.marker("Send", (-8.9, 2.5, -9.25))
 
 
 @model
 def Catapult(m):
     hinge = (0, 6.6, 0)
-    base = m.part("Base", "Wood", material="WoodPlanks", color=(150, 108, 66))
-    for sx in (-1, 1):
-        base.add(box((sx * 3.4, 1.8, 4.0), (1.2, 1.2, 22.0), bevel=0.12))
-        base.add(beam((sx * 3.4, 2.0, -3.0), (sx * 3.4, 7.0, -0.5), 1.0, 1.0, up=(1, 0, 0)))
-        base.add(beam((sx * 3.4, 2.0, 3.0), (sx * 3.4, 7.0, 0.5), 1.0, 1.0, up=(1, 0, 0)))
-        base.add(box((sx * 3.4, 6.8, 0), (1.4, 1.6, 1.6), bevel=0.12))
-    for z in (-6.0, 4.0, 14.2):
-        base.add(box((0, 1.8, z), (8.0, 1.0, 1.0)))
-    base.add(box((0, 9.6, -4.2), (8.0, 1.2, 1.2), bevel=0.12))
-    for sx in (-1, 1):
-        base.add(beam((sx * 3.4, 2.2, -6.0), (sx * 3.4, 10.0, -4.2), 0.9, 0.9, up=(1, 0, 0)))
-    iron = m.part("Iron", "SteelDark", shadow=False)
-    iron.add(cyl(hinge, 0.45, 8.6, axis="X", seg=12))
-    for sx in (-1, 1):
-        iron.add(cyl((sx * 4.15, 6.6, 0), 1.0, 0.4, axis="X", seg=14))
-    wheels = m.part("Wheels", "WoodDark", color=(96, 70, 48))
-    for z in (-5.0, 13.0):
-        for sx in (-1, 1):
-            wheels.add(cyl((sx * 4.6, 1.8, z), 1.8, 0.8, axis="X", seg=18, bevel=0.15))
-    arm = m.part("Arm", "Wood", material="WoodPlanks", color=(170, 124, 78), collide="Boxes", motion="Hinge", axis=(-1, 0, 0), pivot=hinge, travel=110)
-    arm.add(beam((0, 6.6, -1.6), (0, 3.6, 12.2), 1.2, 1.0))
-    arm.add(cyl(hinge, 0.9, 1.6, axis="X", seg=14))
-    bucket = m.part("Bucket", "SteelDark", collide="Boxes", motion="Hinge", axis=(-1, 0, 0), pivot=hinge, travel=110)
-    bucket.add(lathe([(0, -0.6), (1.6, -0.6), (2.2, 0.8), (1.9, 0.8), (1.4, -0.3), (0, -0.3)], center=(0, 3.4, 13.2), seg=16, rot=(-12, 0, 0), closed=True))
-    m.collide("Base", (0, 1.8, 4), (8, 1.2, 22))
-    m.collide("Base", (0, 9.6, -4.2), (8, 1.2, 1.2))
-    m.collide_beam("Arm", (0, 6.6, -1.6), (0, 3.6, 12.2), 1.2)
-    m.collide("Bucket", (0, 3.6, 13.2), (4.4, 1.6, 4.4))
+    cup_z = 12.16
+    motion = dict(motion="Hinge", axis=(-1, 0, 0), pivot=hinge, travel=110)
+    chassis = m.part("Base", "SteelDark", color=(54, 60, 68))
+    chassis.add(box((0, 0.47, 3.55), (9.6, 0.94, 22.8), bevel=0.18))
+    supports = m.part("Supports", "Red", color=(158, 41, 38), material="SmoothPlastic")
+    caps = m.part("Iron", "Brass", color=(188, 137, 55), material="Metal", collide="None")
+    plates = m.part("Plates", "Steel", color=(126, 137, 150), material="Metal", collide="None")
+    cheek_profile = [
+        (-7.17, 0.66), (14.15, 0.66), (14.15, 1.20), (13.82, 1.52), (7.00, 1.52),
+        (1.38, 6.92), (1.16, 7.47), (0.55, 7.88), (-0.55, 7.88),
+        (-1.15, 7.48), (-1.42, 6.92), (-6.36, 1.64), (-7.17, 1.29),
+    ]
+    for side in (-1, 1):
+        x = side * 3.65
+        cheek = prism(cheek_profile, x - 0.73, x + 0.73, axis="X", split=False)
+        bmesh.ops.bevel(cheek, geom=list(cheek.edges), offset=0.13, segments=1, affect="EDGES", clamp_overlap=True)
+        supports.add(cheek)
+        window = prism([(-4.48, 1.66), (5.03, 1.66), (0, 5.86)], x - 0.93, x + 0.93, axis="X", split=False)
+        bmesh.ops.bevel(window, geom=list(window.edges), offset=0.17, segments=1, affect="EDGES", clamp_overlap=True)
+        supports.cut(window)
+        caps.add(cyl((side * 4.45, 6.6, 0), 0.89, 0.38, axis="X", seg=24, bevel=0.08))
+        caps.add(ring((side * 2.92, 6.6, 0), 1.06, 0.84, 0.44, axis="X", seg=24))
+        for z in (-7.82, 14.93):
+            plates.add(box((x, 0.73, z), (2.06, 1.08, 0.65), bevel=0.11))
+        m.collide("Supports", (x, 1.14, 3.35), (1.38, 0.75, 21.4))
+        m.collide_beam("Supports", (x, 1.4, -5.45), (x, 6.65, 0), 1.12, 1.04)
+        m.collide_beam("Supports", (x, 1.4, 6.55), (x, 6.65, 0), 1.12, 1.04)
+
+    arm = m.part("Arm", "SteelDark", color=(67, 73, 83), **motion)
+    shaft = cyl(hinge, 0.67, 5.51, axis="X", seg=24, bevel=0.10)
+    for x in (-1.36, 0, 1.36):
+        bmesh.ops.bisect_plane(
+            shaft, geom=shaft.verts[:] + shaft.edges[:] + shaft.faces[:],
+            dist=1e-5, plane_co=(x, 0, 0), plane_no=(1, 0, 0),
+        )
+    arm.add(shaft)
+    arm.add(beam((0, 6.33, 0.13), (0, 1.87, cup_z + 0.05), 1.60, 0.89, bevel=0.12))
+    arm.add(box((0, 2.40, cup_z - 0.18), (1.76, 1.28, 1.72), bevel=0.18))
+    bucket = m.part("Bucket", "SteelDark", color=(63, 68, 76), **motion)
+    lip = m.part("BucketLip", "Steel", color=(141, 149, 160), material="Metal", collide="None", **motion)
+
+    def cup_profile(profile, closed=False):
+        mesh = lathe(profile, seg=24, closed=closed)
+        for vertex in mesh.verts:
+            x, _, z = vertex.co
+            radius = math.hypot(x, z)
+            if radius > 1e-6:
+                squaring = radius / (x ** 4 + z ** 4) ** 0.25
+                vertex.co.x = x * squaring
+                vertex.co.z = z * squaring * 1.18
+            vertex.co.z += cup_z
+        return mesh
+
+    bucket.add(cup_profile([
+        (0, 2.78), (1.46, 2.78), (1.99, 3.02), (2.22, 3.40), (2.33, 3.68),
+        (2.29, 3.91), (2.11, 3.88), (1.95, 3.64), (1.79, 3.42), (1.45, 3.22), (0, 3.22),
+    ]))
+    lip.add(cup_profile([
+        (1.96, 3.76), (2.46, 3.76), (2.53, 3.95), (2.52, 4.10),
+        (2.45, 4.24), (2.22, 4.24), (2.13, 4.12), (2.02, 3.94),
+    ], closed=True))
+    m.collide("Base", (0, 0.45, 3.55), (9.42, 0.9, 22.62))
+    m.collide_beam("Arm", (0, 6.37, 0.16), (0, 1.87, cup_z + 0.05), 1.48, 0.83)
+    m.collide("Bucket", (0, 2.98, cup_z), (3.34, 0.47, 4.02))
+    for side in (-1, 1):
+        m.collide("Bucket", (side * 2.10, 3.74, cup_z), (0.48, 0.76, 4.64))
+        m.collide("Bucket", (0, 3.74, cup_z + side * 2.50), (3.76, 0.76, 0.58))
     m.marker("Hinge", hinge, look=(1, 0, 0))
-    m.marker("Load", (0, 4.0, 13.2), look=(0, 1, 0), up=(0, 0, -1))
+    m.marker("Load", (0, 3.6, cup_z), look=(0, 1, 0), up=(0, 0, -1))
     m.marker("Launch", (0, 14.0, -6.0), look=(0, math.sin(math.radians(38)), -math.cos(math.radians(38))))
     m.marker("Control", (8, 0, 6))
 
@@ -384,35 +417,90 @@ def Catapult(m):
 @model
 def SwingCrate(m):
     hinge = (0, 28.0, 0)
-    frame = m.part("Frame", "Yellow")
+    motion = {"motion": "Hinge", "axis": (1, 0, 0), "pivot": hinge, "travel": 55}
+    frame = m.part("Frame", "Yellow", color=(215, 165, 72), union=False)
+    hardware = m.part("HingeHardware", "SteelDark", color=(61, 66, 74), collide="None", union=False)
+    footing = m.part("Footing", "Concrete", color=(77, 83, 92), union=False)
     for sx in (-1, 1):
-        frame.add(beam((sx * 8.4, 0.6, -4.0), (sx * 8.4, 28.6, -0.8), 1.2, 1.2, up=(1, 0, 0)))
-        frame.add(beam((sx * 8.4, 0.6, 4.0), (sx * 8.4, 28.6, 0.8), 1.2, 1.2, up=(1, 0, 0)))
-        frame.add(box((sx * 8.4, 28.6, 0), (2.0, 2.0, 3.4), bevel=0.12))
-    frame.add(box((0, 29.4, 0), (18.6, 1.4, 1.6), bevel=0.12))
-    footing = m.part("Footing", "Concrete")
-    for sx in (-1, 1):
-        footing.add(box((sx * 8.4, 0.4, 0), (3.0, 0.8, 10.0), bevel=0.12))
-    chains = m.part("Chains", "SteelDark", collide="None", motion="Hinge", axis=(1, 0, 0), pivot=hinge, travel=60, shadow=False)
-    for sx in (-1, 1):
-        chains.add(rod((sx * 1.8, 28.9, 0), (sx * 2.0, 9.6, 0), 0.22, seg=8))
-        chains.add(cyl((sx * 1.8, 28.6, 0), 0.5, 0.8, axis="X", seg=10))
-    crate = m.part("Crate", "Wood", material="WoodPlanks", color=(170, 124, 78), collide="Boxes", motion="Hinge", axis=(1, 0, 0), pivot=hinge, travel=60)
-    crate.add(box((0, 6.8, 0), (5.6, 5.6, 5.6)))
-    for sx in (-1, 1):
+        side = sx * 8.4
         for sz in (-1, 1):
-            crate.add(box((sx * 2.65, 6.8, sz * 2.65), (0.75, 6.0, 0.75)))
-    for y in (4.175, 9.425):
-        for sz in (-1, 1):
-            crate.add(box((0, y, sz * 2.65), (5.3, 0.75, 0.75)))
-        for sx in (-1, 1):
-            crate.add(box((sx * 2.65, y, 0), (0.75, 0.75, 5.3)))
-    m.collide("Crate", (0, 6.8, 0), (6, 6, 6))
+            foot, crown = (side, .68, sz * 4.28), (side, 28.66, sz * .72)
+            frame.add(beam(foot, crown, 1.32, 1.4, up=(1, 0, 0), bevel=.11))
+            m.collide_beam("Frame", foot, crown, 1.28, 1.34)
+            footing.add(box((side, .35, sz * 4.28), (2.6, .70, 2.5), bevel=.12))
+            m.collide("Footing", (side, .34, sz * 4.28), (2.55, .68, 2.44))
+        frame.add(box((side, 28.63, 0), (1.9, 2.25, 3.0), bevel=.15))
+        frame.add(box((side, 15.37, 0), (.86, .81, 5.4), bevel=.085))
+        hardware.add(ring((sx * 9.43, 28.0, 0), .85, .36, .40, axis="X", seg=18))
+        m.collide("Frame", (side, 15.37, 0), (.84, .78, 5.37))
+    frame.add(box((0, 29.24, 0), (18.78, 1.52, 1.87), bevel=.13))
+    hardware.add(cyl(hinge, .32, 19.37, axis="X", seg=18, bevel=.065, split=True))
+    m.collide("Frame", (0, 29.24, 0), (18.75, 1.48, 1.82))
+
+    chains = m.part("Chains", "SteelDark", color=(47, 51, 57), collide="None", shadow=False,
+                    union=False, **motion)
     for sx in (-1, 1):
-        m.collide("Frame", (sx * 8.4, 14.5, 0), (1.4, 28, 3))
-    m.collide("Frame", (0, 29.4, 0), (18.6, 1.4, 1.6))
+        x = sx * 2.03
+        chains.add(ring((x, 28, 0), .57, .34, .72, axis="X", seg=18))
+        for index in range(14):
+            y = 27.22 - index * 1.042
+            link = torus((x, y, 0), .305, .092, axis="X" if index % 2 else "Z", seg=12, sides=6)
+            for vertex in link.verts:
+                vertex.co.y = y + (vertex.co.y - y) * 1.83
+            chains.add(link)
+
+    plank_seams = (8.01, 9.13, 10.25, 11.37, 12.49)
+
+    def crate_paint(point, face, normal):
+        board = sum(face.y > seam for seam in plank_seams)
+        return (153, 118, 84) if abs(normal.y) < .8 and board % 2 else (114, 89, 65)
+
+    crate = m.part("Crate", "Wood", paint=crate_paint, **motion)
+    trim = m.part("CrateTrim", "SteelDark", color=(47, 51, 57), collide="None", union=False, **motion)
+    crate_body = box((0, 9.92, 0), (6.17, 5.92, 5.92), bevel=.23, split=False)
+    for seam in plank_seams:
+        bmesh.ops.bisect_plane(crate_body, geom=crate_body.verts[:] + crate_body.edges[:] + crate_body.faces[:],
+                              dist=1e-5, plane_co=(0, seam, 0), plane_no=(0, 1, 0))
+    crate.add(crate_body)
+    for sx in (-1, 1):
+        trim.add(box((sx * 2.03, 12.98, 0), (.75, .31, 1.43), bevel=.095))
+        for sz in (-1, 1):
+            trim.add(box((sx * 2.94, 9.92, sz * 2.79), (.70, 6.03, .72), bevel=.09))
+    for y in (7.12, 12.72):
+        for sz in (-1, 1):
+            trim.add(box((0, y, sz * 2.87), (5.62, .53, .58), bevel=.065))
+    m.collide("Crate", (0, 9.92, 0), (6.56, 6.04, 6.26))
+
+    deck = m.part("Deck", "SteelDark", color=(61, 66, 74), union=False)
+    rails = m.part("DeckRails", "Steel", color=(125, 133, 145), union=False)
+    ramp_base = (0, .17, -19.55)
+    ramp_end = (0, 6.02, -9.55)
+    deck.add(beam(ramp_base, ramp_end, 11.7, .47, bevel=.10))
+    deck.add(box((0, 6.0, 3.05), (14.6, .50, 25.4), bevel=.10))
+    m.collide_beam("Deck", ramp_base, ramp_end, 11.55, .47)
+    m.collide("Deck", (0, 6.0, 3.05), (14.55, .50, 25.34))
+    for sx in (-1, 1):
+        side = sx * 6.8
+        for z in (-7.96, .45, 12.21):
+            deck.add(box((side, 3.07, z), (.55, 6.14, .71), bevel=.075))
+            m.collide("Deck", (side, 3.07, z), (.52, 6.12, .69))
+        for z in (-8.87, -2.72, 3.38, 9.46, 15.24):
+            rails.add(box((sx * 7.02, 7.04, z), (.23, 1.75, .23), bevel=.04))
+        rails.add(beam((sx * 7.02, 7.87, -9.01), (sx * 7.02, 7.87, 15.37), .24, .24, bevel=.047))
+        m.collide("DeckRails", (sx * 7.02, 7.09, 3.14), (.24, 1.67, 24.28))
+        rise_low = (sx * 5.66, 1.25, -19.28)
+        rise_high = (sx * 5.66, 7.26, -9.34)
+        rails.add(beam(rise_low, rise_high, .22, .22, bevel=.045))
+        m.collide_beam("DeckRails", rise_low, rise_high, .22, .22)
+        for z in (-18.91, -14.62, -10.14):
+            rail_y = rise_low[1] + (z - rise_low[2]) * (rise_high[1] - rise_low[1]) / (rise_high[2] - rise_low[2])
+            rails.add(box((sx * 5.66, rail_y - .48, z), (.19, 1.04, .19), bevel=.032))
+            m.collide("DeckRails", (sx * 5.66, rail_y - .48, z), (.18, 1.02, .18))
     m.marker("Hinge", hinge, look=(1, 0, 0))
-    m.marker("Crate", (0, 6.8, 0))
+    m.marker("Crate", (0, 9.92, 0))
+    m.marker("Approach", (0, 0, -21.0))
+    m.marker("Stand", (0, 6.25, -3.3))
+    m.marker("Control", (10.8, 0, 5.0))
 
 
 @model

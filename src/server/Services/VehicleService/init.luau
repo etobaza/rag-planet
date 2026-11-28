@@ -46,7 +46,6 @@ local context: Types.Context = {
 	ByModel = {},
 	Kits = {},
 	Folder = nil :: any,
-	Debris = nil :: any,
 	Npcs = nil,
 	Characters = {},
 	Targets = {},
@@ -332,11 +331,6 @@ despawn = function(vehicle: Vehicle)
 	if not stock then
 		stock = {}
 		pool[vehicle.Row.Name] = stock
-	end
-	for _, panel in vehicle.Panels do
-		if panel.Detached then
-			panel.Part.Parent = vehicle.Model
-		end
 	end
 	if #stock < caps.Pool then
 		vehicle.Model.Parent = nil
@@ -844,7 +838,6 @@ function VehicleService.Start(_self: any)
 	started = true
 	registerGroups()
 	context.Folder = Folders.Get("Vehicles")
-	context.Debris = Folders.Get("VehicleDebris")
 	context.Npcs = Folders.Get("Npcs")
 	buildLanes()
 	if not customPads then

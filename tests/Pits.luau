@@ -122,7 +122,7 @@ for x = clearing[1], clearing[3] do
 			if near then
 				Ground.Near(cell, emit, cut)
 			else
-				Ground.Far(cell, emit, cut)
+				Ground.Far(cell, emit, pits, cut)
 			end
 			return ground, lining, walls
 		end
@@ -131,7 +131,10 @@ for x = clearing[1], clearing[3] do
 		if math.abs(cut - area) > 1e-3 then
 			fail("Kit/Ground.luau", `near ground cut {cut} m² around {area} m² of pits in {where}`)
 		end
-		local _, lining, walls = flats(false, pits)
+		local lawn = Site.Lawn(x, z)
+		assert(#lawn == 5, `[defect] Site.luau: nearby terrain has no lawn cut in {where}`)
+		flats(true, lawn)
+		local _, lining, walls = flats(false, lawn)
 		if lining < area or walls < #pits / 5 then
 			fail("Kit/Ground.luau", `the far ground leaves a pit unlined in {where}`)
 		end

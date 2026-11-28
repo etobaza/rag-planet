@@ -4,6 +4,11 @@ local Types = require(script.Parent.Types)
 
 local Shape = {}
 
+function Shape.Liquid(part: BasePart, kind: "Water" | "Acid" | "Lava" | "Honey")
+	part:SetAttribute("Liquid", kind)
+	game:GetService("CollectionService"):AddTag(part, "SandboxLiquid")
+end
+
 Shape.Colors = table.freeze({
 	Steel = Color3.fromRGB(140, 146, 154),
 	Dark = Color3.fromRGB(52, 56, 62),
@@ -189,6 +194,16 @@ end
 function Shape.At(model: Model, name: string): CFrame
 	local marker = Shape.Attachment(model, name)
 	return if marker then marker.WorldCFrame else model:GetPivot()
+end
+
+function Shape.Follow(model: Model, name: string, part: BasePart): Attachment
+	local existing = Shape.Attachment(model, name)
+	local world = if existing then existing.WorldCFrame else part.CFrame
+	local marker = existing or Instance.new("Attachment")
+	marker.Name = name
+	marker.CFrame = part.CFrame:ToObjectSpace(world)
+	marker.Parent = part
+	return marker
 end
 
 function Shape.Numbered(model: Model, prefix: string): { CFrame }

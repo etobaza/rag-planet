@@ -10,6 +10,7 @@ local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
 local Impacts = require(script.Parent.Impacts)
 local Seating = require(script.Parent.Seating)
+local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
@@ -35,23 +36,40 @@ function Wreck.Owner(vehicle: Vehicle, player: Player?)
 	owner(vehicle, player)
 end
 
+local function hide(panel: Panel)
+	local parts: { Instance } = panel.Part:GetDescendants()
+	table.insert(parts, panel.Part)
+	for _, item in parts do
+		if item:IsA("BasePart") then
+			table.insert(
+				panel.Looks,
+				{ Part = item, Transparency = item.Transparency, CanQuery = item.CanQuery }
+			)
+			item.Transparency = 1
+			item.CanQuery = false
+		end
+	end
+end
+
 function Wreck.Detach(context: Context, vehicle: Vehicle, panel: Panel, strength: number)
-	if panel.Detached then
+	local index = table.find(vehicle.Panels, panel)
+	if panel.Detached or not index then
 		return
 	end
 	panel.Detached = true
 	local part = panel.Part
-	panel.Weld.Enabled = false
-	part.Massless = false
-	part.CanCollide = true
-	part.CanQuery = true
-	part.Parent = context.Debris
 	local away = part.Position - vehicle.Chassis.Position
 	local flat = Vector3.new(away.X, 0, away.Z)
 	local direction = (if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis) + Vector3.new(0, 0.8, 0)
-	part.AssemblyLinearVelocity = vehicle.Chassis.AssemblyLinearVelocity + direction * strength
-	part.AssemblyAngularVelocity =
-		Vector3.new(random:NextNumber(-6, 6), random:NextNumber(-6, 6), random:NextNumber(-6, 6))
+	local spin = Vector3.new(random:NextNumber(-6, 6), random:NextNumber(-6, 6), random:NextNumber(-6, 6))
+	hide(panel)
+	Rubble.Send(
+		vehicle.Model,
+		{ index },
+		vehicle.Chassis.AssemblyLinearVelocity + direction * strength,
+		spin,
+		0
+	)
 	context.Services.FxService:Emit(Wire.Spark, part.Position, direction.Unit, 4)
 end
 

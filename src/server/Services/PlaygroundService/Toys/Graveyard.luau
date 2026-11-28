@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -13,12 +15,13 @@ local Types = require(script.Parent.Parent.Types)
 
 local Graveyard = {}
 
-local yardOffset = -18
+local yardOffset = -(NpcConfig.GraveRows - 1) * NpcConfig.GraveSpacing / 2
 local tileLength = 12
 local sink = 5
 local colors = Shape.Colors
 
 type Grave = { Name: string, Headless: boolean, Stone: Model?, Mound: Model?, Plot: CFrame, Shared: Model? }
+type Rising = { Final: CFrame, Root: BasePart?, Rig: GlideRig.Rig?, Watch: RBXScriptConnection? }
 
 local function fenceStandIn(length: number): (model: Model) -> ()
 	return function(model: Model)
@@ -112,15 +115,40 @@ local function fenceRun(context: Types.Context, parent: Model, from: Vector3, to
 	local turn = CFrame.lookAlong(Vector3.zero, direction:Cross(Vector3.yAxis))
 	local kit = context.Kit
 	if kit and kit.Has("GraveFence") then
+		local cellWidth = length / count
 		for index = 0, count - 1 do
-			local at = from + direction * (index + 0.5) * (length / count)
-			Shape.Spawn(
+			local at = from + direction * (index + 0.5) * cellWidth
+			local panel = Shape.Spawn(
 				context,
 				"GraveFence",
 				frame * CFrame.new(at) * turn,
 				parent,
-				fenceStandIn(tileLength)
+				fenceStandIn(cellWidth)
 			)
+			if panel:GetAttribute("Kit") then
+				local anchor = Shape.Root(panel)
+				local left, right = Shape.At(panel, "Start"), Shape.At(panel, "End")
+				local width = math.max((right.Position - left.Position).Magnitude, 0.1)
+				local ratio = cellWidth / width
+				local parts = panel:GetChildren()
+				for _, part in parts do
+					if part:IsA("BasePart") then
+						part.Anchored = true
+					end
+				end
+				for _, part in parts do
+					if part:IsA("BasePart") and part ~= anchor then
+						local localFrame = anchor.CFrame:ToObjectSpace(part.CFrame)
+						local x = 1 + (ratio - 1) * math.abs(localFrame.RightVector.X)
+						local y = 1 + (ratio - 1) * math.abs(localFrame.UpVector.X)
+						local z = 1 + (ratio - 1) * math.abs(localFrame.LookVector.X)
+						part.Size *= Vector3.new(x, y, z)
+						part.CFrame = anchor.CFrame
+							* CFrame.new(localFrame.Position * Vector3.new(ratio, 1, 1))
+							* localFrame.Rotation
+					end
+				end
+			end
 		end
 	else
 		Shape.Spawn(
@@ -171,7 +199,10 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		false
 	)
 	local graves: { [number]: Grave } = {}
+	local rising: { [Model]: Rising } = {}
+	local digging: { [number]: Model } = {}
 	local token = 0
+	local raising = false
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
 
@@ -223,10 +254,16 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		if not dummy.Parent then
 			return false
 		end
+		local current = token
 		local others = shared()
+		for _, pending in digging do
+			if pending == dummy then
+				return false
+			end
+		end
 		local index: number? = nil
 		for slot = 1, #plots do
-			if not graves[slot] and not taken(plots[slot], others) then
+			if not graves[slot] and not digging[slot] and not taken(plots[slot], others) then
 				index = slot
 				break
 			end
@@ -234,6 +271,7 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		if not index then
 			return false
 		end
+		digging[index] = dummy
 		local plot = plots[index]
 		local name = nameOf(dummy)
 		local stone = Shape.Spawn(
@@ -243,10 +281,18 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 			model,
 			stoneStandIn
 		)
+		local mound = Shape.Spawn(context, "GraveMound", plot, model, moundStandIn)
+		if current == token then
+			digging[index] = nil
+		end
+		if current ~= token or not dummy.Parent then
+			stone:Destroy()
+			mound:Destroy()
+			return false
+		end
 		stone:SetAttribute("Name", name)
 		stone:SetAttribute("Epitaph", name)
 		CollectionService:AddTag(stone, "SandboxHeadstone")
-		local mound = Shape.Spawn(context, "GraveMound", plot, model, moundStandIn)
 		graves[index] = {
 			Name = name,
 			Headless = headless(dummy),
@@ -264,58 +310,119 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	end
 	context.Bury = bury
 
+	local function finishRise(dummy: Model, pose: Rising)
+		rising[dummy] = nil
+		if pose.Watch then
+			pose.Watch:Disconnect()
+		end
+		local rig = pose.Rig
+		if rig then
+			if dummy.Parent and rig.Target.Parent then
+				GlideRig.Apply(rig, GlideRig.Value(rig))
+			end
+			GlideRig.Release(rig)
+		end
+		if not dummy.Parent then
+			return
+		end
+		local owner = context.Busy[dummy]
+		if owner == nil or owner == "Rise" then
+			dummy:PivotTo(pose.Final)
+		end
+		if pose.Root and pose.Root.Parent then
+			pose.Root.Anchored = false
+		end
+		if owner == "Rise" then
+			Crowd.Free(context, dummy)
+		end
+	end
+
 	local function rise(index: number, player: Player, current: number)
 		local grave = graves[index]
 		if current ~= token or not grave then
 			return
 		end
 		local plot = grave.Plot
+		local mound = grave.Mound or grave.Shared
+		local floorParts: { [BasePart]: boolean } = {}
+		if mound then
+			for _, part in mound:GetChildren() do
+				if part:IsA("BasePart") and part.CanCollide then
+					floorParts[part] = part.CanQuery
+					part.CanCollide, part.CanQuery = false, false
+				end
+			end
+		end
 		local made: Model? = context.Services.NpcService:Spawn(plot.Position, nil)
 		if not made then
+			for part, query in floorParts do
+				if part.Parent then
+					part.CanQuery, part.CanCollide = query, true
+				end
+			end
 			Crowd.Caption(grave.Stone or model, "Too crowded to rise!")
+			return
+		end
+		if current ~= token then
+			context.Services.NpcService:Remove(made)
 			return
 		end
 		local name = grave.Name
 		clear(index)
-		local dummy = made :: Model
+		local dummy = made
 		local rootPart = dummy.PrimaryPart
 		local final = dummy:GetPivot()
 		local span = context.Random:NextNumber(0.9, 1.3)
+		local pose: Rising = { Final = final, Root = rootPart, Rig = nil, Watch = nil }
+		rising[dummy] = pose
 		Crowd.Hold(context, dummy, "Rise")
+		dummy:PivotTo(final - Vector3.new(0, sink, 0))
 		if rootPart then
 			rootPart.Anchored = true
+			local rig = GlideRig.new(
+				rootPart,
+				final,
+				final:VectorToObjectSpace(Vector3.yAxis),
+				false,
+				final:ToObjectSpace(rootPart.CFrame) + final:VectorToObjectSpace(Vector3.yAxis) * sink
+			)
+			pose.Rig = rig
+			GlideRig.Play(rig, { Glide.Ease("Smooth", span, -sink, 0) })
 		end
-		dummy:PivotTo(final - Vector3.new(0, sink, 0))
+		pose.Watch = dummy:GetAttributeChangedSignal("Busy"):Connect(function()
+			if rising[dummy] == pose and context.Busy[dummy] ~= "Rise" then
+				finishRise(dummy, pose)
+			end
+		end)
 		Crowd.Fx(context, Wire.Dig, plot.Position, Vector3.yAxis, 10)
 		Crowd.Fx(context, Wire.Dust, plot.Position, Vector3.yAxis, 6)
 		Sfx.Play(context, Shape.Root(model), "World", "Rise")
-		for step = 1, 4 do
-			task.delay(span * step / 4, function()
-				if not dummy.Parent then
-					return
-				end
-				dummy:PivotTo(final - Vector3.new(0, sink * (1 - step / 4), 0))
-				if step == 4 then
-					if rootPart then
-						rootPart.Anchored = false
-					end
-					Crowd.Free(context, dummy)
-					context.Services.NpcService:Treat(dummy, "Zombie", nil, player)
-					Crowd.Caption(dummy, `{name} has risen!`)
-					Crowd.Say(context, dummy, "Rise")
-				end
-			end)
+		task.wait(span)
+		if current == token and dummy.Parent and context.Busy[dummy] == "Rise" and rising[dummy] == pose then
+			finishRise(dummy, pose)
+			context.Services.NpcService:Treat(dummy, "Zombie", nil, player)
+			Crowd.Caption(dummy, `{name} has risen!`)
+			Crowd.Say(context, dummy, "Rise")
+			return
+		end
+		if rising[dummy] == pose then
+			finishRise(dummy, pose)
 		end
 	end
 
 	local function adopt()
+		for index, grave in graves do
+			if grave.Shared then
+				graves[index] = nil
+			end
+		end
 		local next = #plots
 		for _, other in shared() do
 			local epitaph = other:GetAttribute("Epitaph")
 			next += 1
 			graves[next] = {
 				Name = if type(epitaph) == "string" then epitaph else "Someone",
-				Headless = false,
+				Headless = other:GetAttribute("Headless") == true,
 				Stone = nil,
 				Mound = nil,
 				Plot = other:GetPivot(),
@@ -325,15 +432,30 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	end
 
 	local function raise(player: Player)
+		if raising then
+			return
+		end
+		raising = true
+		local current = token
+		local function ready()
+			raising = false
+			control.Enable(true)
+		end
 		if not used[player.UserId] then
 			used[player.UserId] = true
 			context.Stunt(player, "Graveyard")
 		end
 		local models = Crowd.Query(context, place * CFrame.new(0, 4, 0), Vector3.new(zone.W, 10, zone.D))
 		for _, dummy in models do
+			if current ~= token then
+				return
+			end
 			if dummy:GetAttribute("Alive") == false and context.Busy[dummy] == nil then
 				bury(dummy)
 			end
+		end
+		if current ~= token then
+			return
 		end
 		adopt()
 		local waiting: { number } = {}
@@ -343,15 +465,16 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		table.sort(waiting)
 		if #waiting == 0 then
 			Crowd.Caption(model, "The graves are quiet. Bury someone first.")
+			ready()
 			return
 		end
 		local room = Sandbox.NpcLimit - context.Services.NpcService:Count()
 		if room <= 0 then
 			Crowd.Caption(model, "Too crowded to rise!")
+			ready()
 			return
 		end
-		token += 1
-		local current = token
+		control.Enable(false)
 		Crowd.Caption(model, "The ground rumbles...")
 		Crowd.Shake(context, place.Position, 0.2)
 		Crowd.Seen(context, place.Position, "Zombie", 120)
@@ -368,6 +491,11 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 				offset += 0.25
 			end
 		end
+		task.delay(offset + 1.4, function()
+			if current == token then
+				ready()
+			end
+		end)
 	end
 
 	control = Controls.Add(
@@ -382,8 +510,16 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 
 	local function reset()
 		token += 1
+		raising = false
+		table.clear(digging)
+		for dummy, pose in table.clone(rising) do
+			finishRise(dummy, pose)
+		end
 		for index in table.clone(graves) do
 			clear(index)
+		end
+		for _, other in shared() do
+			other:Destroy()
 		end
 		control.Enable(true)
 	end

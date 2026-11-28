@@ -22,7 +22,8 @@
 - Suspension uses springs when enabled. The bicycle and scooter use a rigid fork, with the axle mount and fork joint sharing a raked steering axis through the hub. Bikes stay upright with an align constraint, and tracked vehicles turn with yaw torque.
 - The car and truck's optional `Steering` mesh is centered on the handwheel pivot. Nearby clients animate it from the front axle angle.
 - The sedan and monster truck seat two people side by side in the front cabin. The sedan's rear bench is cabin trim. Each other vehicle seats one.
-- Road door meshes carry their own `Frame` and `Glass` children. The frame and pane follow the door into debris and return with the same assembly on repair. The fixed `Glass` mesh contains the front and rear windows.
+- Road door meshes carry their own `Frame` and `Glass` children. The fixed `Glass` mesh contains the front and rear windows.
+- A detached panel stays welded and hidden on the server (it carries a `Chunk` index); clients fly a copy with its children through `SandboxRubble` (see [Breakables.md](Breakables.md)), and repair shows the original again.
 - Cockpit view uses the seated avatar's eye position and the standard camera controls, with the driver's body visible below the eye. Scope mode uses its own view above the tank hull.
 - Vehicle axle, seat and visual pivot positions agree with the [Blender fit](../../blender/Vehicles/References/Fit.json). The tank offsets its engine seat weld down to match the tested R15 crown height. Seated players and dummies use VehicleRider collision.
 - Clients pose R15 drivers' hands on the grips and seated players' feet on the pedals, floor or rests. Cycle forks and pedals, chair casters and tank rollers articulate locally. Nearby moving tanks circulate tread shoes over the authored path.

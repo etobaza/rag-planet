@@ -11,6 +11,7 @@ local Ice = {}
 
 local width, length = 96, 40
 local rinkW, rinkD = 91.5, 35.5
+local corner = 5.7745
 local chill = 3
 local chillCap = 40
 local grumbleEvery = 8
@@ -47,7 +48,7 @@ local function standIn(model: Model)
 			false
 		)
 	end
-	Shape.Marker(model, "Gate", CFrame.new(0, 0, -18.3))
+	Shape.Marker(model, "Gate", CFrame.new(0, 0, -18.3) * CFrame.Angles(0, math.pi, 0))
 	Shape.Marker(model, "Surface", CFrame.new(0, 0.6, 0))
 end
 
@@ -64,6 +65,7 @@ function Ice.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	model.Name = zone.Name
 	slippery(model)
 	local root = Shape.Root(model)
+	local gate = Shape.At(model, "Gate")
 	local box, size = Bed.Over(model, rinkW, rinkD, 0, 6)
 	local sensor = Shape.Sensor(model, "Sensor", Vector3.new(rinkW, 3, rinkD), CFrame.new(0, 2, 0))
 	Shape.Area(
@@ -71,10 +73,15 @@ function Ice.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		zone.Name,
 		"Hazard",
 		root.CFrame * CFrame.new(0, 3, 0),
-		Vector3.new(width, 6, length),
+		Vector3.new(rinkW, 6, rinkD),
 		false
 	)
-	Shape.Spot(context, "Climb", Shape.At(model, "Gate"))
+	Shape.Spot(context, "Climb", gate)
+	local function inside(part: BasePart): boolean
+		local at = root.CFrame:PointToObjectSpace(part.Position)
+		local x, z = math.abs(at.X), math.abs(at.Z)
+		return x <= rinkW / 2 and z <= rinkD / 2 and x + z <= (rinkW + rinkD) / 2 - corner
+	end
 
 	local bed = Bed.New(context, {
 		Name = "Ice",
@@ -86,10 +93,16 @@ function Ice.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		People = true,
 		Slow = 0.8,
 		Keep = false,
+		PlayerInside = inside,
+		VictimInside = inside,
 		Enter = function(rink: Bed.Bed, victim: Bed.Victim, _now: number)
 			Bed.Stage(rink, victim, 1, "Slippery!", nil)
 		end,
 		Step = function(rink: Bed.Bed, victim: Bed.Victim, dt: number, _now: number)
+			if not inside(victim.Torso) then
+				Bed.Free(rink, victim, false)
+				return
+			end
 			victim.Timer += dt
 			victim.Value += dt
 			if victim.Timer < 1 then
@@ -106,8 +119,8 @@ function Ice.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				Crowd.Say(context, victim.Model, "Cold")
 			end
 		end,
-		Exit = function(_bed: Bed.Bed, victim: Bed.Victim): Vector3
-			return Bed.Edge(box, size, victim.Torso.Position, 4)
+		Exit = function(_bed: Bed.Bed, _victim: Bed.Victim): Vector3
+			return gate.Position - gate.LookVector * 3.4
 		end,
 	})
 	return {

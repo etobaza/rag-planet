@@ -131,7 +131,6 @@ function Gun.Step(context: Context, dt: number)
 		local step = (shell.Velocity + velocity) * 0.5 * dt
 		shell.Velocity = velocity
 		ignore[1] = shell.Vehicle.Model
-		ignore[2] = context.Debris
 		params.FilterDescendantsInstances = ignore
 		local result = workspace:Raycast(from, step, params)
 		if result then

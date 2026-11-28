@@ -518,7 +518,7 @@ local function bury(world: World, helper: Npc, patient: Npc, now: number)
 		local folder = workspace:FindFirstChild("Sandbox")
 		local graves = folder and folder:FindFirstChild("Graves")
 		if graves then
-			Graves.Make(graves, world.Graveyard, patient.Name)
+			Graves.Make(graves, world.Graveyard, patient.Name, patient.Body.Limbs.Head.Severed)
 		end
 		world.Remove(patient)
 		helper.Hauling = false

@@ -39,6 +39,10 @@ function Strike.Body(part: Instance): Model?
 	return nil
 end
 
+function Strike.Breakable(part: BasePart): boolean
+	return part.Anchored and part:GetAttribute("Breakable") ~= nil
+end
+
 function Strike.Act(context: Types.Context, kind: Stance.Kind, side: number?, speed: number?, held: boolean?)
 	context.Act(kind, side, speed, held)
 end

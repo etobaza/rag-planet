@@ -5,9 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
-local Motion = require(script.Parent.Parent.Motion)
 local Types = require(script.Parent.Parent.Types)
-local Debris = require(script.Parent.Debris)
+local Rubble = require(script.Parent.Parent.Parent.Parent.Utils.Rubble)
 local Materials = require(script.Parent.Materials)
 local Pieces = require(script.Parent.Pieces)
 local PropTypes = require(script.Parent.Types)
@@ -139,26 +138,22 @@ local function bury(state: State, piece: Piece, by: Player?)
 	Crowd.Fx(context, Wire.Dust, center, Vector3.yAxis, 30)
 end
 
-local function drop(state: State, piece: Piece)
+local function launch(piece: Piece, velocity: Vector3, spin: Vector3)
+	Pieces.Hide(piece.Parts)
+	Rubble.Send(piece.Owner.Model, piece.Indices, velocity, spin, 0)
+end
+
+local function drop(piece: Piece)
 	if piece.Broken or piece.Loose then
 		return
 	end
 	piece.Loose = true
 	syncPiece(piece)
-	if not Debris.Launch(state, piece, Vector3.new(0, -2, 0), Vector3.zero) then
-		Pieces.Hide(piece.Parts)
-		Crowd.Fx(
-			state.Context,
-			Wire.Break,
-			piece.Main.Position,
-			Vector3.yAxis,
-			Materials.Break(piece.Material)
-		)
-	end
+	launch(piece, Vector3.new(0, -2, 0), Vector3.zero)
 end
 
 local function unsupport(state: State, piece: Piece, by: Player?)
-	local collapsed = false
+	local height: number? = nil
 	local queue = { piece }
 	local index = 1
 	while index <= #queue do
@@ -166,14 +161,22 @@ local function unsupport(state: State, piece: Piece, by: Player?)
 		index += 1
 		for _, above in current.Above do
 			if not above.Broken and not above.Loose and not Pieces.Supported(above) then
-				drop(state, above)
-				collapsed = collapsed or (above.High - above.Low).Magnitude > 12
+				drop(above)
+				if (above.High - above.Low).Magnitude > 12 then
+					height = math.min(height or math.huge, math.max(above.Low.Y, 0))
+				end
 				table.insert(queue, above)
 			end
 		end
 	end
-	if collapsed then
-		bury(state, piece, by)
+	if height then
+		local breakable = piece.Owner
+		local token = breakable.Token
+		task.delay(math.sqrt(2 * height / workspace.Gravity) + 0.1, function()
+			if breakable.Token == token then
+				bury(state, piece, by)
+			end
+		end)
 	end
 end
 
@@ -370,7 +373,9 @@ function Breakables.Break(state: State, piece: Piece, from: Vector3?, by: Player
 		piece.Broken = true
 		syncPiece(piece)
 		Crowd.Fx(context, Wire.Break, center, Vector3.yAxis, Materials.Break(piece.Material))
-		Trees.Topple(state, breakable, from, by)
+		for _, member in Trees.Topple(state, breakable, from, by) do
+			syncPiece(member)
+		end
 		return
 	end
 	if piece.Core then
@@ -395,14 +400,22 @@ function Breakables.Break(state: State, piece: Piece, from: Vector3?, by: Player
 	else
 		Crowd.Fx(context, Wire.Break, center, direction, Materials.Break(piece.Material))
 	end
-	local shatter = ash or material.Brittle or piece.Frozen > os.clock()
-	local random = context.Random
-	local speed = random:NextNumber(10, 26)
-	local velocity = direction * speed + Vector3.new(0, speed * 0.42, 0)
-	local spin = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1))
-		* 11
-	if shatter or not Debris.Launch(state, piece, velocity, spin) then
+	if ash then
 		Pieces.Hide(piece.Parts)
+	elseif material.Brittle or piece.Frozen > os.clock() then
+		Pieces.Hide(piece.Parts)
+		Rubble.Send(
+			breakable.Model,
+			{ piece.Indices[1] },
+			direction,
+			Vector3.zero,
+			Rubble.Shards(math.min(5, material.Shards))
+		)
+	else
+		local random = context.Random
+		local speed = random:NextNumber(10, 26)
+		local spin = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1))
+		launch(piece, direction * speed + Vector3.new(0, speed * 0.42, 0), spin * 11)
 	end
 	piece.Loose = true
 	unsupport(state, piece, by)
@@ -466,7 +479,7 @@ function Breakables.Build(state: State, zone: Types.Zone, model: Model): Breakab
 		Connections = {},
 	}
 	breakable.Pieces = Pieces.Collect(model, breakable, nil)
-	local swinging: { string } = {}
+	local count = 0
 	for _, piece in breakable.Pieces do
 		if piece.Name == "Trunk" then
 			piece.Max *= 3
@@ -474,19 +487,19 @@ function Breakables.Build(state: State, zone: Types.Zone, model: Model): Breakab
 			piece.Max *= 1.5
 		end
 		piece.Health = piece.Max
-		if model:FindFirstChild("Trunk") and piece.Name ~= "Stump" then
-			table.insert(swinging, piece.Name)
+		for _, saved in piece.Parts do
+			if saved.Transparency < 1 then
+				count += 1
+				Rubble.Mark(saved.Part, count)
+				table.insert(piece.Indices, count)
+			end
 		end
 	end
-	if #swinging > 0 then
-		table.sort(swinging, function(a: string, b: string)
-			return a == "Trunk" and b ~= "Trunk"
-		end)
-		breakable.Tree = Trees.Group(model, swinging)
-	end
+	breakable.Tree = Trees.Group(breakable.Pieces)
 	local connections = breakable.Connections
 	for _, piece in breakable.Pieces do
 		for _, saved in piece.Parts do
+			state.PieceByPart[saved.Part] = piece
 			if table.find(piece.Hits, saved.Part) then
 				saved.Part.CanTouch = true
 				saved.CanTouch = true
@@ -557,13 +570,8 @@ end
 
 function Breakables.Rebuild(state: State, breakable: Breakable)
 	breakable.Token += 1
-	local tree = breakable.Tree
-	if tree then
-		Motion.Park(tree)
-	end
 	breakable.Toppled = false
 	for _, piece in breakable.Pieces do
-		Debris.Forget(state, piece)
 		local index = table.find(state.Status, piece)
 		if index then
 			table.remove(state.Status, index)
@@ -580,26 +588,21 @@ function Breakables.Rebuild(state: State, breakable: Breakable)
 	breakable.Wrecked, breakable.Smoking = false, false
 	breakable.Model:SetAttribute("Wrecked", nil)
 	breakable.Model:SetAttribute("Smoking", nil)
+	breakable.Model:SetAttribute("Build", breakable.Token)
 	sync(breakable)
 end
 
 function Breakables.Find(state: State, part: BasePart): Piece?
-	for _, breakable in state.Breakables do
-		if part:IsDescendantOf(breakable.Model) or part.Parent == state.Folder then
-			for _, piece in breakable.Pieces do
-				for _, saved in piece.Parts do
-					if saved.Part == part then
-						return piece
-					end
-				end
-			end
-		end
-	end
-	return nil
+	return state.PieceByPart[part]
 end
 
-function Breakables.Stop(breakable: Breakable)
+function Breakables.Stop(state: State, breakable: Breakable)
 	breakable.Token += 1
+	for _, piece in breakable.Pieces do
+		for _, saved in piece.Parts do
+			state.PieceByPart[saved.Part] = nil
+		end
+	end
 	for _, connection in breakable.Connections do
 		connection:Disconnect()
 	end

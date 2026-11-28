@@ -37,7 +37,7 @@ local function count(kind: string, minimum: number)
 end
 count("Toy", 22)
 count("Hazard", 8)
-count("Breakable", 22)
+count("Breakable", 16)
 
 local benches = 0
 for _, zone in zones do

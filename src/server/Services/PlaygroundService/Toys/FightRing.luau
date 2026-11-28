@@ -63,24 +63,34 @@ local function standIn(model: Model)
 			)
 		end
 		for _, x in { -14, 14 } do
-			Shape.Part(
-				model,
-				"Ropes",
-				Vector3.new(0.25, 0.25, 28),
-				CFrame.new(x, y, 0),
-				colors.White,
-				Enum.Material.Fabric
-			)
+			for _, side in { -1, 1 } do
+				Shape.Part(
+					model,
+					"Ropes",
+					Vector3.new(0.25, 0.25, 10.8),
+					CFrame.new(x, y, 8.6 * side),
+					colors.White,
+					Enum.Material.Fabric
+				)
+			end
 		end
 	end
-	Shape.Wedge(
-		model,
-		"Steps",
-		Vector3.new(6, 4, 4),
-		CFrame.new(0, 2, -17),
-		colors.Concrete,
-		Enum.Material.Concrete
-	)
+	for index, side in { -1, 1 } do
+		for step = 1, 7 do
+			local height = 4.2 * step / 7
+			Shape.Part(
+				model,
+				"Steps",
+				Vector3.new(1.04, height, 5.7),
+				CFrame.new(side * (22.26 - (step - 0.5) * 1.04), height / 2, 0),
+				colors.Steel,
+				metal
+			)
+		end
+		Shape.Marker(model, "Approach" .. index, CFrame.new(side * 23.7, 0, 0))
+		Shape.Marker(model, "Landing" .. index, CFrame.new(side * 15.2, 4.2, 0))
+		Shape.Marker(model, "Gate" .. index, CFrame.new(side * 11.3, 4.2, 0))
+	end
 	Shape.Part(model, "BellPost", Vector3.new(0.6, 8, 0.6), CFrame.new(16.5, 4, -16.5), colors.Dark, metal)
 	local bell = Shape.Cylinder(
 		model,
@@ -104,10 +114,8 @@ local function standIn(model: Model)
 	do
 		Shape.Marker(model, "Corner" .. index, CFrame.lookAt(corner, Vector3.new(0, 4.2, 0)))
 	end
-	Shape.Marker(model, "Bell", CFrame.new(16.5, 7.2, -16.5))
-	for index, spot in
-		{ Vector3.new(-19, 0, 0), Vector3.new(19, 0, 0), Vector3.new(0, 0, 19), Vector3.new(-12, 0, -19) }
-	do
+	Shape.Marker(model, "Bell", CFrame.new(16.5, 2.8, -16.5))
+	for index, spot in { Vector3.new(-23.2, 0, -7), Vector3.new(23.2, 0, 7) } do
 		Shape.Marker(model, "Spawn" .. index, CFrame.lookAt(spot, Vector3.zero))
 	end
 end
@@ -127,12 +135,38 @@ end
 function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local place = Shape.Place(context, zone)
 	local model = Shape.Spawn(context, "FightRing", place, context.Root, standIn)
+	if
+		model:GetAttribute("Kit")
+		and (
+			not Shape.Find(model, "Steps")
+			or not Shape.Find(model, "StepRails")
+			or not Shape.Attachment(model, "Gate1")
+			or not Shape.Attachment(model, "Gate2")
+		)
+	then
+		model:Destroy()
+		model = Shape.Model("FightRing", place)
+		standIn(model)
+		model.Parent = context.Root
+	end
 	model.Name = zone.Name
 	local root = Shape.Root(model)
 	local bell = Motion.Group(model, { "Bell" })
 	local center = Shape.At(model, "Center")
 	local corners = Shape.Numbered(model, "Corner")
 	local spawns = Shape.Numbered(model, "Spawn")
+	local routes: { { Vector3 } } = {}
+	for index = 1, 2 do
+		local approach = Shape.Attachment(model, "Approach" .. index)
+		local landing = Shape.Attachment(model, "Landing" .. index)
+		local gate = Shape.Attachment(model, "Gate" .. index)
+		if approach and landing and gate and corners[index] then
+			table.insert(
+				routes,
+				{ approach.WorldPosition, landing.WorldPosition, gate.WorldPosition, corners[index].Position }
+			)
+		end
+	end
 	local npcs = context.Services.NpcService
 	local tune = NpcConfig.Ring
 	local token = 0
@@ -187,17 +221,19 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local arena = {
 		Center = center.Position,
 		Half = half,
-		Corners = {
-			(corners[1] or center * CFrame.new(-half * 0.7, 0, -half * 0.7)).Position,
-			(corners[2] or center * CFrame.new(half * 0.7, 0, half * 0.7)).Position,
-		},
-		Exit = (center * CFrame.new(0, 0, -(half + 14))).Position,
+		Routes = routes,
+		WatchSeats = {} :: { CFrame },
 		Bell = function()
 			ring()
 			Crowd.Caption(model, "FIGHT!")
 			Crowd.Seen(context, center.Position, "Fight", tune.CallRadius)
 		end,
 		Finish = finish,
+		Cancel = function()
+			nextRound = os.clock() + tune.RoundGap
+			Crowd.Caption(model, "The fighters couldn't reach their corners.")
+			release()
+		end,
 	}
 
 	local function recruit(): (Model?, Model?)
@@ -222,10 +258,20 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 			end
 			return
 		end
-		if player and not used[player.UserId] then
-			used[player.UserId] = true
-			context.Stunt(player, "FightRing")
+		if #routes < 2 then
+			return
 		end
+		if player then
+			local body = Crowd.Root(player)
+			if
+				not body
+				or player:GetAttribute("Walking") ~= true
+				or (body.Position - Shape.At(model, "Bell").Position).Magnitude > 15
+			then
+				return
+			end
+		end
+		arena.WatchSeats = context.Spots.RingWatch or {}
 		local first, second = recruit()
 		local made = if first and second then npcs:RingBout(first, second, arena) else nil
 		if not (made and first and second) then
@@ -236,6 +282,10 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		end
 		token += 1
 		bout = made
+		if player and not used[player.UserId] then
+			used[player.UserId] = true
+			context.Stunt(player, "FightRing")
+		end
 		prompt.Enabled = false
 		ring()
 		Crowd.Caption(model, "Fighters, to your corners!")

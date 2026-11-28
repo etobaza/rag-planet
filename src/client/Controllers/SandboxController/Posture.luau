@@ -540,6 +540,7 @@ local function allowed(rig: Rig, now: number): boolean
 	return humanoid.Health > 0
 		and now >= rig.PausedUntil
 		and character:GetAttribute("Ragdoll") ~= true
+		and character:GetAttribute("RocketRiding") ~= true
 		and character:GetAttribute("Pose") == nil
 		and not blocked[humanoid:GetState()]
 end

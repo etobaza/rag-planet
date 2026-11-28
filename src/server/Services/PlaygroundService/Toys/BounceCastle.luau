@@ -3,6 +3,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Glide = require(ReplicatedStorage.Utils.Glide)
+local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
 local Motion = require(script.Parent.Parent.Motion)
@@ -19,6 +21,7 @@ local maxScale = 1.8
 local popSpeed = 90
 local floatRate = 4
 local floatSeconds = 40
+local floatSync = 0.25
 local respawnSeconds = 20
 local capacity = 4
 local colors = Shape.Colors
@@ -111,8 +114,18 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 			end
 		end
 	end
-	local sensor = Shape.Sensor(model, "BounceSensor", Vector3.new(21, 4, 21), CFrame.new(0, 4, 0))
 	local bounceAt = Shape.At(model, "Bounce")
+	local entry = Shape.At(model, "Entry")
+	local sensor = Shape.Sensor(
+		model,
+		"BounceSensor",
+		Vector3.new(16.5, 2.3, 18),
+		root.CFrame:ToObjectSpace(CFrame.new(bounceAt.Position + Vector3.yAxis * 0.75))
+	)
+	local floatParts = table.clone(partNames)
+	if Shape.Find(model, "Net") then
+		table.insert(floatParts, "Net")
+	end
 	local npcs = context.Services.NpcService
 	local token = 0
 	local scale = 1
@@ -122,7 +135,7 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	local pumper: Player? = nil
 	local pumping = false
 	local pumpJob: Types.Job? = nil
-	local floatGroup: Motion.Group? = nil
+	local floatRig: GlideRig.Rig? = nil
 	local aboard: { [Model]: () -> () } = {}
 	local visitors: { [Model]: number } = {}
 	local hopped: { [Instance]: number } = {}
@@ -167,8 +180,10 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 			if current ~= token then
 				return
 			end
-			if floatGroup then
-				Motion.Park(floatGroup)
+			if floatRig then
+				GlideRig.Snap(floatRig, 0)
+				GlideRig.Release(floatRig)
+				floatRig = nil
 			end
 			resize(1)
 			show(true)
@@ -254,12 +269,9 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 			end
 		end
 		floor:SetAttribute("Axis", Vector3.yAxis)
-		if floatGroup and floatGroup.Slider then
-			floatGroup.Slider:Destroy()
-		end
-		local group = Motion.Group(model, partNames)
-		floatGroup = group
-		Motion.Slide(group, floatRate * floatSeconds, floatRate)
+		local rig = GlideRig.Group(Motion.Group(model, floatParts), false)
+		floatRig = rig
+		GlideRig.Play(rig, { Glide.Ease("Linear", floatSeconds, 0, floatRate * floatSeconds) }, floatSync)
 		Crowd.Caption(model, "It's floating away!")
 		Sfx.Play(context, root, "Gadget", "Balloon")
 		Crowd.Seen(context, root.Position, "Toy", 120)
@@ -312,7 +324,7 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		local now = os.clock()
 		local player = Crowd.Victim(other)
 		if player then
-			if now - (hopped[player] or 0) > 0.7 then
+			if other.AssemblyLinearVelocity.Y < -3 and now - (hopped[player] or 0) > 0.7 then
 				hopped[player] = now
 				Crowd.Bounce(player, Vector3.new(0, 34, 0), 0.12)
 				Sfx.Play(context, root, "World", "Boing", 0.5, 1.1)
@@ -368,13 +380,22 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 			if part and Crowd.Calm(context, dummy) and (part.Position - center).Magnitude < 60 then
 				visitors[dummy] = now
 				Crowd.Say(context, dummy, "Wow")
-				Crowd.Send(context, dummy, center, function(ok: boolean)
-					if ok and visitors[dummy] then
-						Crowd.Hold(context, dummy, "Bounce")
-						npcs:Emote(dummy, "Hop", 3)
-					else
-						visitors[dummy] = nil
+				local current = token
+				Crowd.Send(context, dummy, entry.Position, function(ok: boolean)
+					if not ok or current ~= token or visitors[dummy] ~= now then
+						return
 					end
+					Crowd.Send(context, dummy, center, function(arrived: boolean)
+						if current ~= token or visitors[dummy] ~= now then
+							return
+						end
+						if arrived then
+							Crowd.Hold(context, dummy, "Bounce")
+							npcs:Emote(dummy, "Hop", 3)
+						else
+							visitors[dummy] = nil
+						end
+					end)
 				end)
 				return
 			end
@@ -442,9 +463,10 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		end
 		table.clear(visitors)
 		table.clear(hopped)
-		if floatGroup then
-			Motion.Park(floatGroup)
-			floatGroup = nil
+		if floatRig then
+			GlideRig.Snap(floatRig, 0)
+			GlideRig.Release(floatRig)
+			floatRig = nil
 		end
 		resize(1)
 		show(true)
