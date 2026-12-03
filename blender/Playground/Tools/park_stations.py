@@ -190,6 +190,32 @@ def car_wash(model):
         dryer.add(rod((sign * 4.32, 8.63, 15.37), (sign * 3.31, 7.77, 15.37), .65, seg=12))
         model.collide("Dryer", (x, 1.28, 15.4), (1.97, 2.06, 2.47))
     dryer.add(rod((0, 9.11, 15.37), (0, 7.83, 15.37), .71, seg=12))
+    for name, z, color in (("SoapArch", -10.6, (230, 116, 37)), ("RinseArch", 9.8, (76, 147, 215))):
+        arch = model.part(name, "Steel", color=color, collide="None", union=False)
+        half, top = 6.95, 9.2
+        arch.add(sweep([(-half, .62, z), (-half, 8.3, z), (-half + .3, 8.9, z), (-half + .9, top, z),
+                        (half - .9, top, z), (half - .3, 8.9, z), (half, 8.3, z), (half, .62, z)], .22, sides=10))
+        for sign in (-1, 1):
+            arch.add(box((sign * half, .64, z), (.72, .2, .72), bevel=.05))
+            for y in (2.6, 5.4):
+                arch.add(cyl((sign * (half - .34), y, z), .16, .46, axis="X", seg=10, bevel=.03))
+        for x in (-3.2, 0, 3.2):
+            arch.add(cyl((x, top - .32, z), .17, .44, seg=10, radius2=.1, bevel=.03))
+        key = name[:-4]
+        model.marker(f"{key}1", (0, top - .6, z), look=(0, -1, 0), up=(0, 0, 1))
+        model.marker(f"{key}2", (-half + .55, 4.0, z), look=(1, -.25, 0))
+        model.marker(f"{key}3", (half - .55, 4.0, z), look=(-1, -.25, 0))
+    model.marker("Air1", (0, 7.55, 15.37), look=(0, -1, 0), up=(0, 0, 1))
+    model.marker("Air2", (-3.2, 7.55, 15.37), look=(.35, -1, 0), up=(0, 0, 1))
+    model.marker("Air3", (3.2, 7.55, 15.37), look=(-.35, -1, 0), up=(0, 0, 1))
+    housing = model.part("Signal", "Black", collide="None", union=False)
+    housing.add(box((-7.81, 8.1, -15.78), (.92, 1.96, .62), bevel=.1))
+    housing.add(box((-7.81, 8.1, -15.44), (.4, .5, .3), bevel=.04))
+    for y in (8.55, 7.65):
+        housing.add(box((-7.81, y + .34, -16.19), (.78, .08, .26), bevel=.02))
+    for name, y, key in (("SignalStop", 8.55, "Red"), ("SignalGo", 7.65, "Green")):
+        lamp = model.part(name, key, collide="None", union=False)
+        lamp.add(cyl((-7.81, y, -16.12), .3, .12, axis="Z", seg=14, bevel=.02))
     model.marker("In", (0, .74, -20.19), look=(0, 0, 1))
     model.marker("Out", (0, .74, 20.09), look=(0, 0, 1))
     model.marker("Control", (7.97, 0, -18.61))

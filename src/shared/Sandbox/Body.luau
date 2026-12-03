@@ -34,6 +34,7 @@ export type State = {
 	Seed: number,
 	Size: number,
 	Immortal: boolean,
+	Severing: boolean,
 	Blood: number,
 	Oxygen: number,
 	Heart: number,
@@ -322,6 +323,7 @@ function Body.New(seed: number?, size: number?): State
 		Seed = math.floor(seed or 12345) % 2147483647 + 1,
 		Size = size or 1,
 		Immortal = false,
+		Severing = true,
 		Blood = 100,
 		Oxygen = 99,
 		Heart = 72,
@@ -444,10 +446,11 @@ local function die(state: State, result: Outcome, cause: string)
 			return
 		end
 		state.Zombie = false
-	elseif state.Immortal and not final then
+	elseif state.Immortal then
 		for _, wound in state.Wounds do
 			wound.Bleed = 0
 		end
+		state.Skull = math.min(state.Skull, Body.SkullLimit - 1)
 		state.Blood = math.max(state.Blood, Body.FaintBlood + 2)
 		state.Oxygen = math.max(state.Oxygen, 27)
 		state.HeartStopped, state.HeartTorn, state.Lungs, state.Throat = false, false, 0, false
@@ -542,12 +545,27 @@ local function boneHit(state: State, segment: Anatomy.Segment, amount: number, r
 	end
 end
 
+function Body.Severable(state: State, group: string): boolean
+	return state.Severing and not (state.Immortal and (group == "Head" or group == "Torso"))
+end
+
 local function sever(state: State, part: string, result: Outcome)
 	local segment = Anatomy.Get(part)
 	if not segment then
 		return
 	end
 	local group = segment.Limb
+	local owner = state.Limbs[group]
+	if owner.Severed and owner.Prosthetic <= 0 then
+		return
+	elseif not Body.Severable(state, group) then
+		wound(state, part, group, "Cut", Body.Sharp, between(state, { 1.5, 2.5 }), 45)
+		result.Wounded = true
+		if group == "Head" then
+			die(state, result, "HeadWound")
+		end
+		return
+	end
 	if group == "Torso" then
 		if result.Severs[1] ~= "UpperTorso" then
 			table.insert(result.Severs, "UpperTorso")
@@ -559,10 +577,6 @@ local function sever(state: State, part: string, result: Outcome)
 		end
 		wound(state, "UpperTorso", "Torso", "Halved", Body.Sharp, between(state, { 6, 8 }), 70)
 		die(state, result, "Halved")
-		return
-	end
-	local owner = state.Limbs[group]
-	if owner.Severed and owner.Prosthetic <= 0 then
 		return
 	end
 	owner.Severed, owner.Prosthetic, owner.Lost, owner.LostAt, owner.Health = true, 0, part, state.Clock, 0
@@ -587,7 +601,7 @@ local function sever(state: State, part: string, result: Outcome)
 end
 
 local function burst(state: State, result: Outcome)
-	result.Burst = true
+	result.Burst = Body.Severable(state, "Head")
 	sever(state, "Head", result)
 	die(state, result, "HeadWound")
 end
@@ -785,13 +799,15 @@ local function blast(state: State, segment: Anatomy.Segment, power: number, resu
 	state.Burn = math.min(100, state.Burn + 0.2 * effect)
 	addPain(state, math.min(50, effect * 0.5))
 	if effect >= 110 then
-		state.Gibbed = true
-		result.Gibbed = true
 		die(state, result, "Gibbed")
-		for _, name in { "Head", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg" } do
-			sever(state, name, result)
+		if not state.Immortal then
+			state.Gibbed = true
+			result.Gibbed = true
+			for _, name in { "Head", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg" } do
+				sever(state, name, result)
+			end
+			return
 		end
-		return
 	end
 	if segment.Limb == "Head" and effect >= Body.BlastBurst then
 		burst(state, result)
@@ -927,10 +943,13 @@ local function status(state: State, kind: number, power: number, detail: Detail?
 end
 
 local function shatterFrozen(state: State, result: Outcome)
+	die(state, result, "Shattered")
+	if state.Immortal then
+		return
+	end
 	result.Shattered = true
 	state.Gibbed = true
 	result.Gibbed = true
-	die(state, result, "Shattered")
 	for _, name in { "Head", "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg" } do
 		sever(state, name, result)
 	end
@@ -968,9 +987,11 @@ local physical: { [number]: (State, Anatomy.Segment, number, Detail?, Outcome) -
 	[Body.Crush] = function(state, segment, power, detail, result)
 		state.Crush, state.CrushHold = math.max(state.Crush, power * 0.2), 0.5
 		if power >= 100 then
-			state.Gibbed, result.Gibbed = true, true
 			die(state, result, "Crushed")
-			return
+			if not state.Immortal then
+				state.Gibbed, result.Gibbed = true, true
+				return
+			end
 		end
 		blunt(state, segment, power, detail, result)
 	end,
@@ -1615,11 +1636,11 @@ function Body.Revive(state: State, now: number, full: boolean): boolean
 		return false
 	end
 	local fresh = Body.New(state.Seed, state.Size)
-	local immortal = state.Immortal
+	local immortal, severing = state.Immortal, state.Severing
 	for key, value in fresh :: any do
 		(state :: any)[key] = value
 	end
-	state.Immortal = immortal
+	state.Immortal, state.Severing = immortal, severing
 	state.Clock = now
 	return true
 end

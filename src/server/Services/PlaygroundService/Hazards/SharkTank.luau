@@ -32,7 +32,7 @@ local function standIn(zone: Types.Zone): (model: Model) -> ()
 				Vector3.new(1, wall, d - 2),
 				CFrame.new(sign * (w / 2 - 0.5), base + wall / 2, 0),
 				tint,
-				Enum.Material.Glass
+				Enum.Material.SmoothPlastic
 			)
 			side.Transparency = 0.55
 			local front = Shape.Part(
@@ -41,7 +41,7 @@ local function standIn(zone: Types.Zone): (model: Model) -> ()
 				Vector3.new(w - 2, wall, 1),
 				CFrame.new(0, base + wall / 2, sign * (d / 2 - 0.5)),
 				tint,
-				Enum.Material.Glass
+				Enum.Material.SmoothPlastic
 			)
 			front.Transparency = 0.55
 			Shape.Part(

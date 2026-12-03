@@ -182,10 +182,21 @@ function Slide.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		local untilAt = os.clock() + seconds
+		local rig = dummy or (player and player.Character)
+		local torso = if rig then Crowd.Torso(rig) else nil
+		local drag = if torso then Sfx.Loop(context, torso, "World", "Gravel", true, 1.15) else nil
+		local loud = if drag then drag.Volume else 0
 		watching[key] = Jobs.Every(context, "Slide lip", 0.05, function()
 			if not key.Parent or os.clock() >= untilAt or shoot(key, dummy, player) then
 				watching[key] = nil
+				if drag and torso then
+					Sfx.Loop(context, torso, "World", "Gravel", false)
+					drag.Volume = loud
+				end
 				return false
+			end
+			if drag and torso then
+				drag.Volume = loud * math.clamp(torso.AssemblyLinearVelocity.Magnitude / 60, 0.35, 1)
 			end
 			return true
 		end)

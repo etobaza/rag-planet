@@ -53,7 +53,7 @@ local function standIn(model: Model)
 			Vector3.new(0.4, 10.4, 8.3),
 			CFrame.new(x, 5.2, 0),
 			colors.Glass,
-			Enum.Material.Glass
+			Enum.Material.SmoothPlastic
 		)
 		wall.Transparency = 0.5
 		if x > 0 then
@@ -67,7 +67,7 @@ local function standIn(model: Model)
 		Vector3.new(11.2, 9, 0.3),
 		CFrame.new(0, 4.9, 0),
 		colors.Glass,
-		Enum.Material.Glass
+		Enum.Material.SmoothPlastic
 	)
 	wings.Transparency = 0.4
 	local cross = Shape.Part(
@@ -76,7 +76,7 @@ local function standIn(model: Model)
 		Vector3.new(0.3, 9, 11.2),
 		CFrame.new(0, 4.9, 0),
 		colors.Glass,
-		Enum.Material.Glass
+		Enum.Material.SmoothPlastic
 	)
 	cross.Transparency = 0.4
 	cross:SetAttribute("Owner", "Wings")

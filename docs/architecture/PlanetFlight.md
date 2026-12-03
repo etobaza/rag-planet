@@ -10,7 +10,7 @@
 
 ## Invariants
 
-- Manual thrust predicts locally on each rendered frame and reconciles against timestamped server positions. The server advances flight on a fixed timestep. A pilot sends thrust, boost and navigation intent. The server sweeps the path through city plots and decides which cells break.
+- Manual thrust predicts locally on each rendered frame and reconciles against timestamped server positions, projected forward by the round trip (up to 0.5 s) with the client's own current input, so latency alone never pulls the pilot back. The server advances flight on a fixed timestep and catches up at most 0.5 s after a hitch. A pilot sends thrust, boost and navigation intent. The server sweeps the path through city plots and decides which cells break.
 - Damage is per structural cell, never per mesh. The server keeps one bit per cell for each damaged tower and creates no geometry. A hit carves cells, then unsupported or overloaded cells fall.
 - The server replicates each hit as its shape, quantized before it is applied. Clients run the same carve and support code on the same numbers, so both sides hold identical cells. Full cell masks travel only when a pilot enters a district.
 - A pilot can fly through cells that are gone. A tower with a damage record collides by its cells, an intact tower by its box.
@@ -19,11 +19,13 @@
 - Low-altitude geometry lives in a bounded tangent frame. Orbital geometry uses scaled space. Neither depends on loading a planet-sized Workspace.
 - Towers are baked chunk meshes at every distance; the levels of detail are in [City kit](CityKit.md). The ground is baked the same way and is described in [City streets](CityStreets.md). An impact rebakes the affected chunk meshes from the standing cells and swaps them whole. Received hits and their debris effects queue and are applied a few per frame, in order. Distant landmarks follow the city bearing to the geometric horizon. HUD pins continue to guide manual flight.
 - Destruction effects come from `src/client/Controllers/FlightController/Effects.luau`: a fixed bank of particle emitters that is moved and told to emit, so a hit creates no instances. Counts scale with the device tier and the load scale. `src/client/Controllers/FlightController/Collapse.luau` schedules them and owns the few thrown debris parts.
+- A thrown debris part lands at the height of the walking colliders or the sea under it. Near a walking player it finishes as a light physics part for a few seconds before it fades.
 - Landmarks and bridge superstructure take damage through the same registry, budget, repair timer and impact packets as towers, keyed by the anchor cell of each site; see [Landmarks](Landmarks.md).
 - Cells that fall are baked into one mesh by the skyline worker, from the same shell recipe as the tower, and released once the chunk underneath has been rebuilt without them. The mesh free-falls past the level it lands on and is then destroyed. A fall whose mesh is not ready within two seconds shows effects only, and the late mesh is discarded. At most five fall at once; further falls show effects only.
 - The collapse pool keeps a jolt and a murk level. Camera shake, the dust haze and the lens dust screen read those two numbers and nothing else.
 - Flight actions are disabled while the window is unfocused and enabled again on focus. Disabling resets their state, so a key held across a window switch cannot stay stuck. The load scale skips unfocused frames, so a throttled background window is not read as a slow device.
 - The server times boost under thrust. Tumbling carries momentum through swept tower contacts. Manual tumble lasts until recovery or a new course.
+- A city course (`Flight.Course`) climbs to `CourseLevel` (520 m, above the 420 m tallest tower) before moving, cruises, and descends vertically within `CourseApproach` of the landing point; any swept contact, move input or arrival clears it. `Flight.Here` hides a trip to where the pilot already is (HUD, Travel).
 
 ## Outside the code
 
@@ -42,7 +44,7 @@
 ## Known limitations
 
 - The globe uses approximate coastlines and a spherical Earth, and does not show the island's own shape. Detailed surface simulation exists only around Hudson Reach.
-- Traffic is placeholder boxes on procedural routes; pedestrians are in [City folk](CityFolk.md). They have no persistent identities. Towers regenerate whole after the repair interval or when the shared damage budget is full.
+- Street life is local presentation without persistent identities: cars are in [Traffic](Traffic.md), pedestrians in [City folk](CityFolk.md). Towers regenerate whole after the repair interval or when the shared damage budget is full.
 - Falling storeys are presentation only: they sink through what stands below and do not damage it.
 - A tower whose record expires while a pilot hovers inside it rebuilds around them.
 - Particles have no soft edges, so dust shows a hard line where it meets a wall or the ground.

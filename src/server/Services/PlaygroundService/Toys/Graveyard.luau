@@ -9,6 +9,7 @@ local Glide = require(ReplicatedStorage.Utils.Glide)
 local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Controls = require(script.Parent.Parent.Controls)
 local Crowd = require(script.Parent.Parent.Crowd)
+local Jobs = require(script.Parent.Parent.Jobs)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
@@ -18,6 +19,8 @@ local Graveyard = {}
 local yardOffset = -(NpcConfig.GraveRows - 1) * NpcConfig.GraveSpacing / 2
 local tileLength = 12
 local sink = 5
+local restSeconds = 300
+local leverText = "Raise the dead"
 local colors = Shape.Colors
 
 type Grave = { Name: string, Headless: boolean, Stone: Model?, Mound: Model?, Plot: CFrame, Shared: Model? }
@@ -203,6 +206,8 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local digging: { [number]: Model } = {}
 	local token = 0
 	local raising = false
+	local restUntil = 0
+	local restJob: Types.Job? = nil
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
 
@@ -431,8 +436,34 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		end
 	end
 
+	local function clock(seconds: number): string
+		local whole = math.ceil(seconds)
+		return string.format("%d:%02d", whole // 60, whole % 60)
+	end
+
+	local function rest()
+		restUntil = os.clock() + restSeconds
+		Jobs.Stop(restJob)
+		restJob = Jobs.Every(context, "GraveyardRest", 1, function()
+			local left = restUntil - os.clock()
+			if left <= 0 then
+				control.Prompt.ActionText = leverText
+				Crowd.Caption(model, "The graves stir again...")
+				restJob = nil
+				return false
+			end
+			control.Prompt.ActionText = "Ready in " .. clock(left)
+			return true
+		end)
+	end
+
 	local function raise(player: Player)
 		if raising then
+			return
+		end
+		local left = restUntil - os.clock()
+		if left > 0 then
+			Crowd.Caption(model, "The dead are resting. Ready in " .. clock(left))
 			return
 		end
 		raising = true
@@ -491,6 +522,7 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 				offset += 0.25
 			end
 		end
+		rest()
 		task.delay(offset + 1.4, function()
 			if current == token then
 				ready()
@@ -502,7 +534,7 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		context,
 		"Lever",
 		place * CFrame.new(gap + 4, 0, -halfD - 3) * CFrame.Angles(0, math.pi, 0),
-		"Raise the dead",
+		leverText,
 		"Graveyard",
 		0.6,
 		raise
@@ -511,6 +543,10 @@ function Graveyard.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	local function reset()
 		token += 1
 		raising = false
+		restUntil = 0
+		Jobs.Stop(restJob)
+		restJob = nil
+		control.Prompt.ActionText = leverText
 		table.clear(digging)
 		for dummy, pose in table.clone(rising) do
 			finishRise(dummy, pose)

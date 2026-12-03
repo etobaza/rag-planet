@@ -94,6 +94,7 @@ export type Chunk = {
 	Health: number,
 	Mass: number,
 	Owner: Structure,
+	Cuts: number,
 }
 
 export type Section = {
@@ -124,11 +125,14 @@ export type Structure = {
 	Crash: { [Instance]: number },
 	Collapse: Types.Job?,
 	Connections: { RBXScriptConnection },
+	Base: number,
+	Pending: { [number]: boolean },
 }
 
 export type State = {
 	Context: Types.Context,
 	Carve: Materials.Bucket,
+	Split: Materials.Bucket,
 	Carves: number,
 	Breakables: { Breakable },
 	PieceByPart: { [BasePart]: Piece },

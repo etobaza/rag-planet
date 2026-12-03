@@ -49,6 +49,8 @@ export type State = {
 	Strength: number,
 	SprintZoom: boolean,
 	ShoulderOn: boolean,
+	Riding: boolean,
+	Carry: number,
 }
 
 local Camera = {
@@ -62,6 +64,7 @@ local Camera = {
 	FaceLimit = math.rad(900),
 	SprintFov = 6,
 	SprintRate = 5,
+	CarryRate = 3.5,
 	GlideSeconds = 0.16,
 	PeekLimit = 65,
 	DefaultZoom = 12.5,
@@ -115,6 +118,8 @@ function Camera.New(): State
 		Strength = 1,
 		SprintZoom = true,
 		ShoulderOn = true,
+		Riding = false,
+		Carry = 0,
 	}
 end
 
@@ -209,6 +214,7 @@ local function face(state: State, camera: Camera, dt: number)
 	if
 		not humanoid
 		or not root
+		or humanoid.SeatPart ~= nil
 		or (state.Character and state.Character:GetAttribute("RocketRiding") == true)
 	then
 		return
@@ -236,7 +242,7 @@ end
 
 local function peek(state: State, camera: Camera, dt: number, now: number)
 	local humanoid, root = state.Humanoid, state.Root
-	if not humanoid or not root or state.ViewApplied or limp(humanoid) then
+	if not humanoid or not root or state.ViewApplied or humanoid.SeatPart ~= nil or limp(humanoid) then
 		state.PeekGoal = 0
 	elseif now - state.PeekAt >= 0.15 then
 		state.PeekAt = now
@@ -256,6 +262,12 @@ local function peek(state: State, camera: Camera, dt: number, now: number)
 		end
 	end
 	state.Peek = Feel.Ease(state.Peek, state.PeekGoal, 3, dt)
+end
+
+local function vehicular(part: BasePart): boolean
+	local sandbox = workspace:FindFirstChild("Sandbox")
+	local vehicles = sandbox and sandbox:FindFirstChild("Vehicles")
+	return vehicles ~= nil and part:IsDescendantOf(vehicles)
 end
 
 local function unfade(state: State, part: BasePart)
@@ -282,7 +294,7 @@ local function occlude(state: State, camera: Camera, now: number, dt: number)
 				break
 			end
 			local part = hit.Instance
-			if part:IsA("BasePart") and part.Transparency < 0.5 then
+			if part:IsA("BasePart") and part.Transparency < 0.5 and not vehicular(part) then
 				table.insert(state.Faded, part)
 			end
 			table.insert(exclude, part)
@@ -318,6 +330,7 @@ end
 local function shoulder(state: State, base: CFrame, dt: number): Vector3
 	local goal = if state.Centered
 			and state.ShoulderOn
+			and not state.Riding
 			and not state.ViewApplied
 			and Camera.Zoom() > 1.2
 		then 1
@@ -359,7 +372,10 @@ function Camera.Step(state: State, dt: number, now: number)
 		state.Trauma = Feel.Decay(state.Trauma, dt)
 	end
 	local humanoid = state.Humanoid
-	local running = state.Sprinting and humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0.1
+	local running = state.Sprinting
+		and humanoid ~= nil
+		and humanoid.SeatPart == nil
+		and humanoid.MoveDirection.Magnitude > 0.1
 	state.Sprint = Feel.Ease(
 		state.Sprint,
 		if running and state.SprintZoom and not reduced() then Camera.SprintFov else 0,
@@ -384,11 +400,22 @@ function Camera.Step(state: State, dt: number, now: number)
 		camera.CFrame = applied
 		state.Base, state.Applied = base, applied
 	end
-	local fov = state.BaseFov + state.Sprint + math.clamp(state.Fov.Position, -Feel.PunchCap, Feel.PunchCap)
-	if math.abs(camera.FieldOfView - fov) > 1e-3 then
-		camera.FieldOfView = fov
+	state.Carry = Feel.Ease(state.Carry, 0, Camera.CarryRate, dt)
+	if math.abs(state.Carry) < 0.05 then
+		state.Carry = 0
 	end
-	state.AppliedFov = fov
+	if state.Riding then
+		state.AppliedFov = nil
+	else
+		local fov = state.BaseFov
+			+ state.Sprint
+			+ state.Carry
+			+ math.clamp(state.Fov.Position, -Feel.PunchCap, Feel.PunchCap)
+		if math.abs(camera.FieldOfView - fov) > 1e-3 then
+			camera.FieldOfView = fov
+		end
+		state.AppliedFov = fov
+	end
 	if state.Locked and not state.ViewApplied then
 		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
@@ -411,6 +438,7 @@ function Camera.Active(state: State): boolean
 		or (state.Centered and state.ShoulderOn)
 		or math.abs(state.Peek) > 0.01
 		or state.Glide < 1
+		or state.Carry ~= 0
 		or state.PushOut > 0
 		or state.Locked
 		or state.Facing
@@ -418,8 +446,22 @@ function Camera.Active(state: State): boolean
 		or (state.Humanoid ~= nil and state.Humanoid.MoveDirection.Magnitude > 0.1)
 end
 
+function Camera.Ride(state: State, riding: boolean)
+	if riding == state.Riding then
+		return
+	end
+	state.Riding = riding
+	local camera = workspace.CurrentCamera
+	if riding then
+		state.Sprint, state.Carry = 0, 0
+	elseif camera then
+		state.Carry = math.clamp(camera.FieldOfView - state.BaseFov, -60, 40)
+	end
+end
+
 function Camera.Rest(state: State)
 	local camera = workspace.CurrentCamera
+	state.Carry = 0
 	Camera.Undo(state)
 	for part in state.FadeLevel do
 		unfade(state, part)

@@ -301,7 +301,7 @@ function Cannon.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local origin = dummy:GetPivot()
 		local coverage = ignoreCannon(dummy, model)
 		local seat = seatAt(muzzleRest, dummy)
-		local release = Crowd.Strap(context, dummy, root, root.CFrame:ToObjectSpace(seat), false)
+		local release = Crowd.Strap(context, dummy, root, root.CFrame:ToObjectSpace(seat), false, "HandsUp")
 		Crowd.Caption(dummy, "Loaded into the cannon")
 		Crowd.Say(context, dummy, "Scared")
 		arm({

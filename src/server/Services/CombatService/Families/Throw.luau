@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ballistics = require(ReplicatedStorage.Sandbox.Ballistics)
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Charges = require(script.Parent.Parent.Charges)
@@ -128,6 +129,7 @@ local function smash(
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances = if fighter.Player.Character then { fighter.Player.Character } else {}
 	overlap.MaxParts = 24
+	overlap.CollisionGroup = Ragdoll.HitGroup
 	local at = origin + direction * 3
 	context.Services.FxService:Emit(Wire.Shatter, at, -direction, 10, nil)
 	for _, part in workspace:GetPartBoundsInRadius(at, 3, overlap) do

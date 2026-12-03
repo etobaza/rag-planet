@@ -12,6 +12,7 @@ local Wrecks = require(script.Parent.Wrecks)
 local Lots = require(script.Parent.Lots)
 local Pace = require(script.Parent.Pace)
 local Blasts = require(script.Parent.Blasts)
+local Downed = require(script.Parent.Downed)
 local Recipes = require(script.Parent.Kit.Recipes)
 local Ground = require(script.Parent.Kit.Ground)
 local Sheath = require(script.Parent.Kit.Sheath)
@@ -42,6 +43,7 @@ type Section = {
 	Done: (part: MeshPart?) -> (),
 	Site: Works.Site?,
 }
+type Stand = { Parts: { MeshPart }, Stamp: number, Want: number }
 type Chunk = {
 	X: number,
 	Z: number,
@@ -58,7 +60,7 @@ type Chunk = {
 	Paving: { MeshPart },
 	Paved: number,
 	Sheets: { CityMesh.Sheet }?,
-	Props: { MeshPart },
+	Props: { Stand },
 	PropStamp: number,
 	PropWant: number,
 	Damage: number,
@@ -91,6 +93,8 @@ local width = Planet.SkylineChunk
 local cell = Planet.Cell
 local scale = Planet.SurfaceScale
 local ruinLayer = #Recipes.Palettes + 1
+local patch = 2
+local stands = math.ceil(width / patch)
 local materials: { Enum.Material } = {}
 for index, name in Ground.Materials do
 	materials[index] = (Enum.Material :: any)[name]
@@ -216,7 +220,8 @@ local function lay(
 	chunk: Chunk,
 	sheet: CityMesh.Sheet,
 	material: Enum.Material?,
-	shine: number?
+	shine: number?,
+	loose: boolean?
 ): { MeshPart }?
 	local parts: { MeshPart } = {}
 	local count = #sheet.Sides
@@ -231,7 +236,7 @@ local function lay(
 				slice.Points, slice.Coords, slice.Sides, slice.Tints
 			part = CityMesh.Bake(
 				batch,
-				district.Parent,
+				if loose then nil else district.Parent,
 				chunk.Origin,
 				district,
 				scale,
@@ -573,8 +578,10 @@ local function drop(district: District, chunk: Chunk)
 	end
 	table.clear(chunk.Paving)
 	chunk.Paved, chunk.Sheets = 0, nil
-	for _, part in chunk.Props do
-		scrap(district, part)
+	for _, stand in chunk.Props do
+		for _, part in stand.Parts do
+			scrap(district, part)
+		end
 	end
 	chunk.Props, chunk.PropStamp = {}, -1
 	for _, part in chunk.Built do
@@ -591,43 +598,76 @@ local function drop(district: District, chunk: Chunk)
 	end
 end
 
-local function scatter(district: District, chunk: Chunk)
+local function cleared(x: number, z: number): boolean
+	return Blasts.Hit(x, z) or Downed.Gone(x, z)
+end
+
+local function stock(district: District, chunk: Chunk, stand: Stand, column: number, row: number): boolean
 	local seed = Planet.Cities[district.City].Seed
 	local sheet = CityMesh.Blank()
-	local want = chunk.PropWant
-	for dz = 0, width - 1 do
-		for dx = 0, width - 1 do
+	local stamp = stand.Want
+	for dz = row * patch, math.min(width, row * patch + patch) - 1 do
+		for dx = column * patch, math.min(width, column * patch + patch) - 1 do
 			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
 			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
-			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, Blasts.Hit)
+			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, cleared)
 			rest()
 			if not district.Active then
-				return
+				return false
 			end
 		end
 	end
 	local parts: { MeshPart } = {}
 	if #sheet.Sides > 0 then
-		local laid = lay(district, chunk, sheet, Enum.Material.SmoothPlastic)
+		local laid = lay(district, chunk, sheet, Enum.Material.SmoothPlastic, nil, true)
 		if not laid then
-			return
+			return false
 		end
 		parts = laid
 	end
-	for _, part in chunk.Props do
-		scrap(district, part)
-	end
-	if not chunk.Wanted then
+	if chunk.Props[row * stands + column + 1] ~= stand then
 		for _, part in parts do
 			part:Destroy()
 		end
-		chunk.Props, chunk.PropStamp = {}, -1
-		return
+		return false
 	end
-	for _, part in parts do
-		part.Name = "Furniture"
+	local kept = stand.Parts
+	for index, part in parts do
+		local old = kept[index]
+		if old then
+			old:ApplyMesh(part)
+			old.Size, old.CFrame = part.Size, part.CFrame
+			part:Destroy()
+			parts[index] = old
+		else
+			part.Name = "Furniture"
+			part.Parent = district.Parent
+		end
 	end
-	chunk.Props, chunk.PropStamp = parts, want
+	for index = #parts + 1, #kept do
+		scrap(district, kept[index])
+	end
+	stand.Parts, stand.Stamp = parts, stamp
+	return true
+end
+
+local function scatter(district: District, chunk: Chunk)
+	local want = chunk.PropWant
+	for index = 1, stands * stands do
+		local stand = chunk.Props[index]
+		if not stand then
+			stand = { Parts = {}, Stamp = -1, Want = 0 }
+			chunk.Props[index] = stand
+		end
+		local ready = stand.Stamp == stand.Want
+			or stock(district, chunk, stand, (index - 1) % stands, (index - 1) // stands)
+		if not ready then
+			return
+		end
+	end
+	if chunk.Wanted and #chunk.Props > 0 then
+		chunk.PropStamp = want
+	end
 end
 
 local function keeper(district: District, x: number, z: number): CityMesh.Keep
@@ -778,7 +818,8 @@ function fell(district: District, section: Section, site: Works.Site)
 	section.Done(part)
 end
 
-local worksFar = ruinLayer + #materials + 2
+local propLayer = ruinLayer + #materials + 1
+local worksFar = propLayer + 1
 local worksNear = worksFar + 1
 
 local function job(district: District, chunk: Chunk): number
@@ -805,7 +846,7 @@ local function job(district: District, chunk: Chunk): number
 			return ruinLayer + 1 + chunk.Paved
 		end
 		if chunk.PropStamp ~= chunk.PropWant then
-			return ruinLayer + #materials + 1
+			return propLayer
 		end
 	end
 	return if chunk.FarStamp ~= chunk.Damage then 0 else -1
@@ -848,6 +889,7 @@ local function work(district: District)
 				then true
 				elseif wanted == worksFar then chunk.WorksStamp >= 0
 				elseif wanted == worksNear then chunk.BuiltStamp >= 0
+				elseif wanted == propLayer then chunk.PropStamp >= 0
 				else chunk.Complete and wanted <= ruinLayer
 			if (repair and not urgent) or (repair == urgent and distance < range) then
 				best, kind, range, urgent = chunk, wanted, distance, repair
@@ -865,7 +907,7 @@ local function work(district: District)
 		elseif kind == worksFar or kind == worksNear then
 			erect(district, best, kind == worksFar)
 			breathe()
-		elseif kind > ruinLayer + #materials then
+		elseif kind == propLayer then
 			scatter(district, best)
 			breathe()
 		elseif kind > ruinLayer then
@@ -939,10 +981,34 @@ function Skyline.Blast(district: District, x: number, z: number, radius: number)
 	local half = width * cell / 2
 	for _, chunk in district.Chunks do
 		if math.abs(chunk.X * cell - x) < half + radius and math.abs(chunk.Z * cell - z) < half + radius then
+			local west, north = chunk.X * cell - half, chunk.Z * cell - half
+			for index, stand in chunk.Props do
+				local low = west + (index - 1) % stands * patch * cell
+				local front = north + (index - 1) // stands * patch * cell
+				local dx = math.max(low - x, 0, x - low - patch * cell)
+				local dz = math.max(front - z, 0, z - front - patch * cell)
+				if dx * dx + dz * dz <= radius * radius then
+					stand.Want += 1
+				end
+			end
 			chunk.PropWant += 1
 		end
 	end
 	kick(district)
+end
+
+function Skyline.Settled(district: District, x: number, z: number): boolean
+	local half = width * cell / 2
+	local span = patch * cell
+	for _, chunk in district.Chunks do
+		local column = (x - chunk.X * cell + half) // span
+		local row = (z - chunk.Z * cell + half) // span
+		if column >= 0 and column < stands and row >= 0 and row < stands then
+			local stand = chunk.Props[row * stands + column + 1]
+			return not stand or stand.Stamp == stand.Want
+		end
+	end
+	return true
 end
 
 function Skyline.Section(

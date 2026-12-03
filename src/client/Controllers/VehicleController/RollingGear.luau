@@ -90,7 +90,7 @@ function RollingGear.Step(state: State, chassis: BasePart, row: Config.Row, dt: 
 	if state.Crank then
 		local speed = chassis.AssemblyLinearVelocity:Dot(frame.LookVector)
 		if math.abs(speed) > 0.1 then
-			state.CrankAngle = (state.CrankAngle - speed / row.Radius * 0.45 * dt) % tau
+			state.CrankAngle = (state.CrankAngle - speed / row.Radius * Config.CrankRatio * dt) % tau
 			state.Crank.Transform = CFrame.Angles(state.CrankAngle, 0, 0)
 			local level = CFrame.Angles(-state.CrankAngle, 0, 0)
 			for _, pedal in state.Pedals do

@@ -103,7 +103,7 @@ local function scopeOverlay(shown: () -> boolean): GuiObject
 end
 
 local Effects: Types.Screen = {
-	Layer = "Overlay",
+	Layer = "World",
 	StartsOpen = true,
 	Render = function(context: Types.Context): GuiObject
 		local sandbox = context.Controllers.SandboxController

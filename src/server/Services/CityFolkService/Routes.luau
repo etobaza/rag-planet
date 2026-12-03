@@ -52,6 +52,8 @@ local function locate(context: Context, position: Vector3): (Paths?, Footpaths.N
 	return paths, node
 end
 
+Routes.Locate = locate
+
 local function hidden(from: Vector3, to: Vector3): boolean
 	local a = Vector3.new(from.X / s, (from.Y - base) / s, from.Z / s)
 	local b = Vector3.new(to.X / s, (to.Y - base) / s, to.Z / s)
@@ -85,11 +87,18 @@ function Routes.Walker(paths: Paths, node: Footpaths.Node): Walker
 	return { Paths = paths, Node = node, Came = nil, Flee = nil, SatAt = -math.huge }
 end
 
-function Routes.Spot(context: Context, anchor: Vector3, taken: { Vector3 }): (Paths?, Footpaths.Node?)
+function Routes.Spot(
+	context: Context,
+	anchor: Vector3,
+	taken: { Vector3 },
+	eye: Vector3?
+): (Paths?, Footpaths.Node?)
 	local random = context.Random
 	for attempt = 1, 8 do
 		local angle = random:NextNumber(0, math.pi * 2)
-		local distance = random:NextNumber(Config.SpawnNear, Config.SpawnFar)
+		local distance = if attempt <= 5
+			then random:NextNumber(Config.SpawnNear, Config.SpawnFar)
+			else random:NextNumber(Config.SpawnOpen[1], Config.SpawnOpen[2])
 		local guess = anchor + Vector3.new(math.cos(angle), 0, math.sin(angle)) * distance
 		local paths, node = locate(context, guess)
 		if not paths or not node or node.Kind == Footpaths.Seat then
@@ -103,7 +112,10 @@ function Routes.Spot(context: Context, anchor: Vector3, taken: { Vector3 }): (Pa
 		for _, other in taken do
 			crowded = crowded or flat(other, spot) < Config.Spacing
 		end
-		if crowded or (attempt <= 5 and not hidden(anchor + Vector3.yAxis * 2, spot + Vector3.yAxis * 3)) then
+		if
+			crowded
+			or (attempt <= 5 and not hidden((eye or anchor) + Vector3.yAxis * 2, spot + Vector3.yAxis * 3))
+		then
 			continue
 		end
 		return paths, node

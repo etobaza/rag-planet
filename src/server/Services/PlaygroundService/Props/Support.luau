@@ -144,6 +144,65 @@ function Support.Link(rows: { Row })
 	end
 end
 
+function Support.Carve(rows: { Row }, parent: number, fresh: { number }, pad: number)
+	local old = rows[parent]
+	local linked: { [number]: boolean } = {}
+	local frontier: { number } = {}
+	for _, index in fresh do
+		local row = rows[index]
+		if #old.Under == 0 and row.Low.Y < old.Low.Y + Support.Touch then
+			linked[index] = true
+			table.insert(frontier, index)
+			continue
+		end
+		for _, below in old.Under do
+			if touching(row, rows[below], Support.Touch) then
+				table.insert(row.Under, below)
+			end
+		end
+		if #row.Under > 0 then
+			linked[index] = true
+			table.insert(frontier, index)
+		end
+	end
+	while #frontier > 0 do
+		local next: { number } = {}
+		for _, index in fresh do
+			if linked[index] then
+				continue
+			end
+			local row = rows[index]
+			for _, anchor in frontier do
+				if touching(row, rows[anchor], pad) then
+					table.insert(row.Under, anchor)
+				end
+			end
+			if #row.Under > 0 then
+				table.insert(next, index)
+			end
+		end
+		for _, index in next do
+			linked[index] = true
+		end
+		frontier = next
+	end
+	for _, index in fresh do
+		if not linked[index] then
+			table.insert(rows[index].Under, parent)
+		end
+	end
+	for index, row in rows do
+		local at = table.find(row.Under, parent)
+		if at and not table.find(fresh, index) then
+			for _, piece in fresh do
+				if touching(row, rows[piece], Support.Touch) then
+					table.insert(row.Under, piece)
+				end
+			end
+		end
+	end
+end
+
 function Support.Order(rows: { Row }): { number }
 	local order: { number } = {}
 	for index in rows do

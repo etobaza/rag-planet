@@ -197,6 +197,7 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 	end
 
 	local function hoisted()
+		Motion.Park(group)
 		Motion.Shift(group, height)
 		beam.Enabled = true
 		state = "Up"
@@ -375,7 +376,11 @@ function Piano.Build(context: Types.Context, parent: Model, roof: CFrame, place:
 	end
 	watch(hoist, "Health")
 	for _, child in hoist:GetChildren() do
-		if child:IsA("BasePart") and child.Anchored and child.CanQuery and child.Name ~= "Root" then
+		if
+			child:IsA("BasePart")
+			and child.Name ~= "Root"
+			and (child:GetAttribute("Owner") ~= nil or child.Anchored and child.CanQuery)
+		then
 			watch(child, "Breakable")
 		end
 	end

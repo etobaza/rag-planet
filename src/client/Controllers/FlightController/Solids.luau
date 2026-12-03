@@ -13,7 +13,7 @@ local Sheath = require(script.Parent.Kit.Sheath)
 local Wrecks = require(script.Parent.Wrecks)
 local Lots = require(script.Parent.Lots)
 
-export type Emit = (size: Vector3, frame: CFrame) -> ()
+export type Emit = (size: Vector3, frame: CFrame, detail: boolean?) -> ()
 export type Standing = (x: number, z: number) -> Wrecks.Wreck?
 
 local Solids = {}
@@ -30,6 +30,25 @@ local turns = {
 	CFrame.Angles(0, -math.pi / 2, 0),
 }
 local scratch: { number } = {}
+local crust, stub = 4, 1.4
+
+local function slope(emit: Emit, base: CFrame, a: Vector3, b: Vector3, c: Vector3, d: Vector3)
+	local middle = (a + b + c + d) / 4
+	local along, across = (b + c - a - d) / 2, (c + d - a - b) / 2
+	if along.Magnitude < 0.05 or across.Magnitude < 0.05 then
+		return
+	end
+	local up = along:Cross(across)
+	if up.Y < 0 then
+		up = -up
+	end
+	local frame = CFrame.fromMatrix(middle, across.Unit, up.Unit)
+	emit(
+		Vector3.new(across.Magnitude, crust, along.Magnitude),
+		base * frame * CFrame.new(0, -crust / 2, 0),
+		true
+	)
+end
 
 function Solids.Origin(x: number, z: number): CFrame
 	return CFrame.new(x * cell * s, Planet.RenderHeight, z * cell * s)
@@ -77,7 +96,49 @@ function Solids.Furniture(anchor: CFrame, name: string, emit: Emit)
 	end
 end
 
-function Solids.Tower(lot: Layout.Site, city: number, origin: CFrame, wreck: Wrecks.Wreck?, emit: Emit)
+local function terraces(
+	grid: Structure.Grid,
+	mask: buffer,
+	mound: (a: number, b: number) -> number,
+	middle: CFrame,
+	emit: Emit
+)
+	local dx, dz = grid.W / grid.NX, grid.D / grid.NZ
+	for k = 0, grid.NZ - 1 do
+		local first, sum = -1, 0
+		for i = 0, grid.NX do
+			local heap = 0
+			if i < grid.NX and not Structure.Live(grid, mask, i, 0, k) then
+				heap = math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k))
+			end
+			if heap > 0.3 then
+				first, sum = if first < 0 then i else first, sum + heap
+			elseif first >= 0 then
+				local high = sum / (i - first)
+				emit(
+					Vector3.new((i - first) * dx, high, dz) * s,
+					middle
+						* CFrame.new(
+							((first + i) / 2 * dx - grid.W / 2) * s,
+							high / 2 * s,
+							((k + 0.5) * dz - grid.D / 2) * s
+						),
+					true
+				)
+				first, sum = -1, 0
+			end
+		end
+	end
+end
+
+function Solids.Tower(
+	lot: Layout.Site,
+	city: number,
+	origin: CFrame,
+	wreck: Wrecks.Wreck?,
+	emit: Emit,
+	coarse: boolean?
+)
 	local plot = lot.Tower
 	if not plot then
 		return
@@ -91,7 +152,7 @@ function Solids.Tower(lot: Layout.Site, city: number, origin: CFrame, wreck: Wre
 	local mask = wreck.Mask
 	local dx, dy, dz = grid.W / grid.NX, grid.H / grid.NY, grid.D / grid.NZ
 	local _, tall, _, noise = Layout.Tower(lot.X, lot.Z, lot.Seed, limit, cell)
-	local mound = Sheath.Mound({
+	local shape = {
 		Plan = Lots.Plan(city, lot.X, lot.Z),
 		W = grid.W,
 		H = grid.H,
@@ -104,22 +165,40 @@ function Solids.Tower(lot: Layout.Site, city: number, origin: CFrame, wreck: Wre
 		Alive = function(i, j, k)
 			return Structure.Live(grid, mask, i, j, k)
 		end,
-	})
+	}
+	local mound = Sheath.Mound(shape)
+	if coarse and mound then
+		terraces(grid, mask, mound, middle, emit)
+		mound = nil
+	elseif not coarse then
+		Sheath.Remnants(shape, function(ax, az, bx, bz, top, tx, tz)
+			local low = Vector3.new((ax + bx) / 2, 0, (az + bz) / 2) * s
+			local rise = Vector3.new(tx, top, tz) * s
+			local along = Vector3.new(bx - ax, 0, bz - az) * s
+			emit(
+				Vector3.new(along.Magnitude, rise.Magnitude, stub),
+				middle * CFrame.fromMatrix(low + rise / 2, along.Unit, rise.Unit),
+				true
+			)
+		end)
+	end
 	for k = -1, if mound then grid.NZ else -2 do
 		for i = -1, grid.NX do
 			local inner = i >= 0 and k >= 0 and i < grid.NX and k < grid.NZ
-			local heap = if mound
-				then math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k))
-				else 0
-			if heap > 0.3 and not (inner and Structure.Live(grid, mask, i, 0, k)) then
-				emit(
-					Vector3.new(dx, heap, dz) * s,
-					middle
-						* CFrame.new(
-							((i + 0.5) * dx - grid.W / 2) * s,
-							heap / 2 * s,
-							((k + 0.5) * dz - grid.D / 2) * s
-						)
+			if not mound or (inner and Structure.Live(grid, mask, i, 0, k)) then
+				continue
+			end
+			local x0, x1 = (i * dx - grid.W / 2) * s, ((i + 1) * dx - grid.W / 2) * s
+			local z0, z1 = (k * dz - grid.D / 2) * s, ((k + 1) * dz - grid.D / 2) * s
+			local a, b, c, d = mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)
+			if math.max(a, b, c, d) > 0.3 then
+				slope(
+					emit,
+					middle,
+					Vector3.new(x0, a * s, z0),
+					Vector3.new(x0, b * s, z1),
+					Vector3.new(x1, c * s, z1),
+					Vector3.new(x1, d * s, z0)
 				)
 			end
 		end
@@ -160,10 +239,20 @@ local function rubble(lot: Layout.Site, city: number, origin: CFrame, standing: 
 				continue
 			end
 			local high = math.clamp((y1 - y0) * 0.12, 0.6, 4)
+			local wide, deep = (x1 - x0) * 0.35, (z1 - z0) * 0.35
+			local inset = math.min(high * 1.6, wide * 0.7, deep * 0.7)
+			local ax, az, bx, bz = (mx - wide) * s, (mz - deep) * s, (mx + wide) * s, (mz + deep) * s
+			local top, edge = high * s, inset * s
 			emit(
-				Vector3.new((x1 - x0) * 0.55, high, (z1 - z0) * 0.55) * s,
-				origin * CFrame.new(mx * s, high / 2 * s, mz * s)
+				Vector3.new(bx - ax - edge * 2, top, bz - az - edge * 2):Max(Vector3.one * 0.3),
+				origin * CFrame.new(mx * s, top / 2, mz * s)
 			)
+			local e, f = Vector3.new(ax + edge, top, az + edge), Vector3.new(ax + edge, top, bz - edge)
+			local g, h = Vector3.new(bx - edge, top, bz - edge), Vector3.new(bx - edge, top, az + edge)
+			slope(emit, origin, Vector3.new(ax, 0, az), Vector3.new(ax, 0, bz), f, e)
+			slope(emit, origin, h, g, Vector3.new(bx, 0, bz), Vector3.new(bx, 0, az))
+			slope(emit, origin, Vector3.new(ax, 0, az), e, h, Vector3.new(bx, 0, az))
+			slope(emit, origin, f, Vector3.new(ax, 0, bz), Vector3.new(bx, 0, bz), g)
 		end
 	end
 end

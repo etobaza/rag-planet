@@ -1,5 +1,6 @@
 --!strict
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,8 @@ local Packets = require(ReplicatedStorage.Packets)
 local Book = require(ReplicatedStorage.Progress.Book)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Apply = require(script.Apply)
+local ChatTags = require(script.ChatTags)
+local Icons = require(script.Icons)
 local Cue = require(script.Cue)
 local Requests = require(script.Requests)
 local Theme = require(script.Theme)
@@ -48,6 +51,7 @@ local unmounts: { [string]: () -> () } = {}
 local tweens: { [string]: VideRipple.Tween<number> } = {}
 local progresses: { [string]: () -> number } = {}
 local playerGui: Instance? = nil
+local stopChatTags: (() -> ())? = nil
 local pending: any = nil
 local mounting: thread? = nil
 local modal = Vide.source(nil :: string?)
@@ -60,6 +64,7 @@ local destroyRoot: (() -> ())? = nil
 local connections: { any } = {}
 
 local toastSeconds = 2.8
+local toneIcons: { [Types.Tone]: string } = { Info = "Notice", Good = "Success", Bad = "Warning" }
 local toastLimit = 3
 
 local function data(path: { string | number }): () -> any
@@ -105,7 +110,7 @@ local function mount(name: string)
 		end)
 		local gui = Vide.create("ScreenGui")({
 			Name = name,
-			DisplayOrder = Theme.DisplayOrder[screen.Layer],
+			DisplayOrder = Theme.DisplayOrder[screen.Layer] + (screen.Order or 0),
 			ScreenInsets = screen.Insets or Theme.Insets[screen.Layer],
 			ClipToDeviceSafeArea = false,
 			ResetOnSpawn = false,
@@ -237,20 +242,23 @@ function UIController.GetModal(_self: any): string?
 	return modal()
 end
 
-function UIController.Toast(_self: any, text: string, tone: Types.Tone?)
+function UIController.Toast(_self: any, text: string, tone: Types.Tone?, icon: string?)
 	local kind: Types.Tone = tone or "Info"
+	local shown = icon or toneIcons[kind]
 	local now = os.clock()
 	local list = table.clone(Vide.untrack(toasts))
 	for index, toast in list do
 		if toast.Text == text then
-			list[index] = { Id = toast.Id, Text = text, Tone = kind, Expires = now + toastSeconds }
+			list[index] =
+				{ Id = toast.Id, Text = text, Tone = kind, Icon = shown, Expires = now + toastSeconds }
 			toasts(list)
 			task.delay(toastSeconds + 0.05, pruneToasts)
 			return
 		end
 	end
 	lastToast += 1
-	local toast: Types.Toast = { Id = lastToast, Text = text, Tone = kind, Expires = now + toastSeconds }
+	local toast: Types.Toast =
+		{ Id = lastToast, Text = text, Tone = kind, Icon = shown, Expires = now + toastSeconds }
 	if kind == "Bad" then
 		table.insert(list, 1, toast)
 	else
@@ -297,6 +305,8 @@ function UIController.Start(_self: any)
 	Cue.Bind(function(name: string)
 		audio:Play("UI", name)
 	end)
+	stopChatTags = ChatTags.Start()
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, Icons.Sheets)
 	destroyRoot = Vide.root(function()
 		local camera = workspace.CurrentCamera
 		local saved = data({ "Settings" })
@@ -345,18 +355,20 @@ function UIController.Start(_self: any)
 			GuiService.TouchControlsEnabled = true
 		end)
 	end)
-	local notices: { [number]: string } = {
-		[Gadgets.Notices.WorldFull] = "The park is full of dummies. Clear some first.",
-		[Gadgets.Notices.NotYours] = "Someone else is using that dummy.",
-		[Gadgets.Notices.NotAlone] = "Only works when nobody else is nearby.",
-		[Gadgets.Notices.TooFar] = "That's too far away.",
+	local notices: { [number]: { string } } = {
+		[Gadgets.Notices.WorldFull] = { "WorldFull", "Too many dummies around. Clear some first." },
+		[Gadgets.Notices.NotYours] = { "NotYours", "Someone else is using that dummy." },
+		[Gadgets.Notices.NotAlone] = { "NotAlone", "Only works when nobody else is nearby." },
+		[Gadgets.Notices.TooFar] = { "TooFar", "That's too far away." },
+		[Gadgets.Notices.NoGround] = { "NoGround", "Dummies need open ground to stand on." },
+		[Gadgets.Notices.Locked] = { "Locked", "That needs a pass from the Shop." },
 	}
 	table.insert(
 		connections,
 		Packets.SandboxNotice.OnClientEvent:Connect(function(code: number)
-			local text = notices[code]
-			if text then
-				UIController:Toast(text, "Bad")
+			local notice = notices[code]
+			if notice then
+				UIController:Toast(notice[2], "Bad", notice[1])
 			end
 		end) :: any
 	)
@@ -429,6 +441,10 @@ end
 
 function UIController.Destroy(_self: any)
 	Cue.Bind(nil)
+	if stopChatTags then
+		stopChatTags()
+		stopChatTags = nil
+	end
 	if pending then
 		pending:cancel()
 		pending = nil

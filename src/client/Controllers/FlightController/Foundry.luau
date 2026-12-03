@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Catalog = require(script.Parent.Kit.Catalog)
 local Mesh = require(script.Parent.Kit.Mesh)
+local Knock = require(script.Parent.Kit.Knock)
 
 export type Piece = { Proto: MeshPart, Offset: Vector3, Extent: Vector3, Slot: string, Color: Color3? }
 export type Kit = { Supported: boolean, Ready: number, Modules: { [string]: { Piece } } }
@@ -12,7 +13,7 @@ local Foundry = {}
 local materials: { [string]: Enum.Material } = {
 	Wall = Enum.Material.Brick,
 	Trim = Enum.Material.Limestone,
-	Glass = Enum.Material.Glass,
+	Glass = Enum.Material.SmoothPlastic,
 	Metal = Enum.Material.Metal,
 	Dark = Enum.Material.SmoothPlastic,
 }
@@ -77,7 +78,13 @@ local function cast(name: string, slot: string, surface: Mesh.Surface, finish: M
 	part.Name = `{name}{slot}`
 	part.Anchored, part.CanTouch, part.CanQuery, part.CanCollide, part.CastShadow =
 		true, false, false, false, false
-	part.Material = if finish then (Enum.Material :: any)[finish.Material] else materials[slot]
+	local named = if finish and finish.Material ~= "Glass" then finish.Material else nil
+	part.Material = if named
+		then (Enum.Material :: any)[named]
+		else materials[if finish then "Glass" else slot]
+	if slot == "Glass" or (finish and finish.Material == "Glass") then
+		part.Reflectance = 0.15
+	end
 	local tone = if finish then finish.Color else nil
 	return {
 		Proto = part,
@@ -101,6 +108,9 @@ function Foundry.Create(cleanup: typeof(Trove.new())): Kit
 	cleanup:Add(task.defer(function()
 		for _, module in Catalog do
 			local result = Mesh.Build(module)
+			if module.Socket == "Street" then
+				Knock.Learn(module.Name, result)
+			end
 			local pieces: { Piece } = {}
 			for _, slot in Mesh.Slots do
 				local surface = result.Surfaces[slot]

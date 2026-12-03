@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Impacts = require(script.Parent.Impacts)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
@@ -15,6 +16,7 @@ local Seating = {}
 Seating.RiderGroup = "VehicleRider"
 
 local downModes = { Down = true, Dead = true }
+local fall = { Side = 4, Lift = 2, Clear = 0.5 }
 local saved: { [BasePart]: string } = {}
 local playerOccupants: { [BasePart]: Model } = {}
 local playerSeats: { [Model]: BasePart } = {}
@@ -78,15 +80,53 @@ local function clearWeld(seat: BasePart)
 	end
 end
 
-function Seating.Exit(vehicle: Vehicle, seat: BasePart): CFrame
-	local chassis = vehicle.Chassis
-	local relative = chassis.CFrame:PointToObjectSpace(seat.Position)
-	local side = if relative.X > 0 then 1 else -1
-	local width = chassis.Size.X / 2 + 2.6
-	local at = chassis.CFrame * Vector3.new(side * width, 0, relative.Z)
-	local flat = chassis.CFrame.LookVector * Vector3.new(1, 0, 1)
+local exitRay = RaycastParams.new()
+exitRay.FilterType = Enum.RaycastFilterType.Exclude
+exitRay.RespectCanCollide = true
+local exitOverlap = OverlapParams.new()
+exitOverlap.FilterType = Enum.RaycastFilterType.Exclude
+exitOverlap.RespectCanCollide = true
+local exitBody = Vector3.new(3.2, 4.6, 2.4)
+
+local function standing(character: Model?): number
+	local humanoid = character and humanoidOf(character)
+	local root = character and rootOf(character)
+	return if humanoid and root then humanoid.HipHeight + root.Size.Y / 2 else 3
+end
+
+function Seating.Exit(vehicle: Vehicle, seat: BasePart, character: Model?): CFrame
+	local box, size = vehicle.Model:GetBoundingBox()
+	local flat = box.LookVector * Vector3.new(1, 0, 1)
 	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis
-	return CFrame.lookAlong(Vector3.new(at.X, chassis.Position.Y - chassis.Size.Y / 2 + 3.2, at.Z), look)
+	local relative = box:PointToObjectSpace(seat.Position)
+	local side = if relative.X > 0 then 1 else -1
+	local wide, long = size.X / 2 + 2, size.Z / 2 + 2.2
+	local z = math.clamp(relative.Z, -size.Z / 2 + 1, size.Z / 2 - 1)
+	local lift = standing(character)
+	local top = box.Position.Y + size.Y / 2 + 2
+	exitRay.FilterDescendantsInstances = if character then { vehicle.Model, character } else { vehicle.Model }
+	exitOverlap.FilterDescendantsInstances = if character then { character } else {}
+	for _, spot in
+		{
+			Vector3.new(side * wide, 0, z),
+			Vector3.new(-side * wide, 0, z),
+			Vector3.new(0, 0, long),
+			Vector3.new(0, 0, -long),
+		}
+	do
+		local point = box * spot
+		local floor =
+			workspace:Raycast(Vector3.new(point.X, top, point.Z), Vector3.new(0, -(size.Y + 14), 0), exitRay)
+		if floor and floor.Normal.Y > 0.6 then
+			local at = floor.Position + Vector3.new(0, lift, 0)
+			local frame = CFrame.lookAlong(at, look)
+			local probe = frame * CFrame.new(0, exitBody.Y / 2 + 0.35 - lift, 0)
+			if #workspace:GetPartBoundsInBox(probe, exitBody, exitOverlap) == 0 then
+				return frame
+			end
+		end
+	end
+	return CFrame.lookAlong(Vector3.new(box.Position.X, top + lift, box.Position.Z), look)
 end
 
 function Seating.Seats(vehicle: Vehicle): { BasePart }
@@ -160,7 +200,9 @@ function Seating.Unseat(vehicle: Vehicle, player: Player, impulse: Vector3?)
 	if impulse then
 		return
 	end
-	character:PivotTo(Seating.Exit(vehicle, seat))
+	local spot = Seating.Exit(vehicle, seat, character)
+	character:PivotTo(spot)
+	Packets.VehicleCue:FireClient(player, Impacts.Cue.Exit, vehicle.Model, spot.Position, spot.LookVector)
 end
 
 local function hold(occupant: Occupant)
@@ -192,13 +234,15 @@ local function sit(occupant: Occupant)
 	sitOn(occupant.Seat, humanoid)
 end
 
-function Seating.Release(context: Context, vehicle: Vehicle, model: Model, launch: Vector3?)
+function Seating.Release(context: Context, vehicle: Vehicle, model: Model, launch: Vector3?, spot: CFrame?)
 	local occupant = vehicle.Npcs[model]
 	if not occupant then
 		return
 	end
 	vehicle.Npcs[model] = nil
-	occupant.Connection:Disconnect()
+	for _, connection in occupant.Connections do
+		connection:Disconnect()
+	end
 	if occupant.Hold then
 		occupant.Hold:Destroy()
 	end
@@ -209,20 +253,48 @@ function Seating.Release(context: Context, vehicle: Vehicle, model: Model, launc
 	if humanoid then
 		humanoid.Sit = false
 	end
-	group(model, false)
 	model:SetAttribute("Riding", nil)
 	Seating.Prompts(vehicle)
+	local npcs = context.Services.NpcService
 	if not model.Parent then
+		npcs:Ride(model, nil)
 		return
 	end
 	local root = rootOf(model)
+	if spot then
+		model:PivotTo(spot)
+	end
 	if launch and root then
-		local npcs = context.Services.NpcService
 		npcs:Ragdoll(model)
 		npcs:Push(model, root, launch * Ragdoll.Mass(model), vehicle.Driver)
-	elseif occupant.Mode ~= "Down" and occupant.Mode ~= "Dead" then
-		model:PivotTo(Seating.Exit(vehicle, occupant.Seat))
+		task.delay(fall.Clear, function()
+			if model:GetAttribute("Riding") == nil then
+				npcs:Ride(model, nil)
+			end
+		end)
+		return
 	end
+	npcs:Ride(model, nil)
+	if occupant.Mode ~= "Down" and occupant.Mode ~= "Dead" then
+		model:PivotTo(Seating.Exit(vehicle, occupant.Seat, model))
+	end
+end
+
+local function bail(context: Context, vehicle: Vehicle, occupant: Occupant)
+	local model = occupant.Model
+	if vehicle.Npcs[model] ~= occupant then
+		return
+	end
+	local mode = model:GetAttribute("Mode")
+	if mode ~= "Down" and mode ~= "Dead" and model:GetAttribute("Alive") ~= false then
+		Seating.Release(context, vehicle, model, nil)
+		return
+	end
+	local spot = Seating.Exit(vehicle, occupant.Seat, model)
+	local out = (spot.Position - vehicle.Chassis.Position) * Vector3.new(1, 0, 1)
+	local away = if out.Magnitude > 0.1 then out.Unit else vehicle.Chassis.CFrame.RightVector
+	local launch = vehicle.Chassis.AssemblyLinearVelocity + away * fall.Side + Vector3.yAxis * fall.Lift
+	Seating.Release(context, vehicle, model, launch, spot)
 end
 
 local function modeChanged(context: Context, vehicle: Vehicle, occupant: Occupant)
@@ -251,17 +323,27 @@ function Seating.Npc(context: Context, vehicle: Vehicle, model: Model, seat: Bas
 	if text == "Held" then
 		return false
 	end
-	group(model, true)
+	context.Services.NpcService:Ride(model, Seating.RiderGroup)
 	local occupant: Occupant = {
 		Model = model,
 		Seat = seat,
 		Hold = nil,
-		Connection = nil :: any,
+		Connections = {},
 		Mode = text,
 	}
-	occupant.Connection = model:GetAttributeChangedSignal("Mode"):Connect(function()
-		modeChanged(context, vehicle, occupant)
-	end)
+	occupant.Connections = {
+		model:GetAttributeChangedSignal("Mode"):Connect(function()
+			modeChanged(context, vehicle, occupant)
+		end),
+		model:GetAttributeChangedSignal("Hit"):Connect(function()
+			bail(context, vehicle, occupant)
+		end),
+		model:GetAttributeChangedSignal("Alive"):Connect(function()
+			if model:GetAttribute("Alive") == false then
+				bail(context, vehicle, occupant)
+			end
+		end),
+	}
 	vehicle.Npcs[model] = occupant
 	model:SetAttribute("Riding", vehicle.Row.Name)
 	if downModes[text] then

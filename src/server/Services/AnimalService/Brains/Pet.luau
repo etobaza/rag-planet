@@ -13,6 +13,7 @@ type Entry = { Name: string, Weight: number }
 local Pet = {}
 local pets = Animals.Pets
 local flat = Vector3.new(1, 0, 1)
+local stepUp = 1.2
 
 local spans: { [string]: { number } } = {
 	Idle = { 3, 7 },
@@ -288,9 +289,9 @@ local function ground(context: Context, animal: Animal)
 	if data.Perched then
 		return
 	end
-	local origin = Vector3.new(animal.Position.X, animal.Pen.Floor + 25, animal.Position.Z)
-	local hit = workspace:Raycast(origin, Vector3.new(0, -60, 0), context.Ray)
-	data.Floor = if hit then hit.Position.Y else animal.Pen.Floor
+	local origin = animal.Position + Vector3.new(0, stepUp, 0)
+	local hit = workspace:Raycast(origin, Vector3.new(0, -stepUp - 30, 0), context.Ray)
+	data.Floor = if hit and hit.Normal.Y > 0.7 then hit.Position.Y else animal.Pen.Floor
 end
 
 local function mind(context: Context, animal: Animal)

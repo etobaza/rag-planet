@@ -38,6 +38,9 @@ local lowMode = false
 local session: Petting.Session? = nil
 local petView = Vide.source(nil :: View?)
 local alive = false
+local teleport = 25
+local glide = 1.15
+local stiffness = 12
 
 local poses: { [string]: Types.Pose } = {
 	Shark = Water.Shark,
@@ -64,6 +67,7 @@ local culls: { [string]: number } = {
 	Cat = 200,
 	Bee = 200,
 }
+local everyFrame: { [string]: boolean } = { Spider = true, Snake = true, Bee = true }
 local holding: { [string]: boolean } = {
 	Bite = true,
 	Tug = true,
@@ -258,28 +262,44 @@ local function follow(view: View, dt: number, now: number)
 	local spec = view.Spec
 	local target = anchor.CFrame * CFrame.new(-spec.ColliderAt * spec.Scale)
 	local goal = view.Goal
+	local base: CFrame = view.Extra.Base or goal
+	local span: number = view.Extra.Span or Animals.Tick
 	if
 		(target.Position - goal.Position).Magnitude > 1e-3
 		or target.LookVector:Dot(goal.LookVector) < 0.99999
 	then
 		local gap = now - view.GoalAt
-		if gap > 0.02 then
-			local velocity = (target.Position - goal.Position) / gap
-			view.Velocity = if velocity.Magnitude < 90 then velocity else Vector3.zero
+		if gap < 0.4 then
+			span += (math.clamp(gap, 0.04, 0.3) - span) * 0.25
+			view.Extra.Span = span
 		end
+		local moved = (target.Position - goal.Position) / span
+		view.Velocity = if moved.Magnitude < 90 and gap < 0.4
+			then view.Velocity:Lerp(moved, 0.6)
+			else Vector3.zero
+		view.Extra.From = if (target.Position - base.Position).Magnitude > teleport then target else base
 		view.Goal, view.GoalAt = target, now
-	elseif now - view.GoalAt > 0.3 then
+	elseif now - view.GoalAt > span * 2 then
 		view.Velocity = Vector3.zero
 	end
-	local predicted = view.Goal.Position + view.Velocity * math.min(now - view.GoalAt, 0.12)
-	local smooth: Vector3 = view.Extra.Smooth or view.Root.Position
-	if (predicted - smooth).Magnitude > 14 then
-		smooth = predicted
+	local from: CFrame = view.Extra.From or view.Goal
+	base = from:Lerp(view.Goal, math.min(1, (now - view.GoalAt) / (span * glide)))
+	local aim = view.Goal.Position + view.Velocity * math.min(now - view.GoalAt, span)
+	local drift: Vector3 = view.Extra.Drift or Vector3.zero
+	local position: Vector3? = view.Extra.Position
+	local offset = if position then position - aim else Vector3.zero
+	if offset.Magnitude > teleport then
+		offset, drift = Vector3.zero, Vector3.zero
 	else
-		smooth = smooth:Lerp(predicted, math.min(1, dt * 10))
+		local decay = math.exp(-stiffness * dt)
+		local push = (drift + offset * stiffness) * dt
+		drift = (drift - push * stiffness) * decay
+		offset = (offset + push) * decay
 	end
-	view.Extra.Smooth = smooth
-	local rotation = view.Root.Rotation:Lerp(view.Goal.Rotation, math.min(1, dt * 8))
+	view.Extra.Drift, view.Extra.Position = drift, aim + offset
+	base = CFrame.new(aim + offset) * base.Rotation
+	view.Extra.Base = base
+	local smooth, rotation = base.Position, base.Rotation
 	local victim = view.Victim
 	local torso = victim and victim:FindFirstChild("UpperTorso")
 	local correct: Vector3 = view.Extra.Correct or Vector3.zero
@@ -338,18 +358,32 @@ local function step(view: View, dt: number, now: number, camera: Camera, server:
 	if not view.Shown then
 		return
 	end
+	local collider: BasePart? = view.Extra.Collider
+	if collider then
+		local spec = view.Spec
+		table.insert(parts, collider)
+		table.insert(frames, view.Root * CFrame.new(spec.ColliderAt * spec.Scale))
+	end
 	local fade = view.Fade
 	local wanted = if view.Leaving then 0 else 1
 	if fade ~= wanted then
 		view.Fade = math.clamp(fade + (if wanted > fade then dt else -dt) / Animals.Fade, 0, 1)
 		Views.Fade(view, view.Fade)
 	end
-	local tier = if distance < 70 then 1 elseif distance < 160 then 2 else 4
-	if not onScreen(view, camera) then
+	local kind = view.Rig.Kind
+	local tier = if distance < 70 or (distance < 160 and everyFrame[kind])
+		then 1
+		elseif distance < 160 then 2
+		else 4
+	local seen = onScreen(view, camera)
+	if not seen then
 		tier = 8
 	end
 	view.Tier = tier
 	if (frameCount + view.Frame) % tier ~= 0 then
+		if seen and kind ~= "Bee" then
+			Solve.Place(view, parts, frames)
+		end
 		return
 	end
 	local last: number = view.Extra.PosedAt or now

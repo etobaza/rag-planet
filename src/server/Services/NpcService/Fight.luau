@@ -79,8 +79,24 @@ end
 local reactions: { [string]: boolean } =
 	{ Hold = true, Dazed = true, Hop = true, Stumble = true, Kneel = true }
 
-local function fighter(world: World, npc: Npc): boolean
-	return world.Fighters and (npc.Role == "Puncher" or npc.Role == "Brute")
+local function fighter(npc: Npc): boolean
+	return npc.Role == "Puncher" or npc.Role == "Brute" or npc.Role == "Armed"
+end
+
+local function brawler(world: World, npc: Npc): boolean
+	local owner = npc.Spawner
+	if owner then
+		return world.Brawlers[owner] == true
+	end
+	local at = npc.Rig.Root.Position
+	local nearest: Types.Viewer?, gap = nil, math.huge
+	for _, viewer in world.Viewers do
+		local distance = (viewer.Position - at).Magnitude
+		if distance < gap then
+			nearest, gap = viewer, distance
+		end
+	end
+	return nearest ~= nil and nearest.Brawl
 end
 
 local function enrage(world: World, npc: Npc, player: Player, now: number)
@@ -94,7 +110,14 @@ local function enrage(world: World, npc: Npc, player: Player, now: number)
 	Speech.Say(world, npc, "Fight", now, true)
 end
 
+local function armed(npc: Npc): boolean
+	return npc.Role == "Armed" and not npc.Body.Limbs.RightArm.Severed
+end
+
 local function pickMove(npc: Npc, target: Npc?): string
+	if armed(npc) then
+		return if random:NextNumber() < 0.6 then "Hook" else "Haymaker"
+	end
 	local total = 0
 	local weights: { number } = {}
 	local legs = Body.Gait(npc.Body) == ""
@@ -153,7 +176,11 @@ function Fight.Provoke(world: World, npc: Npc, player: Player, now: number, eage
 	end
 	npc.Strikes += 1
 	local viewer = viewerOf(world, player)
-	local quick = eager or fighter(world, npc) or (viewer ~= nil and viewer.FightBack)
+	local rallies = viewer ~= nil and viewer.Fighters
+	local quick = eager
+		or npc.Role == "Armed"
+		or (rallies and fighter(npc))
+		or (viewer ~= nil and viewer.FightBack)
 	if npc.Strikes < (if quick then 1 else NpcConfig.FightHits) or now < npc.Swing then
 		return
 	end
@@ -166,17 +193,12 @@ function Fight.Provoke(world: World, npc: Npc, player: Player, now: number, eage
 		return
 	end
 	enrage(world, npc, player, now)
-	if not world.Fighters then
+	if not rallies then
 		return
 	end
 	for _, other in world.Near(npc.Rig.Root.Position, NpcConfig.FighterRange, nearby) do
 		local free = other ~= npc and other.AngryAt == nil and Brain.Calm(other) and other.Body.Conscious
-		if
-			free
-			and fighter(world, other)
-			and Body.Arms(other.Body) > 0
-			and attackers(world, player) < limit
-		then
+		if free and fighter(other) and Body.Arms(other.Body) > 0 and attackers(world, player) < limit then
 			enrage(world, other, player, now)
 		end
 	end
@@ -198,7 +220,8 @@ function Fight.Grudge(world: World, npc: Npc, other: Npc, now: number)
 end
 
 local function power(npc: Npc, base: number): number
-	return base * math.clamp(npc.Scale ^ 2, 0.2, 12)
+	local weapon = if armed(npc) then NpcConfig.ArmedPower else 1
+	return base * weapon * math.clamp(npc.Scale ^ 2, 0.2, 12)
 end
 
 local function giantMove(): string
@@ -394,6 +417,7 @@ local function rival(world: World, npc: Npc): Npc?
 			and not other.Zombie
 			and other.Boxer == nil
 			and not downModes[other.Mode]
+			and brawler(world, other)
 		if fit then
 			local distance = (other.Rig.Root.Position - at).Magnitude
 			if distance < gap then
@@ -411,7 +435,7 @@ function Fight.Step(world: World, npc: Npc, now: number): boolean
 		Brain.Enter(world, npc, "Fight", "Chase", now, NpcConfig.FightSeconds, nil)
 		Speech.Say(world, npc, "Fight", now, true)
 	end
-	if world.Brawl and npc.Grudge == nil and Brain.Calm(npc) and now >= (npc.Hits.BrawlAt or 0) then
+	if npc.Grudge == nil and Brain.Calm(npc) and now >= (npc.Hits.BrawlAt or 0) and brawler(world, npc) then
 		npc.Hits.BrawlAt = now + NpcConfig.BrawlRest
 		local other = rival(world, npc)
 		if other and Body.Arms(npc.Body) > 0 then
@@ -444,7 +468,8 @@ function Fight.Step(world: World, npc: Npc, now: number): boolean
 				local from = npc.Rig.Root.Position
 				local gap = ((their.Position - from) * Vector3.new(1, 0, 1)).Magnitude
 				if gap <= (NpcConfig.PunchReach + 1) * npc.Scale then
-					shovePlayer(world, foe, from, spec.Shove * npc.Scale, spec.Down * 0.5)
+					local weapon = if armed(npc) then NpcConfig.ArmedShove else 1
+					shovePlayer(world, foe, from, spec.Shove * npc.Scale * weapon, spec.Down * 0.5 * weapon)
 				end
 			end)
 		end

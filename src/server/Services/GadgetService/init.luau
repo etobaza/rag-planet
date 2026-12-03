@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Config.Gadgets)
+local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
@@ -228,6 +229,13 @@ local function click(player: Player, mode: number, target: Instance?, point: Vec
 		return
 	end
 	if (target ~= nil and typeof(target) ~= "Instance") or player:GetAttribute("Walking") ~= true then
+		return
+	end
+	local progress = context.Services.ProgressService
+	if
+		not progress:Perk(player, "Lab")
+		and not (mode == Gadgets.Lab.Barrel and progress:Perk(player, "Barrels"))
+	then
 		return
 	end
 	Lab.Click(context, player, mode, target, point)

@@ -273,7 +273,7 @@ function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		local current = token
 		local models = Crowd.Query(context, tip * CFrame.new(0, 2, 5), Vector3.new(5.4, 5, 14))
 		for _, dummy in models do
-			if context.Busy[dummy] == nil then
+			if Crowd.Calm(context, dummy) then
 				dive(dummy, current, player)
 				return
 			end

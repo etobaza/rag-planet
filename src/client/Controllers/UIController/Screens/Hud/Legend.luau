@@ -14,6 +14,7 @@ local create = Vide.create
 type Entry = {
 	Name: string,
 	Action: string,
+	Glyph: Input.Glyph?,
 	Icon: () -> string,
 	Text: () -> string,
 	Shown: (() -> boolean)?,
@@ -38,7 +39,7 @@ local function row(state: State.State, entry: Entry, order: number): GuiObject
 			}),
 			KeyPill({
 				Glyph = function()
-					return Input.ActionGlyph(entry.Action, state.Device())
+					return entry.Glyph or Input.ActionGlyph(entry.Action, state.Device())
 				end,
 				Height = 28,
 				LayoutOrder = 1,
@@ -95,7 +96,7 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			Name = "Use",
 			Action = "Use",
 			Icon = function()
-				return if state.Holding() then "Throw" elseif hands() then "Grab" else "Fire"
+				return if state.Holding() then "Release" else State.UseIcon(state.Tool())
 			end,
 			Text = function()
 				if state.Holding() then
@@ -109,7 +110,7 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			Name = "Alt",
 			Action = "Alt",
 			Icon = function()
-				return if state.Holding() then "Throw" elseif hands() then "Push" else "Aim"
+				return if state.Holding() then "Throw" else State.AltIcon(state.Tool())
 			end,
 			Text = altText,
 			Shown = function()
@@ -118,20 +119,23 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		},
 		{
 			Name = "Distance",
-			Action = "Nearer",
+			Action = "Distance",
+			Glyph = { Text = "Wheel" },
 			Icon = function()
 				return "Distance"
 			end,
 			Text = function()
 				return "Nearer / farther"
 			end,
-			Shown = state.Holding,
+			Shown = function()
+				return state.Holding() and state.Device() == "Keyboard"
+			end,
 		},
 		{
 			Name = "Fall",
 			Action = "Fall",
 			Icon = function()
-				return "Fall"
+				return if state.Ragdolled() then "GetUp" else "Fall"
 			end,
 			Text = function()
 				return if state.Ragdolled() then "Get up" else "Fall"
@@ -165,6 +169,19 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			end,
 			Text = function()
 				return "Scan"
+			end,
+		},
+		{
+			Name = "Summon",
+			Action = "Summon",
+			Icon = function()
+				return "Summon"
+			end,
+			Text = function()
+				return "Spawn dummy"
+			end,
+			Shown = function()
+				return Input.ActionKey("Summon", state.Device()) ~= nil
 			end,
 		},
 	}

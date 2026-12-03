@@ -33,6 +33,13 @@ local function wrap(angle: number): number
 	return (angle + 180) % 360 - 180
 end
 
+local spread: { [string]: Vector3 } = {
+	LeftHand = Vector3.new(-2.5, 1.9, 0),
+	RightHand = Vector3.new(2.5, 1.9, 0),
+	LeftFoot = Vector3.new(-1.4, -4, 0),
+	RightFoot = Vector3.new(1.4, -4, 0),
+}
+
 local function spinTrack(speed: number): { Glide.Segment }
 	local rate = math.deg(speed)
 	local ramp = rate / motorAcceleration
@@ -354,7 +361,16 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		local seat = Shape.At(model, "Seat")
-		release = Crowd.Strap(context, dummy, harness, harness.CFrame:ToObjectSpace(seat), true)
+		local unbuckle = Crowd.Strap(context, dummy, harness, harness.CFrame:ToObjectSpace(seat), true)
+		local holds: { [string]: Vector3 } = {}
+		for name, offset in spread do
+			holds[name] = harness.CFrame:PointToObjectSpace(seat:PointToWorldSpace(offset))
+		end
+		local uncuff = Crowd.Cuff(dummy, harness, holds)
+		release = function()
+			uncuff()
+			unbuckle()
+		end
 		strapped = dummy
 		Crowd.Caption(dummy, "Strapped into the gyro")
 		Crowd.Say(context, dummy, "Scared")

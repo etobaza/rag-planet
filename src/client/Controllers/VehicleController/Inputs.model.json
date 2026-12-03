@@ -7,6 +7,48 @@
   },
   "Children": [
     {
+      "Name": "Throttle",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Direction1D" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "Up": "W", "Down": "S" } },
+        { "Name": "Arrows", "ClassName": "InputBinding", "Properties": { "Up": "Up", "Down": "Down" } }
+      ]
+    },
+    {
+      "Name": "Steer",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Direction1D" },
+      "Children": [
+        { "Name": "Keyboard", "ClassName": "InputBinding", "Properties": { "Up": "D", "Down": "A" } },
+        { "Name": "Arrows", "ClassName": "InputBinding", "Properties": { "Up": "Right", "Down": "Left" } }
+      ]
+    },
+    {
+      "Name": "Stick",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Direction2D" },
+      "Children": [
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "Thumbstick1" } }
+      ]
+    },
+    {
+      "Name": "Gas",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Direction1D" },
+      "Children": [
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonR2" } }
+      ]
+    },
+    {
+      "Name": "Reverse",
+      "ClassName": "InputAction",
+      "Properties": { "Type": "Direction1D" },
+      "Children": [
+        { "Name": "Gamepad", "ClassName": "InputBinding", "Properties": { "KeyCode": "ButtonL2" } }
+      ]
+    },
+    {
       "Name": "Handbrake",
       "ClassName": "InputAction",
       "Properties": { "Type": "Bool" },

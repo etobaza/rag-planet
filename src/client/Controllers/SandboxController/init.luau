@@ -94,6 +94,7 @@ local stopHeart: (() -> ())? = nil
 local breathAt, swimSince, slowAt, speedScale = 0, 0, 0, 1
 local hurtLevel = 0
 local vibration, alwaysRevive, marker = true, false, true
+local bulletForce = 2
 local defaults: { [string]: any } = {}
 for _, setting in Progress.Settings do
 	defaults[setting.Name] = setting.Default
@@ -197,6 +198,9 @@ local function build()
 				Posture.Rebound(mine)
 			end
 		end,
+		BulletForce = function()
+			return bulletForce
+		end,
 	}
 	handState = Hand.New({
 		Changed = function(held: boolean)
@@ -285,7 +289,14 @@ end
 
 refreshHint = function()
 	local tool = current()
+	local vehicles = controllers.VehicleController
+	local seat: Hints.Seat = if vehicles == nil or not vehicles:IsRiding()
+		then ""
+		elseif not vehicles:IsDriving() then "Passenger"
+		elseif vehicles:Kind() == "Tank" then "Gunner"
+		else "Driver"
 	hint(Hints.For(device(), {
+		Seat = seat,
 		Down = avatarState.Ragdolled,
 		Holding = Hand.Holding(handState),
 		FreeCam = freeState.Active,
@@ -302,7 +313,14 @@ local function face()
 end
 
 local function pointer()
-	local shown = walking and marker and not blocked and not freeState.Active and not GuiService.MenuIsOpen
+	local vehicles = controllers.VehicleController
+	local seated = vehicles ~= nil and vehicles:IsRiding()
+	local shown = walking
+		and marker
+		and not blocked
+		and not seated
+		and not freeState.Active
+		and not GuiService.MenuIsOpen
 	pointing(shown)
 	if shown and not centered() then
 		pointerAt(UserInputService:GetMouseLocation())
@@ -566,11 +584,27 @@ local function revive()
 	sound("UI", "Revive", nil)
 end
 
-local function summon()
-	if not walking or avatarState.Ragdolled or not ready("Summon") then
+local function ahead(): Vector3
+	local root = aimState.Root
+	if not root then
+		return Aim.Point(aimState, 86)
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local spot = root.Position + (if look.Magnitude > 0.01 then look.Unit else Vector3.zAxis) * 7
+	Aim.Filter(aimState)
+	local ground = workspace:Raycast(spot + Vector3.yAxis * 4, Vector3.yAxis * -24, aimState.Params)
+	return if ground then ground.Position else spot
+end
+
+local function summon(front: boolean?)
+	if not walking then
+		notice("Land first to spawn dummies")
 		return
 	end
-	Packets.SandboxAction:Fire(actions.Spawn, Aim.Point(aimState, 90))
+	if avatarState.Ragdolled or not ready("Summon") then
+		return
+	end
+	Packets.SandboxAction:Fire(actions.Spawn, if front then ahead() else Aim.Point(aimState, 86))
 	context.Feedback.Haptic("Light")
 	sound("UI", "Spawn", nil)
 end
@@ -648,6 +682,8 @@ local function applySettings(values: any)
 	cameraState.BaseFov = if type(fov) == "number" then math.clamp(fov, 70, 90) else 70
 	vibration = read("Vibration") ~= false
 	alwaysRevive = read("AlwaysRevive") == true
+	local force = read("BulletForce")
+	bulletForce = if type(force) == "number" then force else 2
 	feedbackState.Muted = freeState.Active or not vibration
 	marker = read("Marker") ~= false
 	pointer()
@@ -1230,6 +1266,10 @@ function SandboxController.IsCentered(_self: any): boolean
 	return centered()
 end
 
+function SandboxController.IsBlocked(_self: any): boolean
+	return blocked
+end
+
 function SandboxController.IsPointing(_self: any): boolean
 	return pointing()
 end
@@ -1297,9 +1337,7 @@ function SandboxController.SetLoadout(_self: any, index: number, id: number)
 	local updated = table.clone(loadout())
 	updated[index] = id
 	loadout(table.freeze(updated))
-	if id ~= 0 then
-		Packets.ToolLoadout:Fire(index, id)
-	end
+	Packets.ToolLoadout:Fire(index, id)
 	if slot() == index then
 		equip(if id ~= 0 then index else Hotbar.Hands)
 	end
@@ -1325,8 +1363,8 @@ function SandboxController.Home(_self: any)
 	home()
 end
 
-function SandboxController.Summon(_self: any)
-	summon()
+function SandboxController.Summon(_self: any, front: boolean?)
+	summon(front)
 end
 
 function SandboxController.Scan(_self: any)
@@ -1363,6 +1401,18 @@ end
 
 function SandboxController.AutoRevive(_self: any)
 	autoRevive()
+end
+
+function SandboxController.RefreshRiding(_self: any)
+	local vehicles = controllers.VehicleController
+	Camera.Ride(cameraState, vehicles ~= nil and vehicles:IsDriving())
+	wake()
+	pointer()
+	refreshHint()
+end
+
+function SandboxController.BaseFov(_self: any): number
+	return cameraState.BaseFov
 end
 
 function SandboxController.SetBlocked(_self: any, on: boolean)

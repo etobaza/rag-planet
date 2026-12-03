@@ -93,7 +93,7 @@ local function drive(scene: Scene, options: Options, t: number, previous: number
 		for _, beat in member.Beats do
 			if Seeded.Crossed(previous, t, beat) then
 				if options.Call then
-					Kit.Play(options.Call, position, 1, 0.9 + (index % 3) * 0.08)
+					Kit.Play(options.Call, position, 1, 0.88 + (index % 3) * 0.06)
 				end
 				if options.Action then
 					options.Action(scene, member, beat, position)
@@ -208,7 +208,7 @@ local pools: Types.Handler = {
 	Start = function(scene)
 		local list = {}
 		for index = 1, scene.Def.Tune.Pools do
-			local pool = Stage.Disc(scene, 1, Color3.fromRGB(96, 106, 70), Enum.Material.Glass)
+			local pool = Stage.Disc(scene, 1, Color3.fromRGB(96, 106, 70), Enum.Material.SmoothPlastic)
 			pool.Transparency = 0.15
 			list[index] = pool
 		end

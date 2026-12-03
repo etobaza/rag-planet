@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Site = require(ReplicatedStorage.Sandbox.Site)
@@ -33,6 +34,8 @@ local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
 	Action = RateLimit.new(6, 1),
 	Tear = RateLimit.new(3, 1),
 	Aim = RateLimit.new(15, 1),
+	Spawn = RateLimit.new(2, 1),
+	Revive = RateLimit.new(1, 3),
 }
 local handlers: { [string]: any } = {
 	Held = require(script.Held),
@@ -248,6 +251,10 @@ local function fire(player: Player, id: number, origin: Vector3, direction: Vect
 	end
 	local power = math.clamp(charge, 0, 1)
 	acted(player)
+	local street = context.Services.StreetPropService
+	if street and tool.Family == "Gun" then
+		street:Shot(origin, direction.Unit, tool.Range, tool.Damage)
+	end
 	local custom = handlers[tool.Family]
 	if custom and custom.Fire then
 		custom.Fire(context, fighter, tool, origin, direction.Unit, power)
@@ -350,6 +357,32 @@ local function reviveAll(player: Player)
 	context.Services.FxService:Reset()
 end
 
+local function spawnDummy(player: Player, origin: BasePart, point: Vector3)
+	if not limits.Spawn:Allow(player) or player:GetAttribute("Walking") ~= true then
+		return
+	end
+	local notices = Gadgets.Notices
+	if (point - origin.Position).Magnitude >= 90 then
+		Packets.SandboxNotice:FireClient(player, notices.TooFar, 0)
+		return
+	end
+	local services = context.Services
+	local spawned: Model? = nil
+	if Site.Inside(point, -6) then
+		spawned = services.NpcService:Spawn(point, player)
+	else
+		local spot = services.CityFolkService:Ground(point)
+		if not spot then
+			Packets.SandboxNotice:FireClient(player, notices.NoGround, 0)
+			return
+		end
+		spawned = services.CityFolkService:Summon(spot, player)
+	end
+	if not spawned then
+		Packets.SandboxNotice:FireClient(player, notices.WorldFull, 0)
+	end
+end
+
 local function action(player: Player, id: number, point: Vector3)
 	if not limits.Action:Allow(player) or typeof(id) ~= "number" or typeof(point) ~= "Vector3" then
 		return
@@ -366,11 +399,11 @@ local function action(player: Player, id: number, point: Vector3)
 	elseif id == actions.GetUp then
 		CombatService:Topple(player, 0)
 	elseif id == actions.Revive then
-		reviveAll(player)
-	elseif id == actions.Spawn then
-		if (point - origin.Position).Magnitude < 90 and Site.Inside(point, -6) then
-			npcs:Spawn(point, player)
+		if limits.Revive:Allow(player) and player:GetAttribute("Walking") == true then
+			reviveAll(player)
 		end
+	elseif id == actions.Spawn then
+		spawnDummy(player, origin, point)
 	elseif id == actions.Clear then
 		npcs:Clear(player)
 	elseif id == actions.Home then

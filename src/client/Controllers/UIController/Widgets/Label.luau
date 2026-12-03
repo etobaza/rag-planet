@@ -14,7 +14,7 @@ export type Props = {
 	AnchorPoint: Vector2?,
 	LayoutOrder: number?,
 	AutomaticSize: Enum.AutomaticSize?,
-	TextSize: number?,
+	TextSize: (number | () -> number)?,
 	Font: Font?,
 	Color: (Color3 | () -> Color3)?,
 	Transparency: (number | () -> number)?,

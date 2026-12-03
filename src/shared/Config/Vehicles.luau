@@ -45,8 +45,10 @@ export type Row = {
 	Barrel: { number }?,
 	Tracked: boolean,
 	Upright: boolean,
-	Pitch: { number },
+	Rpm: { number },
 	Sound: string,
+	Ballast: { number }?,
+	Pass: string?,
 	Paints: { { number } },
 }
 
@@ -65,6 +67,7 @@ local paints = {
 
 local Vehicles = {
 	Kinds = table.freeze({ "Car", "Truck", "Tank", "Bicycle", "Scooter", "Wheelchair" }),
+	CrankRatio = 0.45,
 	Rows = table.freeze({
 		Car = row({
 			Name = "Car",
@@ -103,8 +106,9 @@ local Vehicles = {
 			Panels = { "BumperF", "BumperR", "DoorL", "DoorR", "Hood", "DoorRearL", "DoorRearR" },
 			Tracked = false,
 			Upright = false,
-			Pitch = { 0.6, 1.45 },
-			Sound = "CarEngine",
+			Rpm = { 800, 6400 },
+			Sound = "V8",
+			Ballast = { 0.45, 0.8 },
 			Paints = paints,
 		}),
 		Truck = row({
@@ -149,8 +153,10 @@ local Vehicles = {
 			Panels = { "BumperF", "BumperR", "DoorL", "DoorR", "Hood" },
 			Tracked = false,
 			Upright = false,
-			Pitch = { 0.55, 1.3 },
-			Sound = "TruckEngine",
+			Rpm = { 600, 4600 },
+			Sound = "V8",
+			Ballast = { 0.65, 1.1 },
+			Pass = "MonsterTruck",
 			Paints = paints,
 		}),
 		Tank = row({
@@ -200,8 +206,9 @@ local Vehicles = {
 			Rollers = { 6.16, 1.708, -6.328, 3.164, 5 },
 			Tracked = true,
 			Upright = false,
-			Pitch = { 0.5, 1.2 },
-			Sound = "TankEngine",
+			Rpm = { 600, 2200 },
+			Sound = "Tank",
+			Pass = "Tank",
 			Paints = { { 108, 124, 74 }, { 150, 138, 104 }, { 96, 104, 112 } },
 		}),
 		Bicycle = row({
@@ -219,7 +226,7 @@ local Vehicles = {
 			SteerIn = 3,
 			SteerOut = 4,
 			SteerMax = 24,
-			Lean = 28,
+			Lean = 10,
 			YawRate = 0,
 			Ram = 0.25,
 			Crush = 0,
@@ -243,8 +250,8 @@ local Vehicles = {
 			Crank = { 0, 1.26, 0.22 },
 			Tracked = false,
 			Upright = true,
-			Pitch = { 1, 1 },
-			Sound = "",
+			Rpm = { 0, 0 },
+			Sound = "Pedal",
 			Paints = { { 33, 84, 185 }, { 196, 40, 28 }, { 40, 127, 71 }, { 245, 205, 48 } },
 		}),
 		Scooter = row({
@@ -262,7 +269,7 @@ local Vehicles = {
 			SteerIn = 3,
 			SteerOut = 4,
 			SteerMax = 26,
-			Lean = 22,
+			Lean = 9,
 			YawRate = 0,
 			Ram = 0.35,
 			Crush = 4,
@@ -286,8 +293,8 @@ local Vehicles = {
 			Fork = { 0, 3.534, -2.044 },
 			Tracked = false,
 			Upright = true,
-			Pitch = { 0.7, 1.55 },
-			Sound = "MopedEngine",
+			Rpm = { 2800, 7600 },
+			Sound = "Moped",
 			Paints = { { 120, 190, 200 }, { 235, 235, 235 }, { 218, 133, 65 }, { 196, 40, 28 } },
 		}),
 		Wheelchair = row({
@@ -329,7 +336,7 @@ local Vehicles = {
 			Panels = {},
 			Tracked = true,
 			Upright = false,
-			Pitch = { 1, 1 },
+			Rpm = { 0, 0 },
 			Sound = "",
 			Paints = { { 70, 110, 170 }, { 90, 96, 104 }, { 150, 40, 40 } },
 		}),
@@ -337,7 +344,7 @@ local Vehicles = {
 	Gun = table.freeze({
 		TurnRate = 90,
 		PitchMin = -10,
-		PitchMax = 22,
+		PitchMax = 30,
 		Reload = 2.4,
 		Speed = 520,
 		Gravity = 26,

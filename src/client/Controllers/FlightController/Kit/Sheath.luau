@@ -321,6 +321,16 @@ local function heap(tower: Tower, alive: Alive, mound: (a: number, b: number) ->
 	end
 end
 
+export type Wall = (
+	ax: number,
+	az: number,
+	bx: number,
+	bz: number,
+	top: number,
+	tx: number,
+	tz: number
+) -> ()
+
 local function levelled(tower: Tower, alive: Alive, i: number, k: number): boolean
 	for j = 0, tower.NY - 1 do
 		if alive(i, j, k) then
@@ -330,7 +340,7 @@ local function levelled(tower: Tower, alive: Alive, i: number, k: number): boole
 	return true
 end
 
-local function stubs(tower: Tower, alive: Alive, emit: Emit)
+local function stubs(tower: Tower, alive: Alive, emit: Emit, walls: Wall?)
 	local plan, seed = tower.Plan, tower.Plan.Seed
 	local sx, sz = tower.W / tower.NX, tower.D / tower.NZ
 	local layers = math.round(tower.Shoulder / tile)
@@ -352,6 +362,10 @@ local function stubs(tower: Tower, alive: Alive, emit: Emit)
 			local lean = (noise(u, side + 7, seed) - 0.5) * 0.36
 			local ax, az = Dress.Turn(side, u * span - width / 2, half)
 			local bx, bz = Dress.Turn(side, (u + 1) * span - width / 2, half)
+			if walls then
+				walls(ax, az, bx, bz, height * tile, ox * lean * height * tile, oz * lean * height * tile)
+				continue
+			end
 			for v = 0, height - 1 do
 				local low, high = v * tile, (v + 1) * tile
 				local lx, lz, hx, hz = ox * lean * low, oz * lean * low, ox * lean * high, oz * lean * high
@@ -395,6 +409,13 @@ local function stubs(tower: Tower, alive: Alive, emit: Emit)
 				bz + tz
 			)
 		end
+	end
+end
+
+function Sheath.Remnants(tower: Tower, walls: Wall)
+	local alive = tower.Alive
+	if alive then
+		stubs(tower, alive, function() end, walls)
 	end
 end
 

@@ -55,8 +55,9 @@ src/client/Controllers/UIController/
 	Screens/       one module per screen
 ```
 
-- A screen module returns a `Types.Screen`: `Layer` (`"Hud"`, `"Modal"` or `"Overlay"`), optional `StartsOpen`, optional `Insets`, and `Render(context)`, which runs once, when the screen first mounts, and returns the root GuiObject.
-- `Insets` defaults to `Theme.Insets[Layer]`: `CoreUISafeInsets` (below Roblox's top bar) for Hud and Overlay, and `DeviceSafeInsets` for Modal. Use `None` only for non-interactive full-bleed effects.
+- A screen module returns a `Types.Screen`: `Layer` (`"World"`, `"Hud"`, `"Modal"` or `"Overlay"`), optional `StartsOpen`, optional `Insets`, and `Render(context)`, which runs once, when the screen first mounts, and returns the root GuiObject.
+- `World` sits under the HUD and every window, for full-screen camera effects (vignette, lens dust, scope); `Overlay` sits above windows, for toasts and loading.
+- `Insets` defaults to `Theme.Insets[Layer]`: `CoreUISafeInsets` (below Roblox's top bar) for Hud and Overlay, `DeviceSafeInsets` for Modal and `None` for World. Use `None` only for non-interactive full-bleed effects.
 - Each screen gets a ScreenGui named after it, with its DisplayOrder from `Theme.DisplayOrder[Layer]`. Open screens mount at startup and the rest one per frame after that, so the first open has no build spike. A screen's ScreenGui is disabled once it has finished closing.
 - A screen that fails to render warns `[UIController] <Name> failed to render` and stays closed; the others still mount.
 - Opening a modal closes the other modals. Hud and Overlay screens can be open together.

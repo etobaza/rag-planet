@@ -155,6 +155,10 @@ function Acid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			Crowd.Fx(context, Wire.Acid, victim.Torso.Position, Vector3.yAxis, 2)
 		end
+		local kept = Bed.Body(bed, victim)
+		if kept and (not kept.Severing or kept.Immortal) then
+			return
+		end
 		local elapsed = now - victim.Since
 		local eaten = victim.Data.Eaten :: { boolean }
 		for index, tier in tiers do

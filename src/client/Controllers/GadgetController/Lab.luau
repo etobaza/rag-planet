@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config.Gadgets)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local Out = require(script.Parent.Out)
 local Types = require(script.Parent.Types)
 local Visuals = require(script.Parent.Visuals)
@@ -50,6 +51,11 @@ function Lab.Click(state: State): boolean
 	params.FilterDescendantsInstances = if character then { character, state.Folder } else { state.Folder }
 	local hit = workspace:Raycast(origin, direction * Config.Lab.Reach, params)
 	if not hit then
+		Out.Sound(state, "UI", "Error", nil)
+		return true
+	end
+	if mode == modes.Barrel and not Site.Inside(hit.Position, 40) then
+		Out.Notice(state, "Barrels stay in the park")
 		Out.Sound(state, "UI", "Error", nil)
 		return true
 	end

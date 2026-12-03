@@ -16,7 +16,7 @@ type Context = Types.Context
 
 local Impacts = {}
 
-Impacts.Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6 })
+Impacts.Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7 })
 
 local knock = Vehicles.Knock
 local dodge = Vehicles.Dodge
@@ -199,6 +199,27 @@ function Impacts.Ram(context: Context, vehicle: Vehicle, now: number)
 			vehicle.Contacts[model] = nil
 		end
 	end
+end
+
+function Impacts.Strike(
+	context: Context,
+	model: Model,
+	direction: Vector3,
+	impact: number,
+	ram: number,
+	by: Player?
+): boolean
+	local part = rootOf(model)
+	if not part or riding(model) then
+		return false
+	end
+	local kind, power = Crash.Ram(impact, ram, knock.Down, knock.Stumble)
+	if kind == "None" then
+		return false
+	end
+	local launch = direction * impact * knock.Launch + Vector3.yAxis * impact * knock.Lift
+	hitNpc(context, model, part, kind, power, launch, by)
+	return true
 end
 
 local function sidestep(model: Model, goal: Vector3, now: number)

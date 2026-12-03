@@ -62,6 +62,9 @@ function Settings.Clean(
 	if setting.Kind == "Bool" then
 		return if value == 1 then true elseif value == 0 then false else nil
 	end
+	if value ~= value or math.abs(value) == math.huge then
+		return nil
+	end
 	if value % 1 ~= 0 and setting.Kind ~= "Number" then
 		return nil
 	end
@@ -100,6 +103,41 @@ function Settings.Gold(context: Context, player: Player)
 	player:SetAttribute("Gold", if on then true else nil)
 end
 
+function Settings.Title(context: Context, player: Player)
+	local dataService = context.Services.DataService
+	local data = dataService:GetData(player)
+	if not data then
+		return
+	end
+	local index = data.Settings.Title
+	if index == nil then
+		for at, title in Progress.Titles do
+			if data.Cosmetics.Titles[title.Key] then
+				index = at
+			end
+		end
+		if index ~= nil then
+			dataService:Set(player, { "Settings", "Title" }, index)
+		end
+	end
+	local title = if type(index) == "number" then Progress.Titles[index] else nil
+	player:SetAttribute("Title", if title then title.Name else nil)
+end
+
+function Settings.Earned(context: Context, player: Player, key: string)
+	local data = context.Services.DataService:GetData(player)
+	if not data then
+		return
+	end
+	local current = data.Settings.Title
+	for index, title in Progress.Titles do
+		if title.Key == key and (type(current) ~= "number" or current < index) then
+			context.Services.DataService:Set(player, { "Settings", "Title" }, index)
+		end
+	end
+	Settings.Title(context, player)
+end
+
 function Settings.Set(context: Context, player: Player, index: number, value: number)
 	local setting = Progress.Settings[index]
 	if not setting or not context.Sessions[player] or not context.Services.DataService:GetData(player) then
@@ -112,6 +150,8 @@ function Settings.Set(context: Context, player: Player, index: number, value: nu
 	context.Services.DataService:Set(player, { "Settings", setting.Name }, clean)
 	if setting.Name == "GoldTools" then
 		Settings.Gold(context, player)
+	elseif setting.Name == "Title" then
+		Settings.Title(context, player)
 	end
 end
 

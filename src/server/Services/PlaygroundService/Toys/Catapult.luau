@@ -127,18 +127,16 @@ function Catapult.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 	local throw = GlideRig.Joint(joint, axis, true)
 	local releaseAngle = range * releaseFraction
-	local liftTime, followTime, pauseTime, rewindTime = 0.26, 0.16, 0.65, 1.15
+	local liftTime, followTime, pauseTime, rewindTime = 0.26, 0.16, 1.1, 2.4
+	local settled = range * 0.94
 	local swing = {
 		Glide.Ease("QuadIn", liftTime, 0, releaseAngle),
 		Glide.Ease("QuadOut", followTime, releaseAngle, range),
-		Glide.Hold(pauseTime, range),
-		Glide.Ease("SineInOut", rewindTime, range, 0),
+		Glide.Ring(pauseTime, range, settled, 17, 4.2),
+		Glide.Ease("SineInOut", rewindTime, settled, 0),
 	}
-	local seat = bucket.CFrame:ToObjectSpace(
-		CFrame.new(load.Position + Vector3.yAxis * 1.6)
-			* root.CFrame.Rotation
-			* CFrame.Angles(-math.pi / 2, 0, 0)
-	)
+	local seat =
+		bucket.CFrame:ToObjectSpace(CFrame.new(load.Position + Vector3.yAxis * 1.6) * root.CFrame.Rotation)
 	local token = 0
 	local busy = false
 	local fetching = false
@@ -205,7 +203,7 @@ function Catapult.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		pairs.Parent = dummy
 		clearance = pairs
 		passenger = dummy
-		release = Crowd.Strap(context, dummy, bucket, seat, true)
+		release = Crowd.Strap(context, dummy, bucket, seat, true, "SitGround")
 		loadPrompt.Enabled = false
 		grabWatch = dummy:GetAttributeChangedSignal("Mode"):Connect(function()
 			if passenger == dummy and dummy:GetAttribute("Mode") == "Held" then
@@ -355,6 +353,13 @@ function Catapult.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				return
 			end
 			Sfx.Play(context, root, "World", "Creak", nil, 0.8)
+			for tick = 1, math.floor(rewindTime / 0.22) do
+				task.delay(tick * 0.22, function()
+					if run == token then
+						Sfx.Play(context, root, "Gadget", "Click", 0.55, 1.2)
+					end
+				end)
+			end
 			task.wait(rewindTime)
 			if run == token then
 				GlideRig.Apply(throw, 0)

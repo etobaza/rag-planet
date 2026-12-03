@@ -20,6 +20,8 @@ local pulseEvery = 0.5
 local power = 11
 local secondary = 6.6
 local chainReach = 12
+local primaries = 3
+local limbs = { "LeftUpperArm", "RightUpperArm", "LeftUpperLeg", "RightUpperLeg", "Head" }
 local poolFalloff = 60
 local poolFloor = 0.35
 local colors = Shape.Colors
@@ -63,9 +65,11 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local base = Vector3.new(top.X, context.Floor, top.Z)
 	local field = CFrame.new(base + Vector3.new(0, height / 2, 0))
 	local glows: { BasePart } = {}
+	local rest: { [BasePart]: { Color: Color3, Material: Enum.Material } } = {}
 	for _, child in model:GetChildren() do
 		if child.Name == "Glow" and child:IsA("BasePart") then
 			table.insert(glows, child)
+			rest[child] = { Color = child.Color, Material = child.Material }
 		end
 	end
 	local token = 0
@@ -78,8 +82,8 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	local function glow(on: boolean)
 		for _, part in glows do
-			part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
-			part.Color = if on then glowOn else colors.Dark
+			part.Material = if on then Enum.Material.Neon else rest[part].Material
+			part.Color = if on then glowOn else rest[part].Color
 		end
 	end
 
@@ -90,10 +94,21 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Crowd.Fx(context, Wire.Zap, to, direction, size or math.min(distance, 255))
 	end
 
+	local function twitch(body: Model)
+		local npcs = context.Services.NpcService
+		for _, name in limbs do
+			local limb = body:FindFirstChild(name)
+			if limb and limb:IsA("BasePart") then
+				npcs:Push(body, limb, context.Random:NextUnitVector() * 9 * limb:GetMass(), operator)
+			end
+		end
+	end
+
 	local function shock(body: Model, torso: BasePart, amount: number, from: Vector3, now: number)
 		local jolt = Vector3.new(context.Random:NextNumber(-4, 4), 6, context.Random:NextNumber(-4, 4))
 		Crowd.Hurt(context, body, torso, Body.Shock, amount, jolt, operator)
 		bolt(torso.Position, from)
+		twitch(body)
 		if (zapped[body] or 0) <= now then
 			zapped[body] = now + 3
 			Crowd.Caption(body, "Zapped!")
@@ -104,28 +119,40 @@ function Tesla.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local function arc()
 		local now = os.clock()
 		local models, people = Crowd.Query(context, field, Vector3.new(reach * 2, height, reach * 2), true)
-		local primary: Model? = nil
-		local primaryTorso: BasePart? = nil
-		local best = reach
+		local targets: { { Body: Model, Torso: BasePart, Distance: number } } = {}
 		for _, body in models do
 			local torso = Crowd.Torso(body)
 			if torso and body:GetAttribute("Hazard") ~= "Water" then
 				local distance = ((torso.Position - base) * Vector3.new(1, 0, 1)).Magnitude
-				if distance < best then
-					primary, primaryTorso, best = body, torso, distance
+				if distance < reach then
+					table.insert(targets, { Body = body, Torso = torso, Distance = distance })
 				end
 			end
 		end
+		table.sort(targets, function(a, b)
+			return a.Distance < b.Distance
+		end)
 		Sfx.Play(context, root, "Element", "Zap", nil, context.Random:NextNumber(0.9, 1.15))
-		if primary and primaryTorso then
-			shock(primary, primaryTorso, power, top, now)
-			local chained = 0
-			for _, body in models do
-				local torso = Crowd.Torso(body)
-				if body ~= primary and torso and body:GetAttribute("Hazard") ~= "Water" and chained < 2 then
-					if (torso.Position - primaryTorso.Position).Magnitude < chainReach then
-						chained += 1
-						shock(body, torso, secondary, primaryTorso.Position, now)
+		if #targets > 0 then
+			local struck: { [Model]: boolean } = {}
+			for index = 1, math.min(#targets, primaries) do
+				local target = targets[index]
+				struck[target.Body] = true
+				shock(target.Body, target.Torso, power, top, now)
+				local current = token
+				task.delay(0.23, function()
+					if current == token and target.Body.Parent then
+						shock(target.Body, target.Torso, power * 0.4, top, os.clock())
+					end
+				end)
+			end
+			for index = 1, math.min(#targets, primaries) do
+				local from = targets[index].Torso.Position
+				for _, other in targets do
+					if not struck[other.Body] and (other.Torso.Position - from).Magnitude < chainReach then
+						struck[other.Body] = true
+						shock(other.Body, other.Torso, secondary, from, now)
+						break
 					end
 				end
 			end

@@ -264,7 +264,8 @@ function Snake.Think(context: Context, animal: Animal, dt: number)
 			local leftover: Model? = animal.Data.Leftover
 			animal.Data.Leftover = nil
 			local npcs = context.Services.NpcService
-			if leftover and leftover.Parent and npcs.Remove then
+			local body = leftover and npcs:Body(leftover)
+			if leftover and leftover.Parent and npcs.Remove and not (body and body.Immortal) then
 				npcs:Remove(leftover)
 			end
 			under(context, animal)

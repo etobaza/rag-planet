@@ -7,7 +7,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 ASSET = os.path.dirname(TOOLS)
 ROOT = os.path.abspath(os.path.join(ASSET, "..", ".."))
 SCRATCH = os.path.join(ROOT, ".cache", "vehicles-build")
-NAMES = ["Car", "Truck", "Tank", "Bicycle", "Scooter", "Wheelchair"]
+NAMES = ["Car", "Truck", "Tank", "Bicycle", "Scooter", "Wheelchair", "CarLod", "BicycleLod", "ScooterLod"]
 
 
 def blender():
@@ -43,8 +43,9 @@ def main():
                     failed.append(name)
         if failed:
             raise SystemExit(f"vehicles with defects or errors: {', '.join(failed)}")
-    if "--merge" in sys.argv or "--save" in sys.argv:
-        result = subprocess.run([exe, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(TOOLS, "merge_vehicles.py"), "--", *NAMES], capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED="0"))
+    if "--merge" in sys.argv or "--save" in sys.argv or "--update" in sys.argv:
+        merged = ["--update", *names] if "--update" in sys.argv else NAMES
+        result = subprocess.run([exe, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(TOOLS, "merge_vehicles.py"), "--", *merged], capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED="0"))
         for line in (result.stdout + result.stderr).splitlines():
             if line.startswith(("[merge", "Traceback", "  File", "Error")):
                 print(line)

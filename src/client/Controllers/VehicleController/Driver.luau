@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Packets = require(ReplicatedStorage.Packets)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Chase = require(script.Parent.Chase)
 local Engine = require(script.Parent.Engine)
 local Shake = require(script.Parent.Shake)
 local Views = require(script.Parent.Views)
@@ -20,6 +21,7 @@ export type State = {
 	Cockpit: boolean,
 	Scoped: boolean,
 	Upside: number,
+	Stuck: number,
 	FallSpeed: number,
 	AimAt: number,
 	SentYaw: number,
@@ -30,6 +32,9 @@ export type State = {
 	Mode: Enum.CameraMode,
 	StartZoom: number,
 	Body: { [BasePart]: number },
+	Sight: Vector2?,
+	Chase: Chase.State,
+	Rush: number,
 }
 
 local Driver = {}
@@ -51,7 +56,7 @@ local function zoom(distance: number)
 	end)
 end
 
-function Driver.Begin(model: Model, seat: VehicleSeat): State?
+function Driver.Begin(model: Model, seat: VehicleSeat, baseFov: number): State?
 	local kind = model:GetAttribute("Kind")
 	local row = if type(kind) == "string" then Vehicles.Rows[kind] else nil
 	local rig = Drive.Bind(model)
@@ -61,7 +66,8 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 	end
 	local player = Players.LocalPlayer
 	local startZoom = (camera.CFrame.Position - camera.Focus.Position).Magnitude
-	camera.CameraSubject = seat
+	local chase = Chase.Begin(model, rig.Chassis, if row.Turret then 3 else 1.5, row.Turret == nil)
+	camera.CameraSubject = chase.Eye
 	zoom(row.Camera[1])
 	local view = Views.Get(model)
 	if view then
@@ -72,11 +78,12 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 		Row = row,
 		Seat = seat,
 		Rig = rig,
-		BaseFov = camera.FieldOfView,
+		BaseFov = baseFov,
 		Fov = camera.FieldOfView,
 		Cockpit = false,
 		Scoped = false,
 		Upside = 0,
+		Stuck = 0,
 		FallSpeed = 0,
 		AimAt = 0,
 		SentYaw = 0,
@@ -87,6 +94,9 @@ function Driver.Begin(model: Model, seat: VehicleSeat): State?
 		Mode = player.CameraMode,
 		StartZoom = startZoom,
 		Body = {},
+		Sight = nil,
+		Chase = chase,
+		Rush = 0,
 	}
 end
 
@@ -101,9 +111,10 @@ end
 function Driver.End(state: State)
 	local player = Players.LocalPlayer
 	clearCockpit(state)
+	Chase.End(state.Chase)
+	Drive.Park(state.Rig, state.Row)
 	local camera = workspace.CurrentCamera
 	if camera then
-		camera.FieldOfView = state.BaseFov
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
@@ -123,6 +134,7 @@ end
 
 local function updateView(state: State)
 	clearCockpit(state)
+	Chase.Follow(state.Chase, not state.Cockpit and not state.Scoped and state.Row.Turret == nil)
 	local player = Players.LocalPlayer
 	if not state.Cockpit and not state.Scoped then
 		player.CameraMode = state.Mode
@@ -205,13 +217,28 @@ local function aim(state: State, dt: number, now: number)
 	local target = if hit then hit.Position else ray.Position + ray.LookVector * gun.Range
 	local base = pivot(state)
 	local offset = base:VectorToObjectSpace(target - base.Position)
-	local yaw, pitch = Engine.Aim(offset.X, offset.Y, offset.Z, gun.PitchMin, gun.PitchMax)
+	local yaw = Engine.Aim(offset.X, offset.Y, offset.Z, gun.PitchMin, gun.PitchMax)
+	local turret, barrel = state.Row.Turret, state.Row.Barrel
+	local hinge = if turret and barrel
+		then base * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.new(
+			barrel[1] - turret[1],
+			barrel[2] - turret[2],
+			barrel[3] - turret[3]
+		)
+		else base
+	local along = hinge:VectorToObjectSpace(target - hinge.Position)
+	local _, pitch = Engine.Aim(along.X, along.Y, along.Z, gun.PitchMin, gun.PitchMax)
 	state.Yaw = Engine.Turn(state.Yaw, yaw, gun.TurnRate, dt)
 	state.Pitch = Engine.Turn(state.Pitch, pitch, 60, dt)
 	local view = Views.Get(state.Model)
 	if view then
 		view.Yaw, view.Pitch = state.Yaw, state.Pitch
 	end
+	local origin, direction = muzzle(state)
+	local shot = workspace:Raycast(origin, direction * gun.Range, aimParams)
+	local point = if shot then shot.Position else origin + direction * gun.Range
+	local screen, visible = camera:WorldToViewportPoint(point)
+	state.Sight = if visible then Vector2.new(screen.X, screen.Y) else nil
 	local changed = math.abs(state.Yaw - state.SentYaw) > 0.5 or math.abs(state.Pitch - state.SentPitch) > 0.5
 	if changed and now - state.AimAt >= 0.1 then
 		state.AimAt = now
@@ -266,6 +293,67 @@ local function flip(state: State, dt: number)
 	end
 end
 
+local stuckOverlap = OverlapParams.new()
+stuckOverlap.FilterType = Enum.RaycastFilterType.Exclude
+stuckOverlap.RespectCanCollide = true
+local stuckRay = RaycastParams.new()
+stuckRay.FilterType = Enum.RaycastFilterType.Exclude
+stuckRay.RespectCanCollide = true
+
+local function wedged(state: State): boolean
+	local character = Players.LocalPlayer.Character
+	local ignore: { Instance } = { state.Model }
+	if character then
+		table.insert(ignore, character)
+	end
+	local chassis = state.Rig.Chassis
+	stuckOverlap.FilterDescendantsInstances = ignore
+	stuckOverlap.CollisionGroup = chassis.CollisionGroup
+	if #workspace:GetPartsInPart(chassis, stuckOverlap) > 0 then
+		return true
+	end
+	stuckRay.FilterDescendantsInstances = ignore
+	for _, wheel in state.Rig.Wheels do
+		local hub = wheel.Joint.Attachment1
+		local part = hub and hub.Parent
+		if part and part:IsA("BasePart") then
+			local radius = wheel.Radius
+			local hit = workspace:Raycast(
+				part.Position + Vector3.yAxis * radius * 2,
+				Vector3.yAxis * -radius * 3,
+				stuckRay
+			)
+			if hit and hit.Position.Y > part.Position.Y - radius * 0.5 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function unstick(state: State, throttle: number, dt: number)
+	local rig = state.Rig
+	if math.abs(throttle) < 0.5 or math.abs(Drive.Forward(rig)) > 1.5 then
+		state.Stuck = 0
+		return
+	end
+	state.Stuck += dt
+	if state.Stuck < Vehicles.Timing.Flip then
+		return
+	end
+	state.Stuck = 0
+	if not wedged(state) then
+		return
+	end
+	local frame = rig.Chassis.CFrame
+	local flat = frame.LookVector * Vector3.new(1, 0, 1)
+	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis
+	local back = look * (if throttle > 0 then -2.5 else 2.5)
+	state.Model:PivotTo(CFrame.lookAlong(frame.Position + back + Vector3.yAxis * 2, look))
+	rig.Chassis.AssemblyLinearVelocity = Vector3.zero
+	rig.Chassis.AssemblyAngularVelocity = Vector3.zero
+end
+
 local function landing(state: State, audio: any)
 	local chassis = state.Rig.Chassis
 	local vertical = chassis.AssemblyLinearVelocity.Y
@@ -278,15 +366,21 @@ local function landing(state: State, audio: any)
 	state.FallSpeed = vertical
 end
 
-function Driver.Step(state: State, handbrake: boolean, dt: number, audio: any)
+function Driver.Step(state: State, input: Drive.Input, dt: number, audio: any)
 	local row = state.Row
 	local seat = state.Seat
 	local wrecked = state.Model:GetAttribute("Wrecked") == true
-	local throttle = if wrecked then 0 else seat.ThrottleFloat
+	local throttle, steer = input.Throttle, input.Steer
+	if math.abs(throttle) < 0.01 and math.abs(steer) < 0.01 then
+		throttle, steer = seat.ThrottleFloat, seat.SteerFloat
+	end
+	if wrecked then
+		throttle, steer = 0, 0
+	end
 	Drive.Apply(state.Rig, row, {
 		Throttle = throttle,
-		Steer = if wrecked then 0 else seat.SteerFloat,
-		Brake = handbrake or wrecked,
+		Steer = steer,
+		Brake = input.Brake or wrecked,
 	}, dt)
 	local view = Views.Get(state.Model)
 	if view then
@@ -295,17 +389,20 @@ function Driver.Step(state: State, handbrake: boolean, dt: number, audio: any)
 	local camera = workspace.CurrentCamera
 	if camera then
 		local speed = math.abs(Drive.Forward(state.Rig))
+		state.Rush = Engine.Ease(state.Rush, math.clamp(speed / (row.Top * 0.85), 0, 1), 2.2, dt)
+		local rush = state.Rush * state.Rush * (3 - 2 * state.Rush)
 		local target = if state.Scoped
 			then 24
 			elseif state.Cockpit then state.BaseFov
-			else state.BaseFov + row.Camera[3] * math.clamp(speed / row.Top, 0, 1)
-		state.Fov = Engine.Ease(state.Fov, target, 5, dt)
+			else state.BaseFov + row.Camera[3] * rush
+		state.Fov = Engine.Ease(state.Fov, target, 6, dt)
 		camera.FieldOfView = state.Fov
 	end
 	if row.Turret and not wrecked then
 		aim(state, dt, os.clock())
 	end
 	flip(state, dt)
+	unstick(state, throttle, dt)
 	landing(state, audio)
 end
 

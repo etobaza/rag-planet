@@ -61,12 +61,18 @@ local function chase(context: Context, animal: Animal, dt: number)
 	animal.Target = prey
 	local n = animal.Spec.Numbers
 	local distance = ((prey.Position - animal.Position) * Vector3.new(1, 0, 1)).Magnitude
-	local goal = prey.Position
 	if distance > n.Slot + 3 then
 		local angle = slot(animal)
-		goal += Vector3.new(math.cos(angle), 0, math.sin(angle)) * n.Slot
+		Act.Go(
+			animal,
+			prey.Position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * n.Slot,
+			animal.Spec.Attack,
+			dt,
+			40
+		)
+	else
+		Act.Approach(animal, prey.Position, animal.Spec.Attack, dt, 40)
 	end
-	Act.Go(animal, goal, animal.Spec.Attack, dt, 40)
 	Act.Height(animal, surface(animal), dt, 4)
 	Act.Look(animal, prey.Position)
 	if (Act.Mouth(animal) - prey.Position).Magnitude < n.Snap then
@@ -77,27 +83,31 @@ local function chase(context: Context, animal: Animal, dt: number)
 end
 
 local function lunge(context: Context, animal: Animal, dt: number)
+	local target = animal.Target
+	local prey = Act.Fresh(context, animal, target)
+	if prey then
+		Act.Turn(animal, prey.Position, dt, animal.Spec.Turn * 3)
+	end
 	Act.Glide(animal, dt)
+	local near = prey and (Act.Mouth(animal) - prey.Position).Magnitude < animal.Spec.Reach + 1.5
+	if near and prey and Hold.Catch(context, animal, prey.Model, nil, nil, context.Feeders[prey.Model]) then
+		animal.Speed *= 0.3
+		Act.Fx(context, Wire.Splash, prey.Position, Vector3.yAxis, 10)
+		animal.Data.Helper = nil
+		Act.Enter(context, animal, "Tug")
+		return
+	end
 	if not Act.Done(context, animal) then
 		return
 	end
-	local target = animal.Target
 	local owner = target and holder(context, target.Model)
 	if owner and owner ~= animal and (owner.Position - animal.Position).Magnitude < 26 then
 		owner.Data.Helper = animal
 		Act.Enter(context, animal, "Assist", 12)
 		return
 	end
-	local prey = Act.Fresh(context, animal, target)
 	if not prey then
 		float(context, animal)
-		return
-	end
-	local near = (Act.Mouth(animal) - prey.Position).Magnitude < animal.Spec.Reach + 1.5
-	if near and Hold.Catch(context, animal, prey.Model, nil, nil, context.Feeders[prey.Model]) then
-		Act.Fx(context, Wire.Splash, prey.Position, Vector3.yAxis, 10)
-		animal.Data.Helper = nil
-		Act.Enter(context, animal, "Tug")
 		return
 	end
 	Act.Enter(context, animal, "Hunt", animal.Spec.GiveUp)

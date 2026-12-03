@@ -5,15 +5,18 @@ local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Cues = require(script.Parent.Cues)
 local Emitters = require(script.Parent.Emitters)
 local GoreRules = require(script.Parent.GoreRules)
+local Marks = require(script.Parent.Marks)
 local Pieces = require(script.Parent.Pieces)
 local Pools = require(script.Parent.Pools)
 local Splats = require(script.Parent.Splats)
+local Stuck = require(script.Parent.Stuck)
 local Types = require(script.Parent.Types)
 
 type Context = Types.Context
 
 local Goo = {}
 local random = Random.new()
+local burstReach = 8
 
 function Goo.Token(context: Context): boolean
 	if context.Tokens < 1 then
@@ -101,26 +104,29 @@ function Goo.Gibs(context: Context, position: Vector3, direction: Vector3, amoun
 	context.Audio:Play(Cues.CrackLarge, position, 0.8)
 end
 
-function Goo.Shards(context: Context, position: Vector3, direction: Vector3, amount: number)
+local function burstHead(context: Context, position: Vector3): BasePart?
 	local best: BasePart? = nil
-	local gap = math.huge
-	for _, part in workspace:GetPartBoundsInRadius(position, 2.5, context.Bodies) do
-		local distance = (part.Position - position).Magnitude
-		local bonus = if part:GetAttribute("Burst") then -10 else 0
-		if distance + bonus < gap then
-			best, gap = part, distance + bonus
+	local gap = burstReach
+	for _, body in context.Status.Bodies do
+		local head = body.Head
+		if head and head:GetAttribute("Burst") then
+			local distance = (head.Position - position).Magnitude
+			if distance < gap then
+				best, gap = head, distance
+			end
 		end
 	end
+	return best
+end
+
+function Goo.Shards(context: Context, position: Vector3, direction: Vector3, amount: number)
+	local best = burstHead(context, position)
 	local frame = if best then best.CFrame else CFrame.new(position)
 	local size = if best then best.Size else Vector3.new(1.2, 1.2, 1.2)
 	local color = if best then best.Color else Sandbox.SkinColor
 	if best then
-		best.LocalTransparencyModifier = 1
-		for _, item in best:GetDescendants() do
-			if item:IsA("Decal") then
-				item.Transparency = 1
-			end
-		end
+		Marks.Drop(context, best)
+		Stuck.Drop(context, best)
 	end
 	local push = if direction.Magnitude > 0.05
 		then direction.Unit * math.clamp(amount, 2, 30)

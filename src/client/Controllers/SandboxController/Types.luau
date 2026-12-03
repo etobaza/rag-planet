@@ -23,6 +23,7 @@ export type Context = {
 	Act: (kind: Stance.Kind, side: number?, speed: number?, held: boolean?) -> (),
 	Hold: (held: boolean) -> (),
 	Rebound: () -> (),
+	BulletForce: () -> number,
 }
 
 export type Family = {

@@ -143,13 +143,59 @@ function Parts.Cafe(base: Mesh.Face, seats: { { number } }, shade: boolean)
 end
 
 function Parts.Car(base: Mesh.Face)
-	Mesh.Block(base, { 0.06, 0.28, 0.1 }, { 1.94, 0.94, 4.5 }, "Wall")
-	Mesh.Block(base, { 0.18, 0.94, 1.2 }, { 1.82, 1.42, 3.5 }, "Glass")
-	Mesh.Block(base, { 0.22, 1.42, 1.34 }, { 1.78, 1.5, 3.36 }, "Wall")
-	for _, z in { 0.62, 3.3 } do
-		Mesh.Block(base, { 0, 0, z }, { 0.24, 0.64, z + 0.68 }, "Glass")
-		Mesh.Block(base, { 1.76, 0, z }, { 2, 0.64, z + 0.68 }, "Glass")
+	Mesh.Block(base, { 0.05, 0.32, 0.05 }, { 2.65, 1.2, 5.75 }, "Wall")
+	Mesh.Block(base, { 0.2, 1.2, 1.9 }, { 2.5, 1.76, 4.4 }, "Glass")
+	Mesh.Block(base, { 0.26, 1.76, 2 }, { 2.44, 1.89, 4.3 }, "Wall")
+	for _, z in { 0.75, 4.15 } do
+		Mesh.Block(base, { 0, 0, z }, { 0.3, 0.9, z + 0.9 }, "Glass")
+		Mesh.Block(base, { 2.4, 0, z }, { 2.7, 0.9, z + 0.9 }, "Glass")
 	end
+end
+
+local function face(list: { { number } }, color: { number }, shade: number, corners: { number })
+	local row = { color[1] * shade, color[2] * shade, color[3] * shade }
+	table.move(corners, 1, 12, 4, row)
+	table.insert(list, row)
+end
+
+function Parts.CarShell(paint: { number }): { { number } }
+	local list: { { number } } = {}
+	local glass, tyre = { 138, 160, 182 }, { 38, 39, 42 }
+	local b0, b1, x0, x1 = 0.209, 2.491, 0.1, 2.6
+	local z0, zp, z1 = 0.121, 3.194, 5.679
+	local low, nose, peak, tail = 0.382, 0.947, 1.176, 1.029
+	face(list, paint, 0.62, { b1, low, z0, b0, low, z0, x0, nose, z0, x1, nose, z0 })
+	face(list, paint, 0.62, { b0, low, z1, b1, low, z1, x1, tail, z1, x0, tail, z1 })
+	face(list, paint, 0.78, { b0, low, z0, b0, low, zp, x0, peak, zp, x0, nose, z0 })
+	face(list, paint, 0.78, { b0, low, zp, b0, low, z1, x0, tail, z1, x0, peak, zp })
+	face(list, paint, 0.78, { b1, low, zp, b1, low, z0, x1, nose, z0, x1, peak, zp })
+	face(list, paint, 0.78, { b1, low, z1, b1, low, zp, x1, peak, zp, x1, tail, z1 })
+	face(list, paint, 0.925, { x0, nose, z0, x0, peak, zp, x1, peak, zp, x1, nose, z0 })
+	face(list, paint, 0.925, { x0, peak, zp, x0, tail, z1, x1, tail, z1, x1, peak, zp })
+	local g0, g1, r0, r1 = 0.24, 2.46, 0.38, 2.32
+	local front, back, lead, trail = 2.018, 4.297, 2.518, 3.871
+	local cowl, deck, roof = 1.076, 1.1, 1.853
+	face(list, glass, 1, { g1, cowl, front, g0, cowl, front, r0, roof, lead, r1, roof, lead })
+	face(list, glass, 1, { g0, deck, back, g1, deck, back, r1, roof, trail, r0, roof, trail })
+	face(list, glass, 0.86, { g0, cowl, front, g0, deck, back, r0, roof, trail, r0, roof, lead })
+	face(list, glass, 0.86, { g1, deck, back, g1, cowl, front, r1, roof, lead, r1, roof, trail })
+	face(list, paint, 0.925, { r0, roof, lead, r0, roof, trail, r1, roof, trail, r1, roof, lead })
+	local w0, w1, foot, crown, narrow, wide = 0.068, 2.632, 0.088, 0.647, 0.212, 0.37
+	for _, z in { 1.194, 4.606 } do
+		face(
+			list,
+			tyre,
+			1,
+			{ w0, foot, z - narrow, w0, foot, z + narrow, w0, crown, z + wide, w0, crown, z - wide }
+		)
+		face(
+			list,
+			tyre,
+			1,
+			{ w1, foot, z + narrow, w1, foot, z - narrow, w1, crown, z - wide, w1, crown, z + wide }
+		)
+	end
+	return list
 end
 
 return Parts

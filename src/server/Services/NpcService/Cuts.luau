@@ -22,6 +22,10 @@ function Cuts.Apply(npc: Types.Npc, part: BasePart, impulse: Vector3, fx: any, n
 	if not limb or name == "HumanoidRootPart" or part:GetAttribute("Severed") then
 		return nil
 	end
+	if not Body.Severable(npc.Body, limb) then
+		fx:Emit(Wire.Spark, part.Position, if impulse.Magnitude > 0 then impulse.Unit else Vector3.yAxis, 3)
+		return Body.Hit(npc.Body, name, Body.Sharp, 1000, now, { Clean = true, Y = -1 })
+	end
 	local cut, parent, outer, inner = Ragdoll.Sever(npc.Rig, name)
 	if not cut then
 		return nil

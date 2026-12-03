@@ -21,6 +21,7 @@ function Time.New(): Types.Time
 		Target = 1,
 		Setting = lab.SlowDefault,
 		Gravity = Sandbox.Gravity,
+		Wanted = Sandbox.Gravity,
 		Applied = 1,
 		Owned = {},
 		Held = {},
@@ -47,8 +48,12 @@ function Time.Alone(state: State): boolean
 	return true
 end
 
+local function changed(time: Types.Time): boolean
+	return time.Slow or time.Frozen or time.Gravity ~= Sandbox.Gravity
+end
+
 local function active(time: Types.Time): boolean
-	return time.Slow or time.Frozen or time.Gravity ~= Sandbox.Gravity or time.Scale < 0.999
+	return changed(time) or time.Wanted ~= Sandbox.Gravity or time.Scale < 0.999
 end
 
 function Time.Effective(time: Types.Time): number
@@ -159,8 +164,19 @@ function Time.SetFreeze(state: State, on: boolean): string?
 	return nil
 end
 
+function Time.Want(state: State, value: any): number
+	local snapped = Fields.Snap(
+		if type(value) == "number" then value else Sandbox.Gravity,
+		lab.GravityMin,
+		lab.GravityMax,
+		lab.GravityStep
+	)
+	state.Time.Wanted = snapped
+	return snapped
+end
+
 function Time.SetGravity(state: State, value: number): string?
-	local snapped = Fields.Snap(value, lab.GravityMin, lab.GravityMax, lab.GravityStep)
+	local snapped = Time.Want(state, value)
 	if snapped ~= Sandbox.Gravity and not Time.Alone(state) then
 		return reason
 	end
@@ -177,7 +193,9 @@ function Time.Step(state: State, dt: number): string?
 	local lost: string? = nil
 	if state.Now - time.Checked >= 1 then
 		time.Checked = state.Now
-		if not Time.Alone(state) then
+		if Time.Alone(state) then
+			time.Gravity = time.Wanted
+		elseif changed(time) then
 			Time.Reset(state)
 			lost = reason
 		end

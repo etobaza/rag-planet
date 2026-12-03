@@ -108,24 +108,29 @@ local function Tile(props: Props): GuiObject
 					}),
 					create("Frame")({
 						Name = "Fresh",
-						AnchorPoint = Vector2.new(1, 0),
-						Position = UDim2.new(1, -5, 0, 5),
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.new(1, -6, 0, 6),
 						Size = UDim2.fromOffset(12, 12),
 						BackgroundColor3 = Theme.Colors.Positive,
 						BorderSizePixel = 0,
+						ZIndex = 4,
 						Visible = function()
-							return props.Fresh ~= nil and props.Fresh()
+							return props.Fresh ~= nil and props.Fresh() and badge() == nil
 						end,
-						[1] = { create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }) },
+						[1] = {
+							create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+							create("UIStroke")({ Color = Theme.Colors.Background, Thickness = 2 }),
+						},
 					}),
 					create("TextLabel")({
 						Name = "Badge",
 						AnchorPoint = Vector2.new(1, 0),
-						Position = UDim2.new(1, 8, 0, -8),
-						Size = UDim2.fromOffset(24, 24),
+						Position = UDim2.new(1, 5, 0, -5),
+						Size = UDim2.fromOffset(22, 22),
 						AutomaticSize = Enum.AutomaticSize.X,
 						BackgroundColor3 = Theme.Colors.Negative,
 						BorderSizePixel = 0,
+						ZIndex = 4,
 						Visible = function()
 							return badge() ~= nil
 						end,
@@ -137,9 +142,14 @@ local function Tile(props: Props): GuiObject
 						TextColor3 = Theme.Colors.Text,
 						[1] = {
 							create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+							create("UIStroke")({
+								ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+								Color = Theme.Colors.Background,
+								Thickness = 2,
+							}),
 							create("UIPadding")({
-								PaddingLeft = UDim.new(0, 6),
-								PaddingRight = UDim.new(0, 6),
+								PaddingLeft = UDim.new(0, 5),
+								PaddingRight = UDim.new(0, 5),
 							}),
 						},
 					}),

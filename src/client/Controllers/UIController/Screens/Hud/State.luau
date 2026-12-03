@@ -25,6 +25,31 @@ export type State = {
 
 local State = {}
 
+local actions: { [string]: string } = {
+	Gun = "Fire",
+	Launcher = "Fire",
+	Beam = "Fire",
+	Throw = "Throw",
+	Explosive = "Throw",
+	Medic = "Heal",
+}
+
+function State.UseIcon(tool: Tools.Tool?): string
+	if not tool or tool.Family == "Hand" then
+		return "Grab"
+	elseif tool.Family == "Melee" and tool.Grip ~= "Hand" then
+		return "Swing"
+	end
+	return actions[tool.Family] or tool.Key
+end
+
+function State.AltIcon(tool: Tools.Tool?): string
+	if not tool or tool.Family == "Hand" then
+		return "Push"
+	end
+	return if tool.Key == "Crowbar" then "Pry" elseif tool.Key == "Shovel" then "Dig" else "Aim"
+end
+
 function State.New(context: Types.Context): State
 	local controllers = context.Controllers
 	local sandbox = controllers.SandboxController

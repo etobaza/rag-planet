@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Images = require(ReplicatedStorage.Assets.Images)
+local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -56,13 +58,38 @@ local function column(model: Model, nozzle: CFrame): Part
 		radius * 1.4,
 		CFrame.new(0, 0, 0),
 		spray,
-		Enum.Material.Glass,
+		Enum.Material.ForceField,
 		false
 	)
-	part.CFrame = nozzle * CFrame.new(0, columnHeight / 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	part.CFrame = CFrame.new(nozzle.Position + Vector3.yAxis * columnHeight / 2)
+		* CFrame.Angles(0, 0, math.pi / 2)
 	part.Transparency = 1
 	part.CastShadow = false
 	return part
+end
+
+local function splash(
+	parent: Attachment,
+	texture: string,
+	rate: number,
+	speed: NumberRange,
+	size: NumberSequence
+)
+	local particles = Instance.new("ParticleEmitter")
+	ParticleTexture.Apply(particles, texture)
+	particles.Enabled = false
+	particles.Rate = rate
+	particles.Lifetime = NumberRange.new(0.6, 1.1)
+	particles.Speed = speed
+	particles.SpreadAngle = Vector2.new(70, 70)
+	particles.Acceleration = Vector3.new(0, -60, 0)
+	particles.Size = size
+	particles.Rotation = NumberRange.new(-180, 180)
+	particles.LightInfluence = 0.7
+	particles.Color = ColorSequence.new(Color3.fromRGB(214, 238, 255))
+	particles.Transparency = NumberSequence.new(0.2, 1)
+	particles.Parent = parent
+	return particles
 end
 
 function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
@@ -72,6 +99,20 @@ function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local nozzle = Shape.At(model, "Nozzle")
 	local axis = nozzle.Position
 	local water = column(model, nozzle)
+	local crown = Instance.new("Attachment")
+	crown.Name = "Crown"
+	crown.CFrame = CFrame.new(columnHeight / 2, 0, 0) * CFrame.Angles(0, 0, -math.pi / 2)
+	crown.Parent = water
+	local sprays = {
+		splash(crown, Images.Effects.WaterDroplets, 40, NumberRange.new(10, 18), NumberSequence.new(1, 1.6)),
+		splash(crown, Images.Effects.WaterMist, 14, NumberRange.new(4, 8), NumberSequence.new(2.5, 6)),
+	}
+	local function gush(on: boolean)
+		water.Transparency = if on then 0.15 else 1
+		for _, particles in sprays do
+			particles.Enabled = on
+		end
+	end
 	local npcs = context.Services.NpcService
 	local token = 0
 	local open = false
@@ -113,7 +154,7 @@ function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		open = false
 		Jobs.Stop(job)
 		job = nil
-		water.Transparency = 1
+		gush(false)
 		Sfx.Loop(context, root, "Element", "Water", false)
 		Sfx.Play(context, root, "Element", "Extinguish")
 		Crowd.Caption(model, "Water's off!")
@@ -270,7 +311,7 @@ function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			if current ~= token or not open then
 				return
 			end
-			water.Transparency = 0.35
+			gush(true)
 			Sfx.Loop(context, root, "Element", "Water", true)
 			Crowd.Shake(context, axis, 0.15)
 			Crowd.Fx(context, Wire.Splash, axis + Vector3.new(0, 6, 0), Vector3.yAxis, 8)
@@ -306,7 +347,11 @@ function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 
 	watch(model, "Health")
 	for _, child in model:GetChildren() do
-		if child:IsA("BasePart") and child.Anchored and child.CanQuery and child ~= root then
+		if
+			child:IsA("BasePart")
+			and child ~= root
+			and (child:GetAttribute("Owner") ~= nil or child.Anchored and child.CanQuery)
+		then
 			watch(child, "Breakable")
 		end
 	end
@@ -319,7 +364,7 @@ function Hydrant.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		cooling = false
 		Jobs.Stop(job)
 		job = nil
-		water.Transparency = 1
+		gush(false)
 		Sfx.Loop(context, root, "Element", "Water", false)
 		for dummy in riders do
 			Crowd.Free(context, dummy)

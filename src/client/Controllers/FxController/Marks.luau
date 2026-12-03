@@ -501,6 +501,23 @@ function Marks.Restore(context: Context, model: Model)
 	end
 end
 
+function Marks.Drop(context: Context, part: BasePart)
+	local state = context.Marks
+	local live, drips = state.Live, state.Drips
+	for index = #live, 1, -1 do
+		if live[index].Host == part then
+			evict(context, index, 0.05)
+		end
+	end
+	for index = #drips, 1, -1 do
+		if drips[index].Host == part then
+			Emitters.Free(context, drips[index].Slot)
+			drips[index] = drips[#drips]
+			drips[#drips] = nil
+		end
+	end
+end
+
 function Marks.Clear(context: Context)
 	local state = context.Marks
 	for _, item in state.Drips do

@@ -10,6 +10,8 @@ local images: { [string]: string } = {
 	Interface = Images.Icons.Interface,
 	Tools = Images.Icons.Tools,
 	Extra = Images.Icons.Extra,
+	Rows = Images.Icons.Rows,
+	Labels = Images.Icons.Labels,
 }
 
 local atlases: { [string]: { string } } = IconLayout.Atlases :: any
@@ -27,8 +29,14 @@ for atlas, names in atlases do
 	end
 end
 
+local sheets: { string } = {}
+for _, image in images do
+	table.insert(sheets, image)
+end
+
 local Icons = {
 	Size = Vector2.new(IconLayout.Cell, IconLayout.Cell),
+	Sheets = table.freeze(sheets),
 }
 
 local function resolve(name: string): Icon?

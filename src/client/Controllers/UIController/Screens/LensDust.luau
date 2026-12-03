@@ -8,7 +8,7 @@ local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
 
 local LensDust: Types.Screen = {
-	Layer = "Overlay",
+	Layer = "World",
 	StartsOpen = true,
 	Insets = Enum.ScreenInsets.None,
 	Render = function(context: Types.Context): GuiObject

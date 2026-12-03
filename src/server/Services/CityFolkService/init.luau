@@ -13,6 +13,8 @@ local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Toss = require(ReplicatedStorage.Sandbox.Toss)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local Packets = require(ReplicatedStorage.Packets)
+local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Footpaths = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Footpaths)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local Arcs = require(script.Arcs)
@@ -20,7 +22,7 @@ local Floor = require(script.Floor)
 local Routes = require(script.Routes)
 
 type Folk = { Model: Model, Walker: Routes.Walker, Leaving: boolean }
-type Anchor = { Player: Player, Position: Vector3 }
+type Anchor = { Player: Player, Position: Vector3, Ahead: Vector3 }
 
 local CityFolkService = { Name = "CityFolkService", Landed = Signal.new() }
 local services: { [string]: any } = {}
@@ -29,12 +31,18 @@ local folk: { [Model]: Folk } = {}
 local strays: { [Model]: number } = {}
 local anchors: { Anchor } = {}
 local random = Random.new()
+local promoteLimit = RateLimit.new(4, 2)
+local promoted: { [Player]: number } = {}
 local arcs = Arcs.New()
 local floor: Floor.Floor? = nil
 local context: Arcs.Context? = nil
 local routes: Routes.Context? = nil
 local tickAt, floorAt, watchAt, refreshAt = 0, 0, 0, 0
 local seed, limit, cell = Planet.Cities[1].Seed, Planet.CityRadius, Planet.Cell
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+local roomParams = OverlapParams.new()
+roomParams.FilterType = Enum.RaycastFilterType.Include
 
 local function torso(model: Model): BasePart?
 	local found = model:FindFirstChild("UpperTorso") or model:FindFirstChild("HumanoidRootPart")
@@ -68,6 +76,13 @@ local function home(entry: Folk): any
 	}
 end
 
+local function adopt(model: Model, paths: Footpaths.Paths, node: Footpaths.Node)
+	model:SetAttribute("City", true)
+	local entry: Folk = { Model = model, Walker = Routes.Walker(paths, node), Leaving = false }
+	folk[model] = entry
+	services.NpcService:Home(model, home(entry))
+end
+
 local function leave(entry: Folk)
 	entry.Leaving = true
 	local model = entry.Model
@@ -81,7 +96,7 @@ local function leave(entry: Folk)
 end
 
 local function spawn(anchor: Anchor, taken: { Vector3 }): boolean
-	local paths, node = Routes.Spot(routes :: Routes.Context, anchor.Position, taken)
+	local paths, node = Routes.Spot(routes :: Routes.Context, anchor.Ahead, taken, anchor.Position)
 	if not paths or not node then
 		return false
 	end
@@ -90,10 +105,7 @@ local function spawn(anchor: Anchor, taken: { Vector3 }): boolean
 	if not model then
 		return false
 	end
-	model:SetAttribute("City", true)
-	local entry: Folk = { Model = model, Walker = Routes.Walker(paths, node), Leaving = false }
-	folk[model] = entry
-	services.NpcService:Home(model, home(entry))
+	adopt(model, paths, node)
 	table.insert(taken, position)
 	return true
 end
@@ -104,7 +116,14 @@ local function anchorsNow()
 		local character = player.Character
 		local root = character and character.PrimaryPart
 		if root and player:GetAttribute("Walking") == true then
-			table.insert(anchors, { Player = player, Position = root.Position })
+			local drift = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1) * Config.SpawnLead
+			if drift.Magnitude > Config.Keep then
+				drift = drift.Unit * Config.Keep
+			end
+			table.insert(
+				anchors,
+				{ Player = player, Position = root.Position, Ahead = root.Position + drift }
+			)
 		end
 	end
 end
@@ -183,10 +202,12 @@ local function populate()
 		end
 		return
 	end
+	local clock = os.clock()
 	for _, anchor in anchors do
 		local count = counts[anchor.Player] or 0
 		local wanted = math.min(headroom, if count < Config.PerPlayer / 2 then 2 else 1)
-		if count >= Config.PerPlayer or wanted <= 0 then
+		local fresh = clock - (promoted[anchor.Player] or -math.huge) < 8
+		if count >= Config.PerPlayer or wanted <= 0 or (fresh and count >= Config.PerPlayer / 2) then
 			continue
 		end
 		for _ = 1, wanted do
@@ -265,6 +286,63 @@ local function heartbeat()
 	end
 end
 
+local function promote(player: Player, position: any): boolean
+	local router = routes
+	if
+		not promoteLimit:Allow(player)
+		or not router
+		or typeof(position) ~= "Vector3"
+		or position ~= position
+		or player:GetAttribute("Walking") ~= true
+	then
+		return false
+	end
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if not root or Site.Inside(position, Config.Margin) then
+		return false
+	end
+	local reach = Vector2.new(root.Position.X - position.X, root.Position.Z - position.Z).Magnitude
+	local paths, node = Routes.Locate(router, position)
+	if reach > Config.Promote + 40 or not paths or not node then
+		return false
+	end
+	local spot = Routes.World(paths, node.X, node.Y, node.Z)
+	if (spot - position).Magnitude > 20 then
+		return false
+	end
+	local mine, gap = 0, reach + 40
+	local farthest: Folk? = nil
+	for model, entry in folk do
+		local body = torso(model)
+		if not body or entry.Leaving then
+			continue
+		end
+		local far, owner = nearest(body.Position)
+		if owner == player then
+			mine += 1
+			local held = body.Anchored or model:GetAttribute("Mode") == "Held"
+			if far > gap and not held then
+				farthest, gap = entry, far
+			end
+		end
+	end
+	local full = mine >= Config.PerPlayer or services.NpcService:Count() >= Sandbox.NpcLimit - Config.Reserve
+	if full then
+		if not farthest then
+			return false
+		end
+		leave(farthest)
+	end
+	local model = services.NpcService:Spawn(position, nil, true)
+	if not model then
+		return false
+	end
+	adopt(model, paths, node)
+	promoted[player] = os.clock()
+	return true
+end
+
 function CityFolkService.Init(_self: any, registry: { [string]: any })
 	services = registry
 end
@@ -274,6 +352,12 @@ function CityFolkService.Start(_self: any)
 		PhysicsService:RegisterCollisionGroup(Floor.Group)
 	end
 	PhysicsService:CollisionGroupSetCollidable(Floor.Group, Floor.Group, false)
+	for _, name in { "VehicleBody", "VehicleWheel", "VehicleRider" } do
+		if not PhysicsService:IsCollisionGroupRegistered(name) then
+			PhysicsService:RegisterCollisionGroup(name)
+		end
+		PhysicsService:CollisionGroupSetCollidable(Floor.Group, name, false)
+	end
 	if PhysicsService:IsCollisionGroupRegistered("Pilots") then
 		PhysicsService:CollisionGroupSetCollidable(Floor.Group, "Pilots", false)
 		PhysicsService:CollisionGroupSetCollidable(Floor.Group, Ragdoll.CrawlGroup, false)
@@ -282,6 +366,8 @@ function CityFolkService.Start(_self: any)
 		return services.FlightService:Ruin(1, x, z)
 	end)
 	floor = land
+	groundParams.FilterDescendantsInstances = { land.Root }
+	roomParams.FilterDescendantsInstances = { land.Root }
 	context = {
 		Floor = land,
 		Npc = services.NpcService,
@@ -325,11 +411,15 @@ function CityFolkService.Start(_self: any)
 					table.remove(anchors, index)
 				end
 			end
+			promoteLimit:Remove(player)
+			promoted[player] = nil
 		end)
 	)
+	Packets.FolkPromote.OnServerInvoke = promote
 end
 
 function CityFolkService.Destroy(_self: any)
+	Packets.FolkPromote.OnServerInvoke = nil
 	for _, connection in connections do
 		connection:Disconnect()
 	end
@@ -351,6 +441,61 @@ function CityFolkService.Launch(_self: any, model: Model, velocity: Vector3): bo
 		return false
 	end
 	return Arcs.Launch(arcs, toss, model, velocity, workspace:GetServerTimeNow())
+end
+
+function CityFolkService.Adopt(self: any, position: Vector3): Model?
+	local router = routes
+	if not router then
+		return nil
+	end
+	self:Pocket(position, Config.PocketSeconds)
+	local paths, node = Routes.Locate(router, position)
+	if not paths or not node then
+		return nil
+	end
+	local model = services.NpcService:Spawn(position, nil, true)
+	if not model then
+		return nil
+	end
+	adopt(model, paths, node)
+	return model
+end
+
+function CityFolkService.Ground(self: any, point: Vector3): Vector3?
+	local router = routes
+	if not router or not floor then
+		return nil
+	end
+	self:Pocket(point, Config.PocketSeconds)
+	local hit = workspace:Raycast(point + Vector3.yAxis * 3, Vector3.yAxis * -9, groundParams)
+	if not hit or hit.Normal.Y < 0.6 then
+		return nil
+	end
+	local spot = hit.Position
+	local room =
+		workspace:GetPartBoundsInBox(CFrame.new(spot + Vector3.yAxis * 3.2), Config.SummonRoom, roomParams)
+	local paths, node = Routes.Locate(router, spot)
+	if #room > 0 or not paths or not node then
+		return nil
+	end
+	local street = Routes.World(paths, node.X, node.Y, node.Z)
+	return if math.abs(street.Y - spot.Y) <= Config.SummonStep then spot else nil
+end
+
+function CityFolkService.Summon(_self: any, spot: Vector3, by: Player): Model?
+	local router = routes
+	if not router then
+		return nil
+	end
+	local paths, node = Routes.Locate(router, spot)
+	if not paths or not node then
+		return nil
+	end
+	local model = services.NpcService:Spawn(spot, by)
+	if model then
+		adopt(model, paths, node)
+	end
+	return model
 end
 
 function CityFolkService.Pocket(_self: any, position: Vector3, seconds: number?)

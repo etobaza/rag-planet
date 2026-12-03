@@ -82,6 +82,10 @@ function Ladder.Perks(passes: Set): Set
 	return perks
 end
 
+function Ladder.Unlimited(perks: Set, event: string): boolean
+	return perks.Events == true or perks[event] == true
+end
+
 function Ladder.PassTool(passes: Set, key: string, family: string): boolean
 	local category = Store.Families[family]
 	local onLadder = Progress.Unlocks[key] ~= nil

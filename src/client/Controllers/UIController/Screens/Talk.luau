@@ -20,6 +20,7 @@ end
 
 local Talk: Types.Screen = {
 	Layer = "Hud",
+	Order = 1,
 	Render = function(context: Types.Context): GuiObject
 		local ui = context.Controllers.UIController
 		local sandbox = context.Controllers.SandboxController
@@ -34,18 +35,41 @@ local Talk: Types.Screen = {
 
 		local gadgets = context.Controllers.GadgetController
 		local talking = Vide.source(nil :: Model?)
+		local follow: thread? = nil
 		Vide.effect(function()
+			if follow then
+				task.cancel(follow)
+				follow = nil
+			end
 			if context.IsOpen() then
-				task.defer(function()
+				follow = task.spawn(function()
 					talking(gadgets:GetTalkTarget() or npcs:LastHit())
+					while true do
+						task.wait(0.25)
+						local pointed = gadgets:GetTalkTarget()
+						if pointed and pointed ~= Vide.untrack(talking) then
+							talking(pointed)
+						end
+					end
 				end)
+			end
+		end)
+		Vide.cleanup(function()
+			if follow then
+				task.cancel(follow)
 			end
 		end)
 		local function target(): Model?
 			return talking()
 		end
 		local function send(intent: TalkParser.Intent)
-			if not Requests.Talk(Vide.untrack(target), intent) then
+			local model = gadgets:GetTalkTarget() or Vide.untrack(target)
+			if not model or not model.Parent then
+				ui:Toast("Use the talk tool on a dummy first.", "Bad")
+				return
+			end
+			talking(model)
+			if not Requests.Talk(model, intent) then
 				ui:Toast("Talking isn't ready yet.", "Bad")
 			end
 		end
@@ -125,6 +149,7 @@ local Talk: Types.Screen = {
 					local text = Vide.untrack(draft)
 					if text ~= "" then
 						send(TalkParser.Parse(text:sub(1, TalkParser.MaxLength)))
+						draft("")
 					end
 				end
 			end,
@@ -148,6 +173,7 @@ local Talk: Types.Screen = {
 			Children = {
 				Tabs({
 					Tabs = { "Orders", "Questions", "Chat" },
+					Icons = { Orders = "Orders", Questions = "Question", Chat = "Chat" },
 					Selected = function()
 						return kind()
 					end,

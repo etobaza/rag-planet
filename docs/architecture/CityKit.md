@@ -35,7 +35,7 @@
 - Module geometry is closed by construction. The only open side is the socket the module sits on.
 - The verifier fails the check when a module exceeds its triangle or slot budget, leaves its socket envelope, shows the wall through, sits closer than the clearance to the wall, has an edge under the minimum, has two same-facing faces overlapping closer than the flicker distance, or leaves holes in its tile image.
 - The verifier also fuzzes recipes and shells: every name must exist with the right socket, facades must be fully tiled, every exposed cut face and floor must be drawn once, a damaged tower must leave rubble, and the smallest view must fit the lowest instance budget.
-- The pool never releases a placed instance. It reuses the stalest one of the same mesh, clones only up to its cap, and moves and clones at most the per-pass budgets in the planet config. Above the dress speed it only fills the minimum radius.
+- The pool never releases a placed instance, except one whose module was refitted. It reuses the stalest of the same mesh, clones up to its cap, and fills near first, furniture before facades. Above the dress speed it only fills the minimum radius.
 - A pool pass yields when its time slice or per-frame share of moves and clones is spent. A pass started by damage finishes in its own frame; detached pieces are swept only by a pass started after the damage.
 - All chunk baking shares one per-frame slice. It and the pool slice scale with frame time, from half to double the configured value. Falling sections, damage repairs and each chunk's first far mesh go first and use the larger fill slice, so the city shows soon after joining and a destroyed tower is not left drawn.
 - Chunk meshes are swapped whole. Nothing is staged with temporary parts.
@@ -58,7 +58,7 @@
 - Corner quoins, fire escapes and roof plant exist only as real geometry next to the pilot. Shells show flat roofs.
 - The flat far shell uses one window pattern for every style. Style differences start at the tile-exact range.
 - Interiors are a relief on the cut face, not rooms with depth. Real floor furniture is placed only below a tower's setback.
-- Wall remnants have no collision and exist only in the tile-exact shell.
+- Wall remnants are drawn only in the tile-exact shell but still collide.
 - Published games need the experience setting that allows mesh and image APIs. Without it towers are plain coloured boxes.
 - Costs were measured in desktop Studio. They have not been measured on a phone.
 - Mesh part creation is one unsplittable engine call, so fast flight still shows occasional 6 to 9 ms frames.

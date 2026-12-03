@@ -25,6 +25,23 @@ export type Box = (
 	dx: number,
 	dz: number
 ) -> ()
+export type Face = (
+	red: number,
+	green: number,
+	blue: number,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number,
+	cx: number,
+	cy: number,
+	cz: number,
+	dx: number,
+	dy: number,
+	dz: number
+) -> ()
 type Pen = { Cell: Ground.Cell, Count: number, Loose: number, Names: { string }, Spots: { number } }
 
 local noise = Recipes.Noise
@@ -37,6 +54,7 @@ for _, module in Catalog do
 	modules[module.Name] = module
 end
 local reaches: { [string]: { number } } = {}
+local none: { { number } } = {}
 
 local function extent(module: Mesh.Module): { number }
 	local known = reaches[module.Name]
@@ -931,15 +949,38 @@ function Street.Visit(cell: Ground.Cell, visit: Visit)
 	settle(pen, visit)
 end
 
-function Street.Far(cell: Ground.Cell, box: Box, gone: ((x: number, z: number) -> boolean)?)
+function Street.Far(cell: Ground.Cell, box: Box, face: Face, gone: ((x: number, z: number) -> boolean)?)
 	Street.Visit(cell, function(name, x, y, z, facing, sway)
 		local module = modules[name]
-		local proxy = module.Proxy
-		if not proxy or (gone and gone(cell.X * cell.Size + x, cell.Z * cell.Size + z)) then
+		local proxy, shell = module.Proxy, module.Shell
+		if not (proxy or shell) or (gone and gone(cell.X * cell.Size + x, cell.Z * cell.Size + z)) then
 			return
 		end
 		local mx, mz = module.Size[1] / 2, module.Size[3] / 2
-		for _, part in proxy do
+		for _, part in shell or none do
+			local ax, az = pivot(facing, sway, mx, mz, part[4], part[6])
+			local bx, bz = pivot(facing, sway, mx, mz, part[7], part[9])
+			local cx, cz = pivot(facing, sway, mx, mz, part[10], part[12])
+			local dx, dz = pivot(facing, sway, mx, mz, part[13], part[15])
+			face(
+				part[1],
+				part[2],
+				part[3],
+				x + ax,
+				y + part[5],
+				z + az,
+				x + bx,
+				y + part[8],
+				z + bz,
+				x + cx,
+				y + part[11],
+				z + cz,
+				x + dx,
+				y + part[14],
+				z + dz
+			)
+		end
+		for _, part in proxy or none do
 			local inset =
 				math.min(0.02, (part[4] - part[1]) / 4, (part[5] - part[2]) / 4, (part[6] - part[3]) / 4)
 			local x0, x1, z0, z1 = part[1] + inset, part[4] - inset, part[3] + inset, part[6] - inset

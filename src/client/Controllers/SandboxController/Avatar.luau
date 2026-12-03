@@ -64,7 +64,7 @@ local Avatar = {
 	ThudSpeed = 18,
 	DownAt = 18,
 	StumbleAt = 4,
-	JumpPower = 50,
+	JumpPower = 24,
 }
 
 local backoff = { 0.5, 1, 2, 4 }

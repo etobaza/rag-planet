@@ -1,11 +1,14 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Packets = require(ReplicatedStorage.Packets)
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Theme = require(script.Parent.UIController.Theme)
 local Driver = require(script.Driver)
@@ -15,7 +18,7 @@ local Views = require(script.Views)
 
 local VehicleController = { Name = "VehicleController" }
 
-local Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6 })
+local Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7 })
 
 local registry: { [string]: any } = {}
 local connections: { any } = {}
@@ -25,11 +28,15 @@ local kind = Vide.source("")
 local scoped = Vide.source(false)
 local touch = Vide.source(false)
 local scale = Vide.source(1)
+local sight = Vide.source(nil :: Vector2?)
+local aiming = false
 local state: Driver.State? = nil
 local current: Model? = nil
 local unmount: (() -> ())? = nil
 local inputs: InputContext? = nil
 local humanoidConnection: RBXScriptConnection? = nil
+local exitSpot: CFrame? = nil
+local exitAt = 0
 
 local function action(name: string): InputAction?
 	local context = inputs
@@ -39,6 +46,13 @@ end
 
 local function audio(): any
 	return registry.AudioController
+end
+
+local function repoint()
+	local sandbox = registry.SandboxController
+	if sandbox then
+		sandbox:RefreshRiding()
+	end
 end
 
 local function leaveSeat(humanoid: Humanoid?)
@@ -58,14 +72,39 @@ local function leaveSeat(humanoid: Humanoid?)
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	end
 	ProximityPromptService.Enabled = true
+	repoint()
 end
 
-local function seated(humanoid: Humanoid, active: boolean, seat: BasePart?)
+local function applyExit()
+	local spot = exitSpot
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not spot or not character or not humanoid or humanoid.SeatPart ~= nil then
+		return
+	end
+	exitSpot = nil
+	if os.clock() - exitAt > 2 then
+		return
+	end
+	character:PivotTo(spot)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+local function seated(humanoid: Humanoid)
+	local seat = humanoid.SeatPart
+	local model = seat and seat.Parent
+	if model ~= nil and model == current and (state ~= nil) == (seat ~= nil and seat:IsA("VehicleSeat")) then
+		return
+	end
 	if state or current then
 		leaveSeat(humanoid)
 	end
-	local model = seat and seat.Parent
-	if not active or not seat or not model or not model:IsA("Model") then
+	if not seat or not model or not model:IsA("Model") then
+		applyExit()
 		return
 	end
 	local vehicleKind = model:GetAttribute("Kind")
@@ -81,9 +120,10 @@ local function seated(humanoid: Humanoid, active: boolean, seat: BasePart?)
 		inputs.Enabled = true
 	end
 	if seat:IsA("VehicleSeat") then
-		state = Driver.Begin(model, seat)
+		state = Driver.Begin(model, seat, registry.SandboxController:BaseFov())
 		driving(state ~= nil)
 	end
+	repoint()
 end
 
 local function character(model: Model)
@@ -96,8 +136,8 @@ local function character(model: Model)
 	if not humanoid or not humanoid:IsA("Humanoid") then
 		return
 	end
-	humanoidConnection = humanoid.Seated:Connect(function(active: boolean, seat: BasePart?)
-		seated(humanoid, active, seat)
+	humanoidConnection = humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+		seated(humanoid)
 	end)
 end
 
@@ -132,6 +172,9 @@ local function cue(code: number, model: Instance?, a: Vector3, b: Vector3)
 		Shake.Add(math.clamp(0.7 - distance / 200, 0, 0.6))
 	elseif code == Cue.Knock then
 		Shake.Add(b.X)
+	elseif code == Cue.Exit and b.Magnitude > 0.5 then
+		exitSpot, exitAt = CFrame.lookAlong(a, b), os.clock()
+		applyExit()
 	end
 end
 
@@ -169,14 +212,56 @@ local function track(folder: Instance)
 	end
 end
 
+local function aimLock(on: boolean)
+	if on then
+		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		end
+		if UserInputService.MouseIconEnabled then
+			UserInputService.MouseIconEnabled = false
+		end
+	elseif aiming then
+		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
+		UserInputService.MouseIconEnabled = true
+	end
+	aiming = on
+end
+
+local function armed(): boolean
+	local active = state
+	if not active or not active.Row.Turret or GuiService.MenuIsOpen then
+		return false
+	end
+	local sandbox = registry.SandboxController
+	return not (sandbox and sandbox:IsBlocked())
+end
+
+local function axis(name: string): number
+	local found = action(name)
+	local value = found and found:GetState()
+	return if type(value) == "number" then value else 0
+end
+
 local function heartbeat(dt: number)
 	local step = math.min(dt, 0.1)
 	if state then
 		debug.profilebegin("Sandbox Vehicles Drive")
 		local brake = action("Handbrake")
-		Driver.Step(state, brake ~= nil and brake:GetState() == true, step, audio())
+		local stick = action("Stick")
+		local pad = stick and stick:GetState()
+		local tilt = if typeof(pad) == "Vector2" then pad else Vector2.zero
+		Driver.Step(state, {
+			Throttle = math.clamp(axis("Throttle") + axis("Gas") - axis("Reverse") + tilt.Y, -1, 1),
+			Steer = math.clamp(axis("Steer") + tilt.X, -1, 1),
+			Brake = brake ~= nil and brake:GetState() == true,
+		}, step, audio())
 		debug.profileend()
 	end
+	local active = state
+	sight(if active then active.Sight else nil)
+	aimLock(armed())
 	local camera = workspace.CurrentCamera
 	if camera then
 		Views.Step(step, camera.CFrame.Position)
@@ -229,6 +314,31 @@ local function refreshScale()
 	touch(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 end
 
+local function passRow(prompt: ProximityPrompt): Vehicles.Row?
+	local item: Instance? = prompt
+	while item and item ~= workspace do
+		local name = item:GetAttribute("Kind")
+		local row = if type(name) == "string" then Vehicles.Rows[name] else nil
+		if row then
+			return if row.Pass then row else nil
+		end
+		item = item.Parent
+	end
+	return nil
+end
+
+local function promptShown(prompt: ProximityPrompt)
+	local row = if prompt.Name == "Drive" then passRow(prompt) else nil
+	local pass = row and row.Pass
+	if not row or not pass then
+		return
+	end
+	local mask = Players.LocalPlayer:GetAttribute("Passes")
+	local perks = Ladder.Perks(Ladder.Unmask(if type(mask) == "number" then mask else 0))
+	prompt.ActionText = if perks[pass] then "Drive" else "Unlock"
+	prompt.ObjectText = if perks[pass] then row.Label else `{row.Label} pass`
+end
+
 function VehicleController.Init(_self: any, controllers: { [string]: any })
 	registry = controllers
 end
@@ -244,6 +354,7 @@ function VehicleController.Start(_self: any)
 		task.spawn(character, player.Character)
 	end
 	table.insert(connections, Packets.VehicleCue.OnClientEvent:Connect(cue))
+	table.insert(connections, ProximityPromptService.PromptShown:Connect(promptShown))
 	table.insert(connections, RunService.Heartbeat:Connect(heartbeat))
 	table.insert(
 		connections,
@@ -263,6 +374,7 @@ function VehicleController.Start(_self: any)
 			return kind() == "Tank"
 		end,
 		Scoped = scoped,
+		Sight = sight,
 		Scale = scale,
 		Bind = function(name: string, button: GuiButton)
 			local target = action(name)
@@ -293,6 +405,7 @@ function VehicleController.Destroy(_self: any)
 		humanoidConnection = nil
 	end
 	leaveSeat(nil)
+	aimLock(false)
 	if unmount then
 		unmount()
 		unmount = nil

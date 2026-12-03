@@ -5,6 +5,7 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Images = require(ReplicatedStorage.Assets.Images)
 local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
 local Layout = require(ReplicatedStorage.World.CityLayout)
+local Roads = require(ReplicatedStorage.World.Roads)
 local Structure = require(ReplicatedStorage.World.Structure)
 local Catalog = require(script.Parent.Kit.Catalog)
 local Dress = require(script.Parent.Kit.Dress)
@@ -13,6 +14,7 @@ local Sheath = require(script.Parent.Kit.Sheath)
 local Street = require(script.Parent.Kit.Street)
 local Foundry = require(script.Parent.Foundry)
 local Blasts = require(script.Parent.Blasts)
+local Downed = require(script.Parent.Downed)
 local Pace = require(script.Parent.Pace)
 local Lots = require(script.Parent.Lots)
 local Wrecks = require(script.Parent.Wrecks)
@@ -38,9 +40,27 @@ type Site = {
 }
 type Anchor = { Origin: CFrame, Colors: { [string]: Color3 }, Masonry: Enum.Material }
 type Block = Anchor & { Names: { string }, Spots: { number } }
-type Flight = { Part: MeshPart, Origin: CFrame, Velocity: Vector3, Axis: Vector3, Rate: number, Age: number }
+type Flight = {
+	Part: MeshPart,
+	Turn: CFrame,
+	Position: Vector3,
+	Velocity: Vector3,
+	Axis: Vector3,
+	Rate: number,
+	Angle: number,
+	Floor: number,
+	Half: number,
+	Probed: boolean,
+	Age: number,
+	Rest: number,
+}
+type Lamp = { Node: Roads.Node, Axis: number, Lit: number, On: boolean? }
+
 export type State = {
 	Kit: Foundry.Kit,
+	Roads: Roads.Map,
+	Lamps: { [number]: Lamp },
+	Beat: number,
 	Root: Folder,
 	Free: { [MeshPart]: { MeshPart } },
 	Source: { [MeshPart]: MeshPart },
@@ -83,6 +103,8 @@ export type State = {
 	Moved: { BasePart },
 	Frames: { CFrame },
 	Flying: { Flight },
+	Probe: RaycastParams?,
+	Wet: ((x: number, z: number) -> boolean)?,
 	BlastSite: number,
 	BlastAt: Vector3,
 	Wave: { [number]: Vector3 },
@@ -90,6 +112,17 @@ export type State = {
 local Dressing = {}
 local s = Planet.SurfaceScale
 local cell = Planet.Cell
+local lamps = table.freeze({ Wall = Roads.Stop, Trim = Roads.Slow, Glass = Roads.Go })
+local glow = table.freeze({
+	[Roads.Go] = Color3.fromRGB(70, 235, 120),
+	[Roads.Slow] = Color3.fromRGB(255, 184, 48),
+	[Roads.Stop] = Color3.fromRGB(255, 70, 48),
+})
+local dull = table.freeze({
+	[Roads.Go] = Color3.fromRGB(24, 56, 34),
+	[Roads.Slow] = Color3.fromRGB(70, 52, 20),
+	[Roads.Stop] = Color3.fromRGB(72, 26, 20),
+})
 local limit = Planet.CityRadius
 local placements = 262144
 local scarKeys = 150000
@@ -108,7 +141,8 @@ local neutral: { [string]: Color3 } = {
 	Metal = Color3.fromRGB(60, 62, 66),
 	Dark = Color3.fromRGB(28, 28, 30),
 }
-local gravity = 185
+local gravity, bounce, rested, sinking, flights = 370, 0.32, 3.5, 0.9, 64
+local probeBudget = 6
 local unlimited = 1e9
 local parked = CFrame.new(0, -4000, 0)
 local turns = {
@@ -173,6 +207,9 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 	end
 	return {
 		Kit = kit,
+		Roads = Roads.New(Planet.Cities[1].Seed, Planet.CityRadius, cell),
+		Lamps = {},
+		Beat = -1,
 		Root = root,
 		Free = {},
 		Source = {},
@@ -215,6 +252,8 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Moved = {},
 		Frames = {},
 		Flying = {},
+		Probe = nil,
+		Wet = nil,
 		BlastSite = -1,
 		BlastAt = Vector3.zero,
 		Wave = {},
@@ -295,6 +334,7 @@ local function detach(state: State, id: number): MeshPart
 	state.Place[last] = at
 	order[#order] = nil
 	state.Active[id], state.Stamp[id], state.Place[id] = nil, nil, nil
+	state.Lamps[id] = nil
 	return part
 end
 
@@ -383,9 +423,16 @@ local function place(
 	for slot, piece in pieces do
 		local id = key * 8 + slot
 		state.Count += 1
-		if state.Active[id] then
-			state.Stamp[id] = state.Generation
-			continue
+		local active = state.Active[id]
+		if active then
+			if state.Source[active] == piece.Proto then
+				state.Stamp[id] = state.Generation
+				continue
+			end
+			detach(state, id)
+			state.Source[active] = nil
+			active:Destroy()
+			state.Total -= 1
 		end
 		if state.Count > state.Budget then
 			continue
@@ -428,6 +475,16 @@ local function place(
 		local order = state.Order[piece.Proto]
 		table.insert(order, id)
 		state.Active[id], state.Stamp[id], state.Place[id] = part, state.Generation, #order
+		local lit = if name == "Signal" then lamps[piece.Slot] else nil
+		if lit then
+			local at, facing = anchor.Position, anchor.RightVector
+			state.Lamps[id] = {
+				Node = Roads.Node(state.Roads, at.X // (cell * s), at.Z // (cell * s)),
+				Axis = if math.abs(facing.X) > math.abs(facing.Z) then 0 else 1,
+				Lit = lit,
+			}
+			state.Beat = -1
+		end
 	end
 end
 
@@ -590,6 +647,7 @@ local function furnish(state: State, city: number, x: number, z: number, eye: Ve
 		if
 			(px - ex) ^ 2 + (py - ey) ^ 2 + (pz - ez) ^ 2 <= reach
 			and not Blasts.Hit(x * cell + px, z * cell + pz)
+			and not Downed.Has(x, z, index)
 		then
 			local key = id * placements + streetKeys + index
 			place(state, block, key, name, px, py, pz, spots[at + 3], 1, spots[at + 4])
@@ -666,6 +724,24 @@ local function dress(
 	end
 end
 
+local function hurl(state: State, part: MeshPart, velocity: Vector3, random: Random)
+	local size = part.Size
+	table.insert(state.Flying, {
+		Part = part,
+		Turn = part.CFrame.Rotation,
+		Position = part.Position,
+		Velocity = velocity,
+		Axis = random:NextUnitVector(),
+		Rate = random:NextNumber(1.5, 5),
+		Angle = 0,
+		Floor = Planet.RenderHeight + math.min(size.X, size.Y, size.Z) / 2,
+		Half = math.min(size.X, size.Y, size.Z) / 2,
+		Probed = false,
+		Age = 0,
+		Rest = 0,
+	})
+end
+
 local function sweep(state: State)
 	local room = state.Moves + 24
 	for id, part in state.Active do
@@ -679,19 +755,16 @@ local function sweep(state: State)
 		room -= 1
 		detach(state, id)
 		local origin = if state.BlastSite == site then state.BlastAt else state.Wave[site]
-		if origin and #state.Flying < 64 then
+		if origin and #state.Flying < flights then
 			local random = Random.new(id % 65536)
 			local away = part.Position - origin
-			table.insert(state.Flying, {
-				Part = part,
-				Origin = part.CFrame,
-				Velocity = (if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis)
-						* random:NextNumber(30, 80)
+			hurl(
+				state,
+				part,
+				(if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis) * random:NextNumber(30, 80)
 					+ Vector3.yAxis * random:NextNumber(10, 45),
-				Axis = random:NextUnitVector(),
-				Rate = random:NextNumber(1.5, 5),
-				Age = 0,
-			})
+				random
+			)
 			continue
 		end
 		shift(state, part, parked)
@@ -734,10 +807,25 @@ local function pass(
 )
 	if eye.Y < Planet.DressCeiling then
 		local x, z = math.round(eye.X / cell), math.round(eye.Z / cell)
-		for dz = -1, 1 do
-			for dx = -1, 1 do
-				furnish(state, city, x + dx, z + dz, eye)
-				dress(state, city, x + dx, z + dz, eye, registry)
+		local reach = state.Reach
+		for _, span in { math.min(reach, Planet.DressNear), reach } do
+			if span == reach then
+				state.Count = 0
+				table.clear(state.Vents)
+			end
+			state.Reach = span
+			for dz = -1, 1 do
+				for dx = -1, 1 do
+					furnish(state, city, x + dx, z + dz, eye)
+				end
+			end
+			for dz = -1, 1 do
+				for dx = -1, 1 do
+					dress(state, city, x + dx, z + dz, eye, registry)
+				end
+			end
+			if span == reach then
+				break
 			end
 		end
 	end
@@ -843,32 +931,139 @@ function Dressing.Update(
 	end
 end
 
+local function footing(state: State, position: Vector3, level: number, half: number): number
+	local probe, wet = state.Probe, state.Wet
+	local hit = if probe
+		then workspace:Raycast(position, Vector3.new(0, level - half - 12 - position.Y, 0), probe)
+		else nil
+	if hit then
+		return hit.Position.Y + half
+	elseif wet and wet(position.X, position.Z) then
+		return Planet.RenderHeight + Planet.SeaLevel * s + half
+	end
+	return level
+end
+
+function Dressing.Ground(state: State, probe: RaycastParams, wet: (x: number, z: number) -> boolean)
+	state.Probe, state.Wet = probe, wet
+end
+
 function Dressing.Step(state: State, dt: number)
+	local now = workspace:GetServerTimeNow()
+	local beat = now * 2 // 1
+	if beat ~= state.Beat then
+		state.Beat = beat
+		for id, lamp in state.Lamps do
+			local on = Roads.Phase(lamp.Node, lamp.Axis, now) == lamp.Lit
+			if on ~= lamp.On then
+				lamp.On = on
+				state.Active[id].Color = (if on then glow else dull)[lamp.Lit]
+			end
+		end
+	end
 	local flying = state.Flying
 	if #flying == 0 then
 		return
 	end
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
+	local probes = probeBudget
 	for index = #flying, 1, -1 do
 		local item = flying[index]
 		item.Age += dt
-		local t = item.Age
+		if item.Rest > 0 then
+			item.Rest += dt
+			if item.Rest < rested then
+				continue
+			end
+			table.insert(parts, item.Part)
+			if item.Rest > rested + sinking then
+				table.insert(frames, parked)
+				table.insert(state.Free[state.Source[item.Part]], item.Part)
+				flying[index] = flying[#flying]
+				table.remove(flying)
+			else
+				local sunk = (item.Rest - rested) / sinking * item.Part.Size.Magnitude
+				table.insert(
+					frames,
+					CFrame.new(item.Position - Vector3.yAxis * sunk)
+						* CFrame.fromAxisAngle(item.Axis, item.Angle)
+						* item.Turn
+				)
+			end
+			continue
+		end
+		local velocity = item.Velocity - Vector3.yAxis * gravity * dt
+		local position = item.Position + velocity * dt
+		if not item.Probed and probes > 0 and velocity.Y < 0 and position.Y < item.Floor + 60 then
+			item.Probed = true
+			probes -= 1
+			item.Floor = footing(state, position, item.Floor, item.Half)
+		end
+		item.Angle += item.Rate * dt
+		if position.Y <= item.Floor and velocity.Y < 0 then
+			position = Vector3.new(position.X, item.Floor, position.Z)
+			if velocity.Y > -40 or item.Age > 8 then
+				velocity, item.Rest = Vector3.zero, dt
+			else
+				velocity = Vector3.new(velocity.X * 0.55, -velocity.Y * bounce, velocity.Z * 0.55)
+				item.Rate *= 0.5
+			end
+		end
+		item.Position, item.Velocity = position, velocity
 		table.insert(parts, item.Part)
-		if t > 2.4 then
-			table.insert(frames, parked)
-			table.insert(state.Free[state.Source[item.Part]], item.Part)
-			flying[index] = flying[#flying]
-			table.remove(flying)
-		else
-			table.insert(
-				frames,
-				CFrame.new(item.Origin.Position + item.Velocity * t - Vector3.yAxis * gravity * t * t)
-					* CFrame.fromAxisAngle(item.Axis, item.Rate * t)
-					* item.Origin.Rotation
-			)
+		table.insert(frames, CFrame.new(position) * CFrame.fromAxisAngle(item.Axis, item.Angle) * item.Turn)
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+function Dressing.Take(state: State, city: number, x: number, z: number, index: number): { MeshPart }
+	local key = address(city, x, z) * placements + streetKeys + index
+	local taken: { MeshPart } = {}
+	for slot = 1, 7 do
+		if state.Active[key * 8 + slot] then
+			table.insert(taken, detach(state, key * 8 + slot))
 		end
 	end
-	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	return taken
+end
+
+function Dressing.Give(state: State, parts: { MeshPart })
+	for _, part in parts do
+		local proto = state.Source[part]
+		if proto then
+			table.insert(state.Free[proto], part)
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, table.create(#parts, parked), Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+function Dressing.Fling(state: State, parts: { MeshPart }, velocity: Vector3, seed: number)
+	local random = Random.new(seed)
+	local kept: { MeshPart } = {}
+	for _, part in parts do
+		if #state.Flying < flights and state.Source[part] then
+			hurl(state, part, velocity + random:NextUnitVector() * velocity.Magnitude * 0.15, random)
+		else
+			table.insert(kept, part)
+		end
+	end
+	Dressing.Give(state, kept)
+end
+
+function Dressing.Spots(state: State, city: number, x: number, z: number): ({ string }?, { number }?)
+	local block = state.Blocks[address(city, x, z)]
+	if block then
+		return block.Names, block.Spots
+	end
+	return nil, nil
+end
+
+function Dressing.Refresh(state: State)
+	state.Settled = false
 end
 
 function Dressing.Destroy(state: State)

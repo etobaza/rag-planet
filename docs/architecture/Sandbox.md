@@ -28,6 +28,9 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 - NPC model attributes (server-set, client-read): `Npc`, `Line` (see `Lines.Code`), `Look` (UserId), `Mode`, `Limbs` (6 chars `.hwbx`), `Blood`, `Alive`, `Awake`, `Burning`, `Frozen`, `Shocked`, `Zombie`, `Hit`, `GetUp`, `Gibbed`, `DiedAt`; the optional presentation ones are in [NpcPresentation.md](NpcPresentation.md).
 - Character attributes `Tool` and `Ragdoll`; player attributes `Walking` and `Pvp`.
 - Humanoid attribute `SpeedScale`, set by the owning client (hurt, swimming, free camera, `HazardSlow`) and applied by the walker's sprint function.
+- No `Glass` material anywhere: glass is SmoothPlastic with transparency (playground and tool kit writers map it; city kit glass is opaque, 0.15 reflectance, painted on solid meshes). Impacts treat 0.25–0.95 transparent SmoothPlastic as glass.
+- World gravity is `Sandbox.Gravity` (60, as in the Ref), so the player's `Avatar.JumpPower` is 24 like dummies (a 4.8-stud jump); Roblox's default 50 would jump 21 studs here.
+- The giant fan sets a `Wind` character attribute (horizontal studs/s) while a walker is in its stream; `Footing.luau` drifts the walker with it unless seated or ragdolled.
 - `Footing.luau` reads the character's `Hazard`, `HazardSlow` and `HazardSink`: it lowers `HipHeight` by up to `HazardSink` studs (quicksand at the server's dummy sink rates, honey as its stick grows over 8 s), cuts jump power, slides on ice by smoothing `Humanoid:Move` after the control module, and swaps footstep sounds; it binds a render step only while in a bed or rising out.
 - The sandbox controller plays `Body`, `Hit`, `Goo`, `Gadget` and `UI` sound keys through `AudioController` and the `GetUpBack`, `GetUpFront` and `Limp` clips; a missing key or clip is skipped.
 
@@ -35,9 +38,9 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 
 - The playground is real server geometry (Persistent base model under `workspace.Sandbox`) on the cleared cells `CityLayout.Clearing`; the client city draws plain lawn and no furniture there.
 - Outside the park, bodies stand on the city floor and fly long throws as arcs; dummies near walking players and `CityFolkService:Launch` are in [City folk](CityFolk.md).
-- Players spawn and respawn walking on the spawn deck. Workspace gravity is 60.
-- The server decides damage, death and treatment. NPC physics uses automatic network ownership; the server routes impulses to the owner (`SandboxPush`), and a grab leases ownership to the grabber until the body rests.
-- A client that owns a body may apply its own impulse at once (`predicted`); the server then skips it and excludes that client from the FX it predicted.
+- Players spawn and respawn walking on the spawn deck.
+- The server decides damage, death and treatment. NPC physics uses automatic network ownership; the server routes impulses to the owner (`SandboxPush`). A grab leases ownership to the grabber until the body rests; a hit that wakes a sleeping, still unowned body gives it to a hitter within `OwnerReach` for `OwnershipSeconds`.
+- An owner client may apply its own impulse at once (`predicted`); the server skips it (not when the hit woke the body) and leaves that client out of the FX it predicted.
 - Clients animate NPCs locally (no server animation). Gore, marks, gibs and debris are client-only, pooled and capped.
 - Players are never harmed by machines or blasts beyond a knockdown; players cannot hurt each other unless both set `Pvp`.
 - A player's own ragdoll is predicted on its client and sent as `SandboxAction` Ragdoll or GetUp, retried with backoff until the character's `Ragdoll` attribute agrees; after the retries the server's value wins.

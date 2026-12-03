@@ -44,6 +44,7 @@ function SubwayGrate.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 	model.Name = zone.Name
 	local root = Shape.Root(model)
 	local vent = Shape.At(model, "Vent")
+	local above = root.CFrame.Rotation + vent.Position + Vector3.yAxis * 3
 	local npcs = context.Services.NpcService
 	local token = 0
 	local due = os.clock() + period
@@ -60,7 +61,7 @@ function SubwayGrate.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 		if current ~= token then
 			return
 		end
-		local models, players = Crowd.Query(context, vent * CFrame.new(0, 3, 0), Vector3.new(10, 6, 6), true)
+		local models, players = Crowd.Query(context, above, Vector3.new(10, 6, 6), true)
 		Crowd.Fx(context, Wire.Steam, vent.Position, Vector3.yAxis, 10)
 		Crowd.Fx(context, Wire.Dust, vent.Position, Vector3.yAxis, 4)
 		Sfx.Play(context, root, "Gadget", "AirBlast")
@@ -94,7 +95,7 @@ function SubwayGrate.Build(context: Types.Context, zone: Types.Zone): Types.Mach
 		Sfx.Play(context, root, "World", "TrainLoop", 0.6)
 		Crowd.Shake(context, vent.Position, 0.1)
 		Crowd.Fx(context, Wire.Dust, vent.Position, Vector3.yAxis, 2)
-		local curious = Crowd.Query(context, vent * CFrame.new(0, 3, 0), Vector3.new(16, 6, 12))
+		local curious = Crowd.Query(context, above, Vector3.new(16, 6, 12))
 		for _, dummy in curious do
 			Crowd.Say(context, dummy, "Curious")
 		end

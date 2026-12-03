@@ -132,21 +132,34 @@ function Flight.Thrust(state: State, direction: Vector3, boost: boolean, held: n
 	return state.Velocity:Lerp(direction * Flight.ManualSpeed(state, boost, held), 1 - math.exp(-5 * dt))
 end
 
+local landLat, landLon =
+	Geodesy.Offset(home.Latitude, home.Longitude, Planet.Cell * 0.5, -Planet.Cell * 4.6, Planet.Radius)
+
 function Flight.Course(state: State, id: number): (Vector3, boolean)
 	if id == orbitId then
 		local climb = (Planet.OrbitAltitude - state.Altitude) * 0.95
 		local limit = math.max(3100, Flight.Speed(state.Altitude, true))
 		return Vector3.yAxis * math.clamp(climb, -limit, limit), math.abs(climb) < 1000
 	end
-	local targetLat, targetLon =
-		Geodesy.Offset(home.Latitude, home.Longitude, Planet.Cell * 0.5, -Planet.Cell * 4.6, Planet.Radius)
 	local east, north, distance =
-		Geodesy.Relative(state.Latitude, state.Longitude, targetLat, targetLon, Planet.Radius)
-	local level = math.clamp(distance * 0.25, 95, 1300000)
+		Geodesy.Relative(state.Latitude, state.Longitude, landLat, landLon, Planet.Radius)
+	local far = distance > Planet.CourseApproach
+	local level = if far then math.clamp(distance * 0.25, Planet.CourseLevel, 1300000) else 95
 	local climb = level - state.Altitude
 	local horizontal = math.min(distance * 1.1, Flight.Speed(state.Altitude, true))
+	if far and state.Altitude < Planet.CourseLevel - 40 then
+		horizontal *= 0.05
+	end
 	local k = horizontal / math.max(1, distance)
 	return Vector3.new(east * k, climb * 0.83, -north * k), distance < 6 and math.abs(climb) < 4
+end
+
+function Flight.Here(state: State, id: number): boolean
+	if id == orbitId then
+		return state.Altitude > Planet.OrbitAltitude - 50000
+	end
+	local _, _, distance = Geodesy.Relative(state.Latitude, state.Longitude, landLat, landLon, Planet.Radius)
+	return distance < Planet.Cell * 2.5 and state.Altitude < 1300
 end
 
 return table.freeze(Flight)

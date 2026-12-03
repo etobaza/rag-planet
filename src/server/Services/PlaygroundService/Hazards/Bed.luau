@@ -165,13 +165,17 @@ function Bed.Free(bed: Bed, victim: Victim, pull: boolean, by: Player?)
 		model:PivotTo(model:GetPivot() + lift)
 	end
 	release(bed, victim)
+	if context.Busy[model] == "Hazard" then
+		if model.Parent and model:GetAttribute("Busy") == "Hazard" then
+			Crowd.Free(context, model)
+		else
+			context.Busy[model] = nil
+		end
+	end
 	if model.Parent then
 		model:SetAttribute("Hazard", nil)
 		model:SetAttribute("HazardStage", nil)
 		model:SetAttribute("Thrash", nil)
-		if context.Busy[model] == "Hazard" then
-			Crowd.Free(context, model)
-		end
 		if pull then
 			Crowd.Caption(model, "Rescued!")
 			Crowd.Say(context, model, "Thanks")
@@ -216,7 +220,12 @@ local function catch(bed: Bed, model: Model, now: number)
 	model:SetAttribute("Hazard", bed.Config.Name)
 	model:SetAttribute("HazardStage", 0)
 	local npcs = bed.Context.Services.NpcService
-	if npcs.Stray and bed.Config.Name ~= "Water" and model:GetAttribute("Alive") == true then
+	if
+		npcs.Stray
+		and bed.Config.Name ~= "Water"
+		and bed.Config.Name ~= "Ice"
+		and model:GetAttribute("Alive") == true
+	then
 		npcs:Stray(model, 30)
 	end
 	bed.Config.Enter(bed, victim, now)
@@ -238,7 +247,9 @@ local function step(bed: Bed, dt: number): boolean
 		end
 	end
 	for model, victim in bed.Victims do
-		local gone = not model.Parent or model:GetAttribute("Mode") == "Held"
+		local gone = not model.Parent
+			or model:GetAttribute("Mode") == "Held"
+			or model:GetAttribute("Busy") == "Strapped"
 		if gone or (not seen[model] and not config.Keep) then
 			Bed.Free(bed, victim, false)
 		else
@@ -265,7 +276,7 @@ local function step(bed: Bed, dt: number): boolean
 			end
 		end
 	end
-	if bed.Count == 0 and next(bed.People) == nil then
+	if bed.Count == 0 and next(bed.People) == nil and next(seen) == nil then
 		bed.Empty += dt
 		if bed.Empty >= quiet then
 			bed.Job = nil

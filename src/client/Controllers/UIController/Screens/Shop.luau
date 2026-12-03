@@ -4,12 +4,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Store = require(ReplicatedStorage.Config.Store)
-local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local EventIcons = require(script.Parent.Parent.EventIcons)
 local Icons = require(script.Parent.Parent.Icons)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Button = require(script.Parent.Parent.Widgets.Button)
 local Icon = require(script.Parent.Parent.Widgets.Icon)
 local Label = require(script.Parent.Parent.Widgets.Label)
@@ -22,6 +23,13 @@ local tint = ColorSequence.new(Color3.fromRGB(92, 47, 163), Color3.fromRGB(71, 3
 local robux = utf8.char(0xE002)
 local tabs = { "Offers", "Passes", "Events", "Tools", "Kos" }
 local labels = { Kos = "KOs" }
+local tabIcons = {
+	Offers = "ShopOffers",
+	Passes = "Ticket",
+	Events = "ShopEvents",
+	Tools = "ShopTools",
+	Kos = "Ko",
+}
 
 type Item = {
 	Kind: "Pass" | "Product",
@@ -60,21 +68,22 @@ local function productItem(product: Store.Product): Item?
 	end
 	if product.Offer == "Starter" then
 		item.Name, item.Pitch, item.Term, item.Icon =
-			"Starter pack", "Rocket launcher, bow and event charges", "One time", "Gift"
+			"Starter pack", "Rocket launcher, bow and event charges", "One time", "Starter"
 	elseif product.Offer == "Comeback" then
 		item.Name, item.Pitch, item.Term, item.Icon =
-			"Welcome back", "KOs and big event charges", "One time", "Gift"
+			"Welcome back", "KOs and big event charges", "One time", "Comeback"
 	elseif name == "FirstEvent" then
 		item.Name, item.Pitch, item.Term, item.Icon =
-			"First event", "Start any event once", "One time", "Events"
+			"First event", "Start any event once", "One time", "FirstEvent"
 	elseif name == "TrialTool" then
-		item.Name, item.Pitch, item.Term, item.Icon = "Tool trial", "Try a locked tool", "10 minutes", "Tools"
+		item.Name, item.Pitch, item.Term, item.Icon =
+			"Tool trial", "Try a locked tool", "10 minutes", "TrialTool"
 	elseif name == "TrialAll" then
 		item.Name, item.Pitch, item.Term, item.Icon =
-			"All tools", "Every tool unlocked", "30 minutes", "Tools"
+			"All tools", "Every tool unlocked", "30 minutes", "TrialAll"
 	elseif name == "AllEvents" then
 		item.Name, item.Pitch, item.Icon, item.Tab =
-			"Every event", "One charge of each event", "Events", "Events"
+			"Every event", "One charge of each event", "AllEvents", "Events"
 	elseif name:sub(1, 6) == "Event." then
 		local key, count = name:match("^Event%.(%w+)%.(%d+)$")
 		if not key or count ~= "1" and count ~= "10" then
@@ -82,8 +91,8 @@ local function productItem(product: Store.Product): Item?
 		end
 		item.Name = `{eventName(key)} x{count}`
 		item.Pitch = "Event charges"
-		item.Term = `{count} uses`
-		item.Icon = "Events"
+		item.Term = if count == "1" then "1 use" else `{count} uses`
+		item.Icon = EventIcons(key)
 		item.Tab = "Events"
 	elseif name:sub(1, 5) == "Tool." and product.Tool then
 		local tool = Tools.ByKey[product.Tool]
@@ -98,6 +107,49 @@ local function productItem(product: Store.Product): Item?
 	return item
 end
 
+local passIcons: { [string]: string } = {
+	Wardrobe = "Palette",
+	Throwables = "TabThrow",
+	Medic = "TabMedic",
+	Lab = "Lab",
+	Melee = "TabMelee",
+	Guns = "TabGuns",
+	DoubleKos = "DoubleKo",
+	Powers = "TabPower",
+	Vip = "Crown",
+	MonsterTruck = "MonsterTruck",
+	UnlimitedEvents = "UnlimitedEvents",
+	Tank = "Tank",
+	Vehicles = "Vehicles",
+	Everything = "Everything",
+}
+
+local passPitches: { [string]: string } = {
+	Rocket = "Rocket launcher and lab barrels",
+	Wardrobe = "Any colour for goo and outfits",
+	Throwables = "Every throwable",
+	Medic = "Every medic tool",
+	Lab = "Time, gravity and spawn controls",
+	Minigun = "Unlock the minigun",
+	Melee = "Every melee weapon",
+	Guns = "Every gun",
+	DoubleKos = "Earn twice the KOs",
+	Powers = "Every power",
+	Zombie = "Zombie dart and unlimited outbreaks",
+	Vip = "All tools, gold tools, Lab, chat tag",
+	MonsterTruck = "Drive the monster truck",
+	UnlimitedEvents = "Start events without charges",
+	Tank = "Drive the battle tank",
+	Vehicles = "Monster truck and battle tank",
+	Everything = "Every pass in one",
+}
+
+local function passIcon(pass: Store.Pass): string
+	local tool = pass.Tools[1]
+	local named = passIcons[pass.Key]
+	return if tool and Icons.Has(tool) then tool elseif named and Icons.Has(named) then named else "New"
+end
+
 local catalog: { Item } = {}
 for _, pass in Store.Passes do
 	local tool = pass.Tools[1]
@@ -105,13 +157,10 @@ for _, pass in Store.Passes do
 		Kind = "Pass",
 		Key = pass.Key,
 		Name = pass.Name,
-		Pitch = if #pass.Categories > 0
-			then `All {string.lower(table.concat(pass.Categories, ", "))} tools`
-			elseif #pass.Perks > 0 then table.concat(pass.Perks, ", ")
-			else "Bundle",
+		Pitch = passPitches[pass.Key] or pass.Name,
 		Term = "Forever",
 		Robux = pass.Robux,
-		Icon = if tool and Icons.Has(tool) then tool else "New",
+		Icon = passIcon(pass),
 		Tab = if tool then "Tools" else "Passes",
 		Giftable = true,
 	})
@@ -153,7 +202,7 @@ local function card(item: Item, order: number, owned: () -> boolean, gift: () ->
 			Label({
 				Name = "Title",
 				Text = string.upper(item.Name),
-				Position = UDim2.fromOffset(90, 8),
+				Position = UDim2.fromOffset(90, 6),
 				Size = UDim2.new(1, -98, 0, 22),
 				AutomaticSize = Enum.AutomaticSize.None,
 				Font = Theme.Fonts.Heavy,
@@ -163,17 +212,18 @@ local function card(item: Item, order: number, owned: () -> boolean, gift: () ->
 			Label({
 				Name = "Pitch",
 				Text = item.Pitch,
-				Position = UDim2.fromOffset(90, 30),
-				Size = UDim2.new(1, -98, 0, 20),
+				Position = UDim2.fromOffset(90, 28),
+				Size = UDim2.new(1, -98, 0, 38),
 				AutomaticSize = Enum.AutomaticSize.None,
 				TextSize = Theme.TextSize.Caption,
 				Color = Theme.Colors.TextSoft,
-				Wrapped = false,
+				YAlignment = Enum.TextYAlignment.Top,
+				Wrapped = true,
 			}),
 			Label({
 				Name = "Term",
 				Text = item.Term,
-				Position = UDim2.fromOffset(90, 52),
+				Position = UDim2.fromOffset(90, 66),
 				Size = UDim2.new(1, -98, 0, 20),
 				AutomaticSize = Enum.AutomaticSize.None,
 				TextSize = Theme.TextSize.Caption,
@@ -220,17 +270,9 @@ local Shop: Types.Screen = {
 		local tab = Vide.source("Offers")
 		local gifting = Vide.source(false)
 		local recipient = Vide.source(nil :: Player?)
-		local passes = Vide.source({} :: Ladder.Set)
+		local passes = UsePasses()
 		local others = Vide.source({} :: { Player })
 		local once = context.Data({ "Offers", "Once" })
-		if player then
-			local function read()
-				local mask = player:GetAttribute("Passes")
-				passes(Ladder.Unmask(if type(mask) == "number" then mask else 0))
-			end
-			read()
-			Vide.cleanup(player:GetAttributeChangedSignal("Passes"):Connect(read))
-		end
 		local function refreshPlayers()
 			local list = {}
 			for _, other in Players:GetPlayers() do
@@ -248,6 +290,14 @@ local Shop: Types.Screen = {
 		local function gift(): Player?
 			return if gifting() then recipient() else nil
 		end
+		local giftSent = false
+		Vide.effect(function()
+			local target = gift()
+			if giftSent and (target == nil or not context.IsOpen()) then
+				giftSent = false
+				task.spawn(Requests.Progress, "GiftTo", 0)
+			end
+		end)
 
 		local function page(name: string): { any }
 			local cards: { any } = {
@@ -347,6 +397,7 @@ local Shop: Types.Screen = {
 						Tabs({
 							Tabs = tabs,
 							Labels = labels,
+							Icons = tabIcons,
 							Selected = function()
 								return if gifting() then "" else tab()
 							end,
@@ -409,6 +460,7 @@ local Shop: Types.Screen = {
 								Activated = function()
 									local target = Vide.untrack(other)
 									recipient(target)
+									giftSent = true
 									task.spawn(function()
 										local problem = Requests.Progress("GiftTo", target.UserId)
 										if problem then

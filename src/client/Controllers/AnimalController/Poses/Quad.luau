@@ -72,6 +72,8 @@ local function bull(view: View, t: number, targets: Targets)
 	local state = view.State
 	if state == "Eat" then
 		targets.Nod = -0.95 + math.sin(t * 2.4) * 0.06
+	elseif state == "Graze" then
+		targets.Nod = -0.35 + math.sin(t * 1.3) * 0.08
 	elseif state == "Face" then
 		targets.Nod = -0.25
 	elseif state == "Paw" then

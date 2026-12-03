@@ -25,6 +25,7 @@ export type Module = {
 	Build: (base: Face) -> (),
 	Finish: { [string]: Finish }?,
 	Proxy: { { number } }?,
+	Shell: { { number } }?,
 	Free: boolean?,
 	Organic: boolean?,
 }

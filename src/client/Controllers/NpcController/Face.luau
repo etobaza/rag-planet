@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NpcLook = require(ReplicatedStorage.Config.NpcLook)
+local Progress = require(ReplicatedStorage.Config.Progress)
 local Faces = require(script.Parent.Faces)
 local Types = require(script.Parent.Types)
 
@@ -44,14 +45,18 @@ function Face.Blank(): Types.Face
 		TalkUntil = 0,
 		LineExpression = "",
 		LineUntil = 0,
+		Rest = "Calm",
 	}
 end
 
 function Face.Bind(npc: Npc)
 	local head = npc.Head
 	local controls = head and head:FindFirstChildOfClass("FaceControls")
+	local style = npc.Model:GetAttribute("Face")
+	local name = if type(style) == "number" then Progress.DummyFaces[style] else nil
 	npc.Face.Controls = controls
 	npc.Face.BlinkAt = os.clock() + random:NextNumber(0.5, 5)
+	npc.Face.Rest = name and Faces.Rests[name] or "Calm"
 end
 
 function Face.Talk(npc: Npc, tone: string, seconds: number, now: number, mood: string, text: string)
@@ -94,7 +99,8 @@ local function pick(npc: Npc, now: number): string
 	info.Burning = status.Burning == true
 	info.Shocked = status.Shocked == true
 	info.Poison = status.Poison > 0
-	return Faces.Pick(info)
+	local name = Faces.Pick(info)
+	return if name == "Calm" then face.Rest else name
 end
 
 local function write(controls: FaceControls, channel: string, value: number)

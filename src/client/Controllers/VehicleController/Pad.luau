@@ -12,6 +12,7 @@ export type Props = {
 	Touch: () -> boolean,
 	Armed: () -> boolean,
 	Scoped: () -> boolean,
+	Sight: () -> Vector2?,
 	Scale: () -> number,
 	Bind: (name: string, button: GuiButton) -> (),
 }
@@ -50,8 +51,41 @@ local function round(
 	return button
 end
 
-function Pad.Mount(props: Props, parent: Instance): () -> ()
+local function sight(props: Props, parent: Instance): () -> ()
 	return Vide.mount(function()
+		return create("ScreenGui")({
+			Name = "VehicleSight",
+			ResetOnSpawn = false,
+			IgnoreGuiInset = true,
+			ScreenInsets = Enum.ScreenInsets.None,
+			DisplayOrder = Theme.DisplayOrder.Hud + 1,
+			Enabled = function()
+				return props.Driving() and props.Armed() and props.Sight() ~= nil
+			end,
+			[1] = create("Frame")({
+				Name = "Reticle",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = function()
+					local at = props.Sight() or Vector2.zero
+					return UDim2.fromOffset(at.X, at.Y)
+				end,
+				Size = function()
+					return if props.Scoped() then UDim2.fromOffset(28, 28) else UDim2.fromOffset(16, 16)
+				end,
+				BackgroundTransparency = 1,
+				Interactable = false,
+				[1] = {
+					create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+					create("UIStroke")({ Color = Theme.Colors.Text, Thickness = 2 }),
+				},
+			}),
+		})
+	end, parent)
+end
+
+function Pad.Mount(props: Props, parent: Instance): () -> ()
+	local unmountSight = sight(props, parent)
+	local unmountPad = Vide.mount(function()
 		local touchRide = function(): boolean
 			return props.Touch() and props.Riding()
 		end
@@ -71,22 +105,6 @@ function Pad.Mount(props: Props, parent: Instance): () -> ()
 				return props.Riding()
 			end,
 			[1] = {
-				create("Frame")({
-					Name = "Reticle",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = function()
-						return if props.Scoped() then UDim2.fromOffset(28, 28) else UDim2.fromOffset(14, 14)
-					end,
-					BackgroundTransparency = 1,
-					Visible = function()
-						return props.Driving() and props.Armed()
-					end,
-					[1] = {
-						create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-						create("UIStroke")({ Color = Theme.Colors.Text, Thickness = 2 }),
-					},
-				}),
 				create("Frame")({
 					Name = "Controls",
 					AnchorPoint = Vector2.new(1, 1),
@@ -116,6 +134,10 @@ function Pad.Mount(props: Props, parent: Instance): () -> ()
 			},
 		})
 	end, parent)
+	return function()
+		unmountSight()
+		unmountPad()
+	end
 end
 
 return Pad

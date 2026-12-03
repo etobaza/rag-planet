@@ -13,11 +13,13 @@ local services: { Lifecycle.System } = {
 	require(script.Parent.Services.NpcService),
 	require(script.Parent.Services.AnimalService),
 	require(script.Parent.Services.CityFolkService),
+	require(script.Parent.Services.StreetPropService),
 	require(script.Parent.Services.ProgressService),
 	require(script.Parent.Services.CombatService),
 	require(script.Parent.Services.EventService),
 	require(script.Parent.Services.GadgetService),
 	require(script.Parent.Services.VehicleService),
+	require(script.Parent.Services.TrafficService),
 	require(script.Parent.Services.SocialService),
 	require(script.Parent.Services.ComponentService),
 }

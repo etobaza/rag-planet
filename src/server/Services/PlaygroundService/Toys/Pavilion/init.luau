@@ -46,7 +46,7 @@ local function standIn(model: Model)
 		{ Size = Vector3.new(11.5, 13, 0.3), At = CFrame.new(12.25, 7.5, -13.4) },
 	}
 	for index, pane in panes do
-		local part = Shape.Part(model, "Glass", pane.Size, pane.At, colors.Glass, Enum.Material.Glass)
+		local part = Shape.Part(model, "Glass", pane.Size, pane.At, colors.Glass, Enum.Material.SmoothPlastic)
 		part.Transparency = 0.55
 		if index > 1 then
 			part:SetAttribute("Owner", "Glass")

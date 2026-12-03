@@ -8,6 +8,7 @@ env.Color3 = roblox.Color3
 local Progress = require("../src/shared/Config/Progress")
 local Stickers = require("../src/shared/Config/Stickers")
 local Store = require("../src/shared/Config/Store")
+local Vehicles = require("../src/shared/Config/Vehicles")
 local Ladder = require("../src/shared/Progress/Ladder")
 local Daily = require("../src/shared/Progress/Daily")
 local Book = require("../src/shared/Progress/Book")
@@ -80,6 +81,18 @@ for _, product in Store.Products do
 	assert(product.Robux > 0, "every product has a price")
 end
 assert(events == #Progress.Events * 3 + 2 and gifts == 17, "event packs and pass gift twins")
+local listed: { [number]: string } = {}
+for _, pass in Store.Passes do
+	local id = Store.Setup.Passes[pass.Key]
+	assert(id > 0 and not listed[id], `pass {pass.Key} has its own live id`)
+	listed[id] = pass.Key
+end
+for _, product in Store.Products do
+	local id = Store.Setup.Products[product.Name] or 0
+	assert(id > 0 and not listed[id], `product {product.Name} has its own live id`)
+	listed[id] = product.Name
+	assert(Store.NameById[id] == product.Name, `product {product.Name} is granted by its id`)
+end
 assert(Store.SkipPrice(2) == 9 and Store.SkipPrice(8400) == 129, "skip prices at the ends")
 local mid, late = Store.SkipPrice(200), Store.SkipPrice(3600)
 assert(mid >= 15 and mid <= 39 and late >= 49 and late <= 89, "skip price bands")
@@ -119,6 +132,45 @@ assert(
 assert(Ladder.Perks(vip).Gold, "VIP turns tools gold")
 local everything = Ladder.Expand({ Everything = true })
 assert(everything.Vip and everything.Rocket and not everything.Tank, "everything except vehicles")
+local sold: { [string]: boolean } = {}
+for _, pass in Store.Passes do
+	for _, key in pass.Tools do
+		assert(Progress.RobuxOnly[key], `pass tool {key} is Robux-only`)
+		sold[key] = true
+	end
+end
+for _, product in Store.Products do
+	if product.Tool then
+		sold[product.Tool] = true
+	end
+end
+for key in Progress.RobuxOnly do
+	assert(sold[key], `Robux-only tool {key} is sold by a pass or a product`)
+end
+local zombie = Ladder.Perks(Ladder.Expand({ Zombie = true }))
+assert(Ladder.Unlimited(zombie, "ZombieOutbreak"), "the zombie pass starts outbreaks without charges")
+assert(not Ladder.Unlimited(zombie, "Nuke"), "the zombie pass frees only the outbreak")
+assert(
+	Ladder.Unlimited(Ladder.Perks({ UnlimitedEvents = true }), "Nuke"),
+	"unlimited events frees every event"
+)
+assert(
+	Ladder.Perks(everything).Barrels and Ladder.Perks({ Rocket = true }).Barrels,
+	"rocket pass places barrels"
+)
+local garage = Ladder.Perks(Ladder.Expand({ Vehicles = true }))
+local gated = 0
+for kind, row in Vehicles.Rows do
+	if row.Pass then
+		gated += 1
+		assert(
+			Store.PassByKey[row.Pass] and garage[row.Pass],
+			`{kind} is unlocked by a pass and the vehicle pack`
+		)
+		assert(not Ladder.Perks(everything)[row.Pass], `{kind} stays out of the everything pass`)
+	end
+end
+assert(gated == 2, "the monster truck and the tank are pass vehicles")
 assert(count(Ladder.Unmask(Ladder.Mask(everything))) == count(everything), "pass mask round trip")
 assert(Ladder.Trial({ Sniper = 30 }, 0, "Sniper") and Ladder.Trial({}, 10, "Bat"), "trials grant use")
 

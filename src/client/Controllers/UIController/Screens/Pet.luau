@@ -11,15 +11,16 @@ local Modal = require(script.Parent.Parent.Widgets.Modal)
 local create = Vide.create
 
 local commands = {
-	{ Name = "Pet", Key = Animals.Commands.Pet },
-	{ Name = "Play", Key = Animals.Commands.Play },
-	{ Name = "Call", Key = Animals.Commands.Call },
-	{ Name = "Sit", Key = Animals.Commands.Sit },
-	{ Name = "Lie down", Key = Animals.Commands.Lie },
+	{ Name = "Pet", Key = Animals.Commands.Pet, Icon = "PetStroke" },
+	{ Name = "Play", Key = Animals.Commands.Play, Icon = "PetPlay" },
+	{ Name = "Call", Key = Animals.Commands.Call, Icon = "Wave" },
+	{ Name = "Sit", Key = Animals.Commands.Sit, Icon = "PetSit" },
+	{ Name = "Lie down", Key = Animals.Commands.Lie, Icon = "Sleep" },
 }
 
 local Pet: Types.Screen = {
 	Layer = "Hud",
+	Order = 1,
 	Render = function(context: Types.Context): GuiObject
 		local animals = context.Controllers.AnimalController
 		local buttons: { any } = {
@@ -34,6 +35,7 @@ local Pet: Types.Screen = {
 				Button({
 					Name = entry.Name,
 					Text = entry.Name,
+					Icon = entry.Icon,
 					Style = if order == 1 then "Primary" else "Secondary",
 					Size = UDim2.new(1, 0, 0, 54),
 					LayoutOrder = order,
@@ -49,6 +51,7 @@ local Pet: Types.Screen = {
 			Title = function()
 				return animals:GetPet() or "Pet"
 			end,
+			Icon = "Paw",
 			Size = Vector2.new(250, 400),
 			Docked = true,
 			Children = buttons,

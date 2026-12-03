@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Packets = require(ReplicatedStorage.Packets)
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Strike = require(script.Parent.Strike)
 local Types = require(script.Parent.Parent.Types)
@@ -20,6 +22,7 @@ local random = Random.new()
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.IgnoreWater = true
+params.CollisionGroup = Ragdoll.HitGroup
 local thick = RaycastParams.new()
 thick.FilterType = Enum.RaycastFilterType.Include
 local base: { Instance } = {}
@@ -137,6 +140,10 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 		params.FilterDescendantsInstances = base
 		local finish, used = trace(tool, muzzle, ray, math.max(budget, 2))
 		budget -= used
+		local traffic = context.Controllers.TrafficController
+		if traffic then
+			traffic:Strike(muzzle, ray, (finish - muzzle).Magnitude, tool.Damage)
+		end
 		if fx then
 			fx:Tracer(muzzle, finish, tool.Key)
 		end
@@ -145,7 +152,8 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 			Strike.Impact(context, part, tool.Kind, tool.Damage, hit.Point, ray)
 			if target(part) then
 				Packets.ToolHit:Fire(tool.Id, part, hit.Point, ray)
-				Strike.Push(part, ray, tool.Impulse)
+				local force = if Strike.Npc(part) then Sandbox.BulletForce[context.BulletForce()] else 1
+				Strike.Push(part, ray, tool.Impulse * force)
 				if not confirmed and Strike.Body(part) then
 					confirmed = true
 					Strike.Confirm(context, tool, part, false, 0)

@@ -13,6 +13,8 @@ type Context = Types.Context
 
 local Passes = {}
 
+local attempts = 3
+local retrySeconds = 2
 local keyById: { [number]: string } = {}
 for key, id in Store.Setup.Passes do
 	if id > 0 then
@@ -47,15 +49,26 @@ function Passes.Load(context: Context, player: Player)
 	if not session then
 		return
 	end
-	for id, key in keyById do
-		local ok, owns =
-			pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
-		if ok and owns then
-			session.Owned[key] = true
+	local pending = table.clone(keyById)
+	for attempt = 1, attempts do
+		for id, key in pending do
+			local ok, owns =
+				pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+			if ok then
+				pending[id] = nil
+				if owns then
+					session.Owned[key] = true
+				end
+			end
 		end
-	end
-	if context.Sessions[player] == session then
+		if context.Sessions[player] ~= session then
+			return
+		end
 		Passes.Apply(context, player)
+		if next(pending) == nil then
+			return
+		end
+		task.wait(retrySeconds * attempt)
 	end
 end
 

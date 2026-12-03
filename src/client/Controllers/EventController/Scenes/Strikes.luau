@@ -439,7 +439,7 @@ local function nukeStart(scene: Scene)
 			"Block",
 			Vector3.new(2, 2, 2),
 			Color3.fromRGB(255, 236, 214),
-			Enum.Material.Glass
+			Enum.Material.SmoothPlastic
 		)
 		part.Transparency = 0.55
 		segments[index] = part

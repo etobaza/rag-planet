@@ -1,8 +1,8 @@
 # Architecture
 
-Map of the systems this game adds on top of the framework in [AGENTS.md](AGENTS.md). Each area has one doc in the docs/architecture folder.
+Systems this game adds on top of the framework in [AGENTS.md](AGENTS.md).
 
-Read this index, then only the docs for the areas you are changing. [docs/agents/architecture-docs.md](docs/agents/architecture-docs.md) says what an area doc holds and when to update it.
+Read this index, then only the docs of the areas you change. [The guide](docs/agents/architecture-docs.md) says what an area doc holds and when to update it.
 
 ## Areas
 
@@ -14,7 +14,7 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 - [City kit](docs/architecture/CityKit.md) covers the text-authored facade modules, their verifier, the textured shells drawn from them at every distance and the instance pool next to the pilot.
 - [Ragdoll sandbox](docs/architecture/Sandbox.md) covers the park playground, its NPCs, tools, toys, gore and sandbox HUD.
 - [City folk](docs/architecture/CityFolk.md) covers real dummies around walking players in the city, their server floor, long throws and the far walkers.
-- [Dummy minds and bodies](docs/architecture/Dummies.md) covers the dummy body model, brain, caring crowd, zombies, fights, talk orders, medic tools and graves.
+- [Dummies](docs/architecture/Dummies.md) and [settings](docs/architecture/DummySettings.md) cover bodies, brains, care, zombies, fights, talk, medic tools and graves.
 - [Ring bouts](docs/architecture/RingBouts.md) covers dummy boxing in the fight ring; written but auto bouts are off until dummies can reach the mat.
 - [NPC presentation](docs/architecture/NpcPresentation.md) covers how clients animate, voice and show sandbox dummies, and the scan data.
 - [Sandbox effects and sound](docs/architecture/SandboxFx.md) covers client gore, particles, marks, projectiles in flight and the sound engine.
@@ -28,5 +28,6 @@ Read this index, then only the docs for the areas you are changing. [docs/agents
 - [Progression and economy](docs/architecture/Progress.md) covers KOs and unlocks, milestones, daily tests, calendar, gifts, stunts and stickers, saved data, leaderboards, passes and products.
 - [World events](docs/architecture/Events.md) covers one-tap park events, weather and time-of-day grades, and server headlines.
 - [Interface](docs/architecture/Interface.md) covers every screen, the HUD per device, windows, toasts, icon atlases and the PvP opt-in.
-- [Vehicles](docs/architecture/Vehicles.md) covers the drivable car, monster truck, tank, bicycle, scooter and wheelchair, the pad row, NPC riders, wheelchairs for injured dummies and wrecks.
+- [Traffic](docs/architecture/Traffic.md) and [Street props](docs/architecture/StreetProps.md) cover NPC cars and breakable furniture.
+- [Vehicles](docs/architecture/Vehicles.md) and [Driving](docs/architecture/Driving.md) cover the six drivable vehicles, pads, NPC riders, wheelchairs, wrecks and the driver's client.
 - [Animals and pets](docs/architecture/Animals.md) covers the pen predators and their staged meals, rescues, opt-in attacks on players, the guard dog, event animals and the cat and dog pets.

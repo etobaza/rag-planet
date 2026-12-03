@@ -62,10 +62,10 @@ local materials: { [Name]: Enum.Material } = {
 	Ice = Enum.Material.Ice,
 	Rubber = Enum.Material.Rubber,
 	Goo = Enum.Material.Mud,
-	Honey = Enum.Material.Glass,
+	Honey = Enum.Material.SmoothPlastic,
 	Slide = Enum.Material.SmoothPlastic,
 	Foam = Enum.Material.Fabric,
-	Glass = Enum.Material.Glass,
+	Glass = Enum.Material.SmoothPlastic,
 }
 
 local Surfaces = {}

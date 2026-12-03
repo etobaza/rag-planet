@@ -93,7 +93,7 @@ function Pill.Render(state: State.State, layoutOrder: number): GuiObject
 					return string.upper(Unlocks.Goal(row()))
 				end,
 				Position = UDim2.fromOffset(38, 0),
-				Size = UDim2.new(1, -38 - 90, 0, 22),
+				Size = UDim2.new(1, -38, 0, 22),
 				AutomaticSize = Enum.AutomaticSize.None,
 				TextSize = Theme.TextSize.Caption,
 				Font = Theme.Fonts.Heavy,
@@ -105,9 +105,9 @@ function Pill.Render(state: State.State, layoutOrder: number): GuiObject
 					local current = row()
 					return if current then `{total()}/{current.Kos}` else tostring(total())
 				end,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.fromScale(1, 0),
-				Size = UDim2.fromOffset(90, 22),
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.fromScale(1, 1),
+				Size = UDim2.fromOffset(84, 20),
 				AutomaticSize = Enum.AutomaticSize.None,
 				TextSize = Theme.TextSize.Caption,
 				Font = Theme.Fonts.Heavy,
@@ -120,8 +120,8 @@ function Pill.Render(state: State.State, layoutOrder: number): GuiObject
 			create("Frame")({
 				Name = "Track",
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, 38, 1, -2),
-				Size = UDim2.new(1, -38, 0, 10),
+				Position = UDim2.new(0, 38, 1, -5),
+				Size = UDim2.new(1, -38 - 90, 0, 10),
 				BackgroundColor3 = Theme.Colors.Text,
 				BackgroundTransparency = Theme.Transparency.Track,
 				BorderSizePixel = 0,

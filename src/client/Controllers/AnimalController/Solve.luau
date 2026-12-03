@@ -73,6 +73,16 @@ local function spider(view: View, parts: { BasePart }, frames: { CFrame }, list:
 	end
 end
 
+function Solve.Place(view: View, parts: { BasePart }, frames: { CFrame })
+	local rig = view.Rig
+	local root = view.Root * CFrame.new(0, view.Lift, 0)
+	local model = view.Model
+	for index, part in rig.Parts do
+		table.insert(parts, part)
+		table.insert(frames, root * model[index] * rig.Rest[index])
+	end
+end
+
 function Solve.Write(view: View, parts: { BasePart }, frames: { CFrame })
 	local rig = view.Rig
 	local kind = rig.Kind
@@ -81,18 +91,15 @@ function Solve.Write(view: View, parts: { BasePart }, frames: { CFrame })
 		bees(view, parts, frames, list)
 		return
 	end
-	local root = view.Root * CFrame.new(0, view.Lift, 0)
 	local model = view.Model
 	local locals = view.Locals
-	for index, part in rig.Parts do
+	for index in rig.Parts do
 		local parent = rig.Parents[index]
 		local joint = rig.Joints[index]
 		local base = if parent == 0 then view.Body else model[parent]
-		local frame = base * CFrame.new(joint) * locals[index] * CFrame.new(-joint)
-		model[index] = frame
-		table.insert(parts, part)
-		table.insert(frames, root * frame * rig.Rest[index])
+		model[index] = base * CFrame.new(joint) * locals[index] * CFrame.new(-joint)
 	end
+	Solve.Place(view, parts, frames)
 	if kind == "Spider" then
 		spider(view, parts, frames, list)
 	elseif kind == "Snake" then

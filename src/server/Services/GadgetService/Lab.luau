@@ -107,14 +107,24 @@ local function barrel(context: Context, player: Player, point: Vector3)
 	end)
 end
 
-local function spawn(context: Context, player: Player, point: Vector3)
+local function spawn(context: Context, player: Player, point: Vector3, park: boolean)
 	local npcs = context.Services.NpcService
+	local city = context.Services.CityFolkService
 	if npcs:Count() + config.Ring > Sandbox.NpcLimit then
 		notice(player, Gadgets.Notices.WorldFull)
 		return
 	end
+	local placed = false
 	for _, spot in Fields.Ring(point, config.Ring, config.RingRadius, math.random() * math.pi * 2) do
-		npcs:Spawn(spot, player)
+		if park then
+			npcs:Spawn(spot, player)
+		else
+			local ground = city:Ground(spot)
+			placed = (ground ~= nil and city:Summon(ground, player) ~= nil) or placed
+		end
+	end
+	if not park and not placed then
+		notice(player, Gadgets.Notices.NoGround)
 	end
 end
 
@@ -133,7 +143,12 @@ end
 
 function Lab.Click(context: Context, player: Player, mode: number, item: Instance?, point: Vector3)
 	local root = Query.Root(player)
-	if not root or (point - root.Position).Magnitude > config.Reach or not Site.Inside(point, 40) then
+	local park = Site.Inside(point, 40)
+	if
+		not root
+		or (point - root.Position).Magnitude > config.Reach
+		or (mode == modes.Barrel and not park)
+	then
 		return
 	end
 	local wait = if mode == modes.Spawn then config.Spawn else config.Click
@@ -142,7 +157,7 @@ function Lab.Click(context: Context, player: Player, mode: number, item: Instanc
 	end
 	local npcs = context.Services.NpcService
 	if mode == modes.Spawn then
-		spawn(context, player, point)
+		spawn(context, player, point, park)
 	elseif mode == modes.Explode then
 		local combat = context.Services.CombatService
 		combat.Hits.Explode(

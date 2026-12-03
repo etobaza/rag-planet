@@ -63,6 +63,23 @@ def support_strip(model, owner, near, far, step=.31):
         model.collide_beam(owner,(a[0],a[1]-step/2,a[2]),(b[0],b[1]-step/2,b[2]),width,step)
 
 
+def wall_strip(model, owner, low, high, thickness=1.6, overlap=.4):
+    count = len(low)
+    for i in range(count):
+        j = (i+1)%count
+        a,b = [[(p[i][k]+p[j][k])/2 for k in range(3)] for p in (low,high)]
+        radius = math.hypot(a[0],a[2])
+        out = (a[0]/radius*thickness/2,0,a[2]/radius*thickness/2)
+        rise = [b[k]-a[k] for k in range(3)]
+        length = math.sqrt(sum(v*v for v in rise))
+        reach = [v/length*overlap for v in rise]
+        a = tuple(a[k]-reach[k]+out[k] for k in range(3))
+        b = tuple(b[k]+reach[k]+out[k] for k in range(3))
+        width = (math.hypot(low[j][0]-low[i][0],low[j][2]-low[i][2]) +
+                 math.hypot(high[j][0]-high[i][0],high[j][2]-high[i][2]))*.50 + .27
+        model.collide_beam(owner,a,b,width,thickness)
+
+
 def moss_reeds(part,x,y,z,scale,rng):
     for i in range(6):
         a = i*math.tau/6 + rng.uniform(-.11,.11)
@@ -152,6 +169,7 @@ def croc_wetland(model):
     model.collide("Banks",(0,-8.17,0),(67.9,.34,57.9))
     for start,end in ((near,middle),(middle,crest),(crest,ground)):
         support_strip(model,"Banks",start[::2],end[::2])
+    wall_strip(model,"Banks",profile[::2],near[::2])
 
     stone = model.part("Slate", "Stone", material="Slate", texture=texture,union=False)
     green = model.part("Reeds","Green",color=(79,110,51),union=False,collide="None",shadow=False)

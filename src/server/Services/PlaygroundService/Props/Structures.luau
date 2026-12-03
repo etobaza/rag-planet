@@ -1,7 +1,9 @@
 --!strict
 
+local GeometryService = game:GetService("GeometryService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Fracture = require(ReplicatedStorage.Sandbox.Fracture)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crowd = require(script.Parent.Parent.Crowd)
 local Jobs = require(script.Parent.Parent.Jobs)
@@ -31,6 +33,10 @@ local throwMin, throwMax = 5, 70
 local blastBase, blastPer, blastMax, blastLift, blastSpin = 22, 0.55, 120, 0.42, 11
 local blastMass, blastLight, blastThrough, blastBack = 7, 1.15, 1.1, 0.3
 local towerTip = 0.55
+local splitWait, splitCuts, splitReserve, splitBig = 0.5, 8, 2, 2.4
+local chipThick, chipShare, splitTouch, parted = 0.12, 0.03, 0.06, 0.4
+local biteBase, bitePer = 0.5, 0.3
+local splits: { [string]: number } = { Wood = 5, Brick = 5, Concrete = 6, Stone = 5, Glass = 12, Ice = 9 }
 local blunt = { [kinds.Blunt] = true, [kinds.Crush] = true, [kinds.Fall] = true }
 local density: { [string]: number } = { Wood = 0.4, Brick = 0.45, Concrete = 0.6, Stone = 0.9, Glass = 0.5 }
 local feel: { [string]: { number } } = {
@@ -78,7 +84,13 @@ local function open(structure: Structure, section: Section?)
 	end
 end
 
-local function send(structure: Structure, members: { Chunk }, velocity: Vector3, turn: Vector3)
+local function send(
+	structure: Structure,
+	members: { Chunk },
+	velocity: Vector3,
+	turn: Vector3,
+	burst: boolean
+)
 	local model = structure.Model
 	local indices: { number } = {}
 	for _, chunk in members do
@@ -92,6 +104,8 @@ local function send(structure: Structure, members: { Chunk }, velocity: Vector3,
 				Vector3.zero,
 				Rubble.Shards(math.min(5, material.Shards))
 			)
+		elseif burst and material.Shards > 0 then
+			Rubble.Send(model, { chunk.Index }, velocity, turn, Rubble.Shards(material.Shards))
 		else
 			table.insert(indices, chunk.Index)
 		end
@@ -147,7 +161,7 @@ local function crumble(state: State, chunk: Chunk, velocity: Vector3, turn: Vect
 	open(structure, chunk.Section)
 	local direction = if velocity.Magnitude > 0.05 then velocity.Unit else Vector3.yAxis
 	Crowd.Fx(state.Context, Wire.Break, chunk.Part.Position, direction, Materials.Break(chunk.Material))
-	send(structure, { chunk }, velocity, turn or spin(state.Context.Random, 9))
+	send(structure, { chunk }, velocity, turn or spin(state.Context.Random, 9), true)
 	structure.BrokenAt = structure.BrokenAt or os.clock()
 	regrow(state)
 end
@@ -246,7 +260,7 @@ local function drop(
 	if #list == 0 then
 		return
 	end
-	send(structure, list, velocity, turn)
+	send(structure, list, velocity, turn, false)
 	if whole or #list >= 4 then
 		fall(state, structure, list, velocity, by)
 	end
@@ -338,7 +352,7 @@ local function waves(state: State, structure: Structure, by: Player?)
 			structure.Held[index] = nil
 			open(structure, chunk.Section)
 			local nudge = Vector3.new(random:NextNumber(-1.5, 1.5), 0, random:NextNumber(-1.5, 1.5))
-			send(structure, { chunk }, nudge, spin(random, 2))
+			send(structure, { chunk }, nudge, spin(random, 2), false)
 		end
 		if #loose > 0 then
 			collapsed(state, structure, loose)
@@ -366,136 +380,6 @@ local function settle(state: State, structure: Structure, direction: Vector3, by
 		drop(state, structure, group, direction * 2 + spin(random, 1), spin(random, 1.8), by)
 	end
 	collapsed(state, structure, fallen)
-end
-
-local function splash(
-	state: State,
-	chunk: Chunk,
-	point: Vector3,
-	kind: number,
-	amount: number,
-	direction: Vector3
-)
-	local structure = chunk.Owner
-	local reach = math.clamp(amount / 40, 0.35, 2.1)
-	local here = structure.Space:PointToObjectSpace(point)
-	for index, other in structure.Chunks do
-		if other == chunk or not structure.Held[index] then
-			continue
-		end
-		local row = structure.Rows[index]
-		local distance = Support.BoxDistance(here, row.Low, row.High)
-		if distance < reach then
-			local share = 1 - distance / reach
-			local away = other.Part.Position - point
-			local push = if away.Magnitude > 0.05 then (direction + away.Unit * 0.5).Unit else direction
-			hurt(
-				state,
-				other,
-				Materials.Damage(other.Material, kind, amount * share),
-				thrown(other, push, amount * 2 * share),
-				nil
-			)
-		end
-	end
-end
-
-local function chip(state: State, chunk: Chunk, point: Vector3?, direction: Vector3)
-	if Materials.Take(state.Carve, os.clock(), 1) > 0 then
-		Crowd.Fx(
-			state.Context,
-			Wire.Break,
-			point or chunk.Part.Position,
-			-direction,
-			Materials.Get(chunk.Material).Code
-		)
-	end
-end
-
-function Structures.Hit(
-	state: State,
-	chunk: Chunk,
-	kind: number?,
-	amount: number,
-	point: Vector3?,
-	push: Vector3?,
-	by: Player?
-)
-	local structure = chunk.Owner
-	if not structure.Held[chunk.Index] or amount <= 0 then
-		return
-	end
-	local dealt = Materials.Damage(chunk.Material, kind, amount)
-	if dealt <= 0 then
-		return
-	end
-	local position = chunk.Part.Position
-	local direction = if push and push.Magnitude > 0.05
-		then push.Unit
-		elseif point and (position - point).Magnitude > 0.05 then (position - point).Unit
-		else structure.Space.LookVector
-	local broke = hurt(state, chunk, dealt, thrown(chunk, direction, amount * 2), nil)
-	if point and kind and blunt[kind] then
-		splash(state, chunk, point, kind, amount, direction)
-	end
-	if not broke then
-		chip(state, chunk, point, direction)
-	end
-	settle(state, structure, direction, by)
-	sync(structure)
-end
-
-function Structures.Blast(
-	state: State,
-	center: Vector3,
-	radius: number,
-	damage: number,
-	kind: number,
-	by: Player?
-)
-	local random = state.Context.Random
-	for _, structure in state.Structures do
-		local space = structure.Space
-		local here = space:PointToObjectSpace(center)
-		local thin = structure.Thin
-		local middle = space.Position
-		local broke = 0
-		for index, chunk in structure.Chunks do
-			if not structure.Held[index] then
-				continue
-			end
-			local row = structure.Rows[index]
-			local share = Support.BlastShare(Support.BoxDistance(here, row.Low, row.High), radius)
-			if share <= 0 then
-				continue
-			end
-			local away = chunk.Part.Position - center
-			local direction = if away.Magnitude > 0.05 then away.Unit else Vector3.yAxis
-			if thin then
-				local side = if (middle - center):Dot(thin) >= 0 then 1 else -1
-				if random:NextNumber() < blastBack then
-					side = -side
-				end
-				direction = (direction + thin * side * blastThrough).Unit
-			end
-			local weight = math.min((blastMass / math.max(chunk.Mass, 1e-3)) ^ (1 / 3), blastLight)
-			local speed = math.min((blastBase + damage * blastPer) * share, blastMax)
-				* weight
-				* random:NextNumber(0.75, 1.15)
-			local velocity = (direction + Vector3.new(0, blastLift, 0)).Unit * speed
-			local dealt = Materials.Damage(chunk.Material, kind, damage * share)
-			if hurt(state, chunk, dealt, velocity, spin(random, blastSpin * share)) then
-				broke += 1
-			end
-		end
-		if broke > 0 then
-			settle(state, structure, Vector3.zero, by)
-			sync(structure)
-			if broke >= 6 then
-				Crowd.Seen(state.Context, middle, "Blast", 70, nil)
-			end
-		end
-	end
 end
 
 local function crash(state: State, structure: Structure, other: BasePart)
@@ -577,6 +461,376 @@ local function crash(state: State, structure: Structure, other: BasePart)
 	end
 end
 
+local function watch(state: State, structure: Structure, part: BasePart)
+	part.CanTouch = true
+	table.insert(
+		structure.Connections,
+		part.Touched:Connect(function(other: BasePart)
+			crash(state, structure, other)
+		end)
+	)
+end
+
+local function biteOf(weight: number?): number
+	return biteBase + (weight or 1) * bitePer
+end
+
+local function adopt(state: State, structure: Structure, parent: Chunk, part: BasePart, held: boolean): Chunk
+	local index = #structure.Chunks + 1
+	local saved = parent.Saved
+	part.Name = parent.Name
+	part.Anchored = true
+	part.CanCollide = saved.CanCollide
+	part.CanQuery = saved.CanQuery
+	part.CanTouch = saved.CanTouch
+	part.CastShadow = parent.Part.CastShadow
+	part.CollisionGroup = saved.Group
+	part.CustomPhysicalProperties = parent.Part.CustomPhysicalProperties
+	part.Transparency = saved.Transparency
+	part.Parent = structure.Model
+	Rubble.Mark(part, index)
+	local low, high = Pieces.Bounds(part, structure.Space)
+	local size = high - low
+	local chunk: Chunk = {
+		Index = index,
+		Name = parent.Name,
+		Kind = parent.Kind,
+		Section = parent.Section,
+		Part = part,
+		Saved = Pieces.Snapshot(part),
+		Material = parent.Material,
+		Max = parent.Max,
+		Health = parent.Max * parted,
+		Mass = size.X * size.Y * size.Z * (density[parent.Material] or 0.5),
+		Owner = structure,
+		Cuts = parent.Cuts + 1,
+	}
+	structure.Chunks[index] = chunk
+	structure.Rows[index] = {
+		Kind = parent.Kind,
+		Low = low,
+		High = high,
+		Under = {},
+		Course = structure.Rows[parent.Index].Course,
+	}
+	local section = parent.Section
+	if section then
+		table.insert(section.Chunks, chunk)
+	end
+	state.ChunkByPart[part] = chunk
+	if held then
+		structure.Held[index] = true
+		part:SetAttribute("Breakable", chunk.Max)
+		watch(state, structure, part)
+	end
+	return chunk
+end
+
+local function swap(
+	state: State,
+	chunk: Chunk,
+	pieces: { BasePart },
+	sites: { [BasePart]: number },
+	distances: { number },
+	bite: number,
+	velocity: Vector3,
+	point: Vector3,
+	by: Player?
+)
+	local structure = chunk.Owner
+	local size = chunk.Part.Size
+	local volume = size.X * size.Y * size.Z
+	open(structure, chunk.Section)
+	structure.Held[chunk.Index] = nil
+	chunk.Health = 0
+	Pieces.Hide({ chunk.Saved })
+	local fresh: { number } = {}
+	local flying: { Chunk } = {}
+	for _, piece in pieces do
+		local extent = piece.Size
+		local site = sites[piece]
+		local tiny = math.min(extent.X, extent.Y, extent.Z) < chipThick
+			or extent.X * extent.Y * extent.Z < volume * chipShare
+		local near = site == 1 or (site ~= nil and (distances[site] or math.huge) <= bite)
+		local adopted = adopt(state, structure, chunk, piece, not (tiny or near))
+		if tiny or near then
+			table.insert(flying, adopted)
+		else
+			table.insert(fresh, adopted.Index)
+		end
+	end
+	Support.Carve(structure.Rows, chunk.Index, fresh, splitTouch)
+	structure.Order = Support.Order(structure.Rows)
+	local random = state.Context.Random
+	for _, piece in flying do
+		local away = piece.Part.Position - point
+		local push = if away.Magnitude > 0.05 then away.Unit * 4 else Vector3.zero
+		send(structure, { piece }, velocity + push + spin(random, 2), spin(random, 9), false)
+	end
+	local direction = if velocity.Magnitude > 0.05 then velocity.Unit else Vector3.yAxis
+	Crowd.Fx(state.Context, Wire.Break, point, -direction, Materials.Break(chunk.Material))
+	structure.BrokenAt = structure.BrokenAt or os.clock()
+	regrow(state)
+	settle(state, structure, direction, by)
+	sync(structure)
+end
+
+local function fragments(result: any): ({ BasePart }, { [BasePart]: number })
+	local pieces: { BasePart } = {}
+	local sites: { [BasePart]: number } = {}
+	if type(result) ~= "table" then
+		return pieces, sites
+	end
+	for _, entry in result do
+		local item = if typeof(entry) == "Instance" then entry else entry.Instance
+		if typeof(item) == "Instance" and item:IsA("BasePart") then
+			table.insert(pieces, item)
+			if typeof(entry) ~= "Instance" then
+				sites[item] = entry.Index
+			end
+		end
+	end
+	return pieces, sites
+end
+
+local function refine(
+	state: State,
+	chunk: Chunk,
+	point: Vector3,
+	bite: number,
+	velocity: Vector3,
+	by: Player?
+): boolean
+	local structure = chunk.Owner
+	local least = splits[chunk.Material] or 0
+	local part = chunk.Part
+	local size = part.Size
+	local middle = size.X
+		+ size.Y
+		+ size.Z
+		- math.min(size.X, size.Y, size.Z)
+		- math.max(size.X, size.Y, size.Z)
+	if
+		least <= 0
+		or chunk.Cuts >= splitCuts - splitReserve
+		or structure.Pending[chunk.Index]
+		or middle < splitBig * bite
+		or Materials.Take(state.Split, os.clock(), 1) < 1
+	then
+		return false
+	end
+	local home = part.CFrame
+	local hit = home:PointToObjectSpace(point)
+	local sites, distances = Fracture.Sites(
+		Fracture.Seed(structure.Name, chunk.Index, hit),
+		size,
+		hit,
+		Fracture.Count(size, least)
+	)
+	local world: { Vector3 } = {}
+	for index, site in sites do
+		world[index] = home:PointToWorldSpace(site)
+	end
+	local template = part:Clone()
+	template:ClearAllChildren()
+	template.Transparency = chunk.Saved.Transparency
+	structure.Pending[chunk.Index] = true
+	local token, asked = structure.Token, os.clock()
+	task.spawn(function()
+		local ok, result = pcall(
+			GeometryService.FragmentAsync,
+			GeometryService,
+			template,
+			world,
+			{ SplitApart = false, CollisionFidelity = Enum.CollisionFidelity.Box }
+		)
+		template:Destroy()
+		structure.Pending[chunk.Index] = nil
+		local pieces, siteOf = fragments(if ok then result else nil)
+		local current = structure.Token == token and structure.Held[chunk.Index] == true
+		if #pieces >= 2 and current and os.clock() - asked <= splitWait then
+			swap(state, chunk, pieces, siteOf, distances, bite, velocity, point, by)
+			return
+		end
+		for _, piece in pieces do
+			piece:Destroy()
+		end
+		if current then
+			crumble(state, chunk, velocity, nil)
+			settle(state, structure, if velocity.Magnitude > 0.05 then velocity.Unit else Vector3.yAxis, by)
+			sync(structure)
+		end
+	end)
+	return true
+end
+
+local function warm(structure: Structure)
+	for index = 1, structure.Base do
+		local part = structure.Chunks[index].Part
+		if not splits[structure.Chunks[index].Material] or structure.Model.Parent == nil then
+			continue
+		end
+		local template = part:Clone()
+		template:ClearAllChildren()
+		local home, size = template.CFrame, template.Size
+		local ok, result = pcall(
+			GeometryService.FragmentAsync,
+			GeometryService,
+			template,
+			{ home:PointToWorldSpace(size * 0.25), home:PointToWorldSpace(-size * 0.25) },
+			{ SplitApart = false, CollisionFidelity = Enum.CollisionFidelity.Box }
+		)
+		template:Destroy()
+		for _, piece in (fragments(if ok then result else nil)) do
+			piece:Destroy()
+		end
+		task.wait(0.05)
+	end
+end
+
+local function splash(
+	state: State,
+	chunk: Chunk,
+	point: Vector3,
+	kind: number,
+	amount: number,
+	direction: Vector3
+)
+	local structure = chunk.Owner
+	local reach = math.clamp(amount / 40, 0.35, 2.1)
+	local here = structure.Space:PointToObjectSpace(point)
+	for index, other in structure.Chunks do
+		if other == chunk or not structure.Held[index] then
+			continue
+		end
+		local row = structure.Rows[index]
+		local distance = Support.BoxDistance(here, row.Low, row.High)
+		if distance < reach then
+			local share = 1 - distance / reach
+			local away = other.Part.Position - point
+			local push = if away.Magnitude > 0.05 then (direction + away.Unit * 0.5).Unit else direction
+			hurt(
+				state,
+				other,
+				Materials.Damage(other.Material, kind, amount * share),
+				thrown(other, push, amount * 2 * share),
+				nil
+			)
+		end
+	end
+end
+
+local function chip(state: State, chunk: Chunk, point: Vector3?, direction: Vector3)
+	if Materials.Take(state.Carve, os.clock(), 1) > 0 then
+		Crowd.Fx(
+			state.Context,
+			Wire.Break,
+			point or chunk.Part.Position,
+			-direction,
+			Materials.Get(chunk.Material).Code
+		)
+	end
+end
+
+function Structures.Hit(
+	state: State,
+	chunk: Chunk,
+	kind: number?,
+	amount: number,
+	point: Vector3?,
+	push: Vector3?,
+	by: Player?,
+	weight: number?
+)
+	local structure = chunk.Owner
+	if not structure.Held[chunk.Index] or amount <= 0 or structure.Pending[chunk.Index] then
+		return
+	end
+	local dealt = Materials.Damage(chunk.Material, kind, amount)
+	if dealt <= 0 then
+		return
+	end
+	local position = chunk.Part.Position
+	local direction = if push and push.Magnitude > 0.05
+		then push.Unit
+		elseif point and (position - point).Magnitude > 0.05 then (position - point).Unit
+		else structure.Space.LookVector
+	local velocity = thrown(chunk, direction, amount * 2)
+	if
+		point
+		and kind
+		and blunt[kind]
+		and chunk.Health - dealt <= 0
+		and refine(state, chunk, point, biteOf(weight), velocity, by)
+	then
+		splash(state, chunk, point, kind, amount, direction)
+		sync(structure)
+		return
+	end
+	local broke = hurt(state, chunk, dealt, velocity, nil)
+	if point and kind and blunt[kind] then
+		splash(state, chunk, point, kind, amount, direction)
+	end
+	if not broke then
+		chip(state, chunk, point, direction)
+	end
+	settle(state, structure, direction, by)
+	sync(structure)
+end
+
+function Structures.Blast(
+	state: State,
+	center: Vector3,
+	radius: number,
+	damage: number,
+	kind: number,
+	by: Player?
+)
+	local random = state.Context.Random
+	for _, structure in state.Structures do
+		local space = structure.Space
+		local here = space:PointToObjectSpace(center)
+		local thin = structure.Thin
+		local middle = space.Position
+		local broke = 0
+		for index, chunk in structure.Chunks do
+			if not structure.Held[index] then
+				continue
+			end
+			local row = structure.Rows[index]
+			local share = Support.BlastShare(Support.BoxDistance(here, row.Low, row.High), radius)
+			if share <= 0 then
+				continue
+			end
+			local away = chunk.Part.Position - center
+			local direction = if away.Magnitude > 0.05 then away.Unit else Vector3.yAxis
+			if thin then
+				local side = if (middle - center):Dot(thin) >= 0 then 1 else -1
+				if random:NextNumber() < blastBack then
+					side = -side
+				end
+				direction = (direction + thin * side * blastThrough).Unit
+			end
+			local weight = math.min((blastMass / math.max(chunk.Mass, 1e-3)) ^ (1 / 3), blastLight)
+			local speed = math.min((blastBase + damage * blastPer) * share, blastMax)
+				* weight
+				* random:NextNumber(0.75, 1.15)
+			local velocity = (direction + Vector3.new(0, blastLift, 0)).Unit * speed
+			local dealt = Materials.Damage(chunk.Material, kind, damage * share)
+			if hurt(state, chunk, dealt, velocity, spin(random, blastSpin * share)) then
+				broke += 1
+			end
+		end
+		if broke > 0 then
+			settle(state, structure, Vector3.zero, by)
+			sync(structure)
+			if broke >= 6 then
+				Crowd.Seen(state.Context, middle, "Blast", 70, nil)
+			end
+		end
+	end
+end
+
 local function physical(part: BasePart, material: string)
 	local values = feel[material]
 	if values then
@@ -603,16 +857,6 @@ local function chunkParts(source: Instance): { BasePart }
 		return a.Name < b.Name
 	end)
 	return list
-end
-
-local function watch(state: State, structure: Structure, part: BasePart)
-	part.CanTouch = true
-	table.insert(
-		structure.Connections,
-		part.Touched:Connect(function(other: BasePart)
-			crash(state, structure, other)
-		end)
-	)
 end
 
 local function nearest(structure: Structure, list: { Chunk }, point: Vector3?): Chunk?
@@ -684,6 +928,7 @@ local function build(structure: Structure, parts: { BasePart })
 			Health = max,
 			Mass = size.X * size.Y * size.Z * (density[material] or 0.5),
 			Owner = structure,
+			Cuts = 0,
 		}
 		table.insert(section.Chunks, chunk)
 		table.insert(structure.Chunks, chunk)
@@ -711,7 +956,6 @@ function Structures.Build(state: State, zone: Types.Zone, model: Model, source: 
 	if #parts == 0 then
 		return nil
 	end
-	assert(#parts <= 255, "a structure sends chunk indices as bytes")
 	local root = model.PrimaryPart
 	local structure: Structure = {
 		Name = zone.Name,
@@ -732,6 +976,8 @@ function Structures.Build(state: State, zone: Types.Zone, model: Model, source: 
 		Crash = {},
 		Collapse = nil,
 		Connections = {},
+		Base = #parts,
+		Pending = {},
 	}
 	build(structure, parts)
 	sections(structure, model)
@@ -789,6 +1035,7 @@ function Structures.Build(state: State, zone: Types.Zone, model: Model, source: 
 		end)
 	)
 	table.insert(state.Structures, structure)
+	task.spawn(warm, structure)
 	return structure
 end
 
@@ -804,11 +1051,25 @@ function Structures.Find(state: State, part: BasePart, point: Vector3?): (Chunk?
 	return nil, false
 end
 
-function Structures.Rebuild(_state: State, structure: Structure)
+function Structures.Rebuild(state: State, structure: Structure)
 	structure.Token += 1
 	Jobs.Stop(structure.Collapse)
 	structure.Collapse = nil
 	table.clear(structure.Crash)
+	table.clear(structure.Pending)
+	for index = #structure.Chunks, structure.Base + 1, -1 do
+		local chunk = structure.Chunks[index]
+		state.ChunkByPart[chunk.Part] = nil
+		local section = chunk.Section
+		local at = section and table.find(section.Chunks, chunk)
+		if section and at then
+			table.remove(section.Chunks, at)
+		end
+		chunk.Part:Destroy()
+		structure.Chunks[index] = nil
+		structure.Rows[index] = nil
+		structure.Held[index] = nil
+	end
 	for _, section in structure.Sections do
 		if section.Main then
 			Pieces.Restore(section.Parts)
@@ -824,6 +1085,8 @@ function Structures.Rebuild(_state: State, structure: Structure)
 			Pieces.Hide({ chunk.Saved })
 		end
 	end
+	Support.Link(structure.Rows)
+	structure.Order = Support.Order(structure.Rows)
 	structure.BrokenAt = nil
 	structure.Model:SetAttribute("Build", structure.Token)
 	sync(structure)

@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Charges = require(script.Parent.Parent.Charges)
@@ -158,6 +159,9 @@ function Gun.Hit(
 	local impulse = tool.Impulse
 	if tool.Pellets > 1 and Hits.Victim(part) and distance > 12 then
 		impulse *= 0.3
+	end
+	if context.Services.NpcService:Find(part) then
+		impulse *= Sandbox.BulletForce[context.Services.ProgressService:Setting(fighter.Player, "BulletForce") :: number]
 	end
 	Hits.Apply(context, part, kind, amount, point, direction, impulse, fighter.Player, true, tool)
 	debug.profileend()

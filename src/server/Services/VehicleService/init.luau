@@ -1,15 +1,18 @@
 --!strict
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
+local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Site = require(ReplicatedStorage.Sandbox.Site)
+local Store = require(ReplicatedStorage.Config.Store)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local ModelLibrary = require(script.Parent.Parent.Utils.ModelLibrary)
@@ -62,6 +65,11 @@ local paintIndex: { [string]: number } = {}
 local started = false
 local nextId = 0
 local fastClock, midClock, slowClock = 0, 0, 0
+local groundReach = 60
+local padOverlap = OverlapParams.new()
+padOverlap.FilterType = Enum.RaycastFilterType.Include
+local groundRay = RaycastParams.new()
+groundRay.FilterType = Enum.RaycastFilterType.Exclude
 local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
 	Act = RateLimit.new(30, 1),
 	Enter = RateLimit.new(4, 1),
@@ -115,6 +123,31 @@ end
 
 local function refreshPrompts(vehicle: Vehicle)
 	Seating.Prompts(vehicle)
+end
+
+local function solid(): { Instance }
+	local list: { Instance } = { context.Folder }
+	for _, target in context.Targets do
+		table.insert(list, target)
+	end
+	return list
+end
+
+local function padClear(pad: Pad): boolean
+	local row = Vehicles.Rows[pad.Kind]
+	local size = Vector3.new(row.Chassis[1] + 3, 10, row.Chassis[3] + 4)
+	padOverlap.FilterDescendantsInstances = solid()
+	local box = pad.Origin * CFrame.new(0, size.Y / 2 + 0.3, 0)
+	return #workspace:GetPartBoundsInBox(box, size, padOverlap) == 0
+end
+
+local function supported(vehicle: Vehicle): boolean
+	local position = vehicle.Chassis.Position
+	if not Site.Inside(position, 0) then
+		return false
+	end
+	groundRay.FilterDescendantsInstances = solid()
+	return workspace:Raycast(position, Vector3.new(0, -groundReach, 0), groundRay) ~= nil
 end
 
 local function claimed(player: Player): { Vehicle }
@@ -172,7 +205,7 @@ local function driverChanged(vehicle: Vehicle)
 		vehicle.Driver = nil
 		vehicle.Model:SetAttribute("Driver", nil)
 		vehicle.EmptySince = os.clock()
-		if not Site.Inside(vehicle.Chassis.Position, 30) then
+		if not supported(vehicle) then
 			Build.Freeze(vehicle, true)
 		else
 			Wreck.Owner(vehicle, nil)
@@ -198,6 +231,20 @@ local function healthChanged(vehicle: Vehicle)
 	end
 end
 
+local function locked(vehicle: Vehicle, player: Player): boolean
+	local pass = vehicle.Row.Pass
+	if not pass or context.Services.ProgressService:Perk(player, pass) then
+		return false
+	end
+	local id = Store.Setup.Passes[pass] or 0
+	if id > 0 then
+		MarketplaceService:PromptGamePassPurchase(player, id)
+	else
+		Packets.SandboxNotice:FireClient(player, Gadgets.Notices.Locked, 0)
+	end
+	return true
+end
+
 local function enter(vehicle: Vehicle, prompt: ProximityPrompt, player: Player)
 	if not limits.Enter:Allow(player) or vehicle.Wrecked then
 		return
@@ -213,7 +260,7 @@ local function enter(vehicle: Vehicle, prompt: ProximityPrompt, player: Player)
 		return
 	end
 	if prompt.Name == "Drive" then
-		if vehicle.DriverSeat.Occupant == nil then
+		if vehicle.DriverSeat.Occupant == nil and not locked(vehicle, player) then
 			Seating.Player(vehicle, player, vehicle.DriverSeat)
 		end
 	else
@@ -275,12 +322,12 @@ local function unwatch(vehicle: Vehicle)
 	end
 end
 
-local function spawnVehicle(kind: string, origin: CFrame): Vehicle?
+local function spawnVehicle(kind: string, origin: CFrame, tint: Color3?, room: number?): Vehicle?
 	local row = Vehicles.Rows[kind]
-	if not row or #context.Vehicles >= caps.Global then
+	if not row or #context.Vehicles >= caps.Global + (room or 0) then
 		return nil
 	end
-	local paint = nextPaint(row)
+	local paint = tint or nextPaint(row)
 	local stock = pool[kind]
 	local vehicle = stock and table.remove(stock)
 	if vehicle then
@@ -300,6 +347,7 @@ local function spawnVehicle(kind: string, origin: CFrame): Vehicle?
 	ready.Home = origin
 	ready.EmptySince = os.clock()
 	ready.Claimed, ready.Driver, ready.LastDriver = nil, nil, nil
+	ready.Loose = nil
 	context.ByModel[ready.Model] = ready
 	table.insert(context.Vehicles, ready)
 	Wreck.Owner(ready, nil)
@@ -591,6 +639,13 @@ local function mid(dt: number, now: number)
 end
 
 local function retire(vehicle: Vehicle, now: number): boolean
+	if vehicle.Loose and now >= vehicle.Loose and not vehicle.Driver then
+		vehicle.Loose = nil
+		Wreck.Owner(vehicle, nil)
+		if not vehicle.Frozen and not supported(vehicle) then
+			Build.Freeze(vehicle, true)
+		end
+	end
 	if vehicle.Wrecked and now - vehicle.WreckedAt >= timing.Wreck then
 		if vehicle.Rider or vehicle.Chair or vehicle.Pad then
 			Seating.Clear(context, vehicle, nil)
@@ -608,7 +663,7 @@ local function retire(vehicle: Vehicle, now: number): boolean
 		return false
 	end
 	local inside = Site.Inside(vehicle.Chassis.Position, 30)
-	if not inside and not vehicle.Frozen then
+	if not vehicle.Frozen and not vehicle.Loose and not supported(vehicle) then
 		Build.Freeze(vehicle, true)
 	end
 	local limit = if inside then timing.AbandonInside else timing.AbandonOutside
@@ -629,7 +684,7 @@ local function refill(now: number)
 				pad.Vehicle = nil
 				pad.LeftAt = now
 			end
-		elseif not vehicle and now - pad.LeftAt >= timing.PadRefill then
+		elseif not vehicle and now - pad.LeftAt >= timing.PadRefill and padClear(pad) then
 			pad.LeftAt = now
 			stockPad(pad, index)
 		end
@@ -950,6 +1005,78 @@ function VehicleService.Eject(_self: any, player: Player)
 	if vehicle then
 		Seating.Unseat(vehicle, player, nil)
 	end
+end
+
+function VehicleService.Spawn(_self: any, kind: string, origin: CFrame, paint: Color3?, room: number?): Model?
+	local vehicle = if started then spawnVehicle(kind, origin, paint, room) else nil
+	return if vehicle then vehicle.Model else nil
+end
+
+function VehicleService.Seat(_self: any, model: Model, player: Player): boolean
+	local vehicle = context.ByModel[model]
+	if not vehicle or vehicle.Wrecked or vehicle.DriverSeat.Occupant or locked(vehicle, player) then
+		return false
+	end
+	return Seating.Player(vehicle, player, vehicle.DriverSeat)
+end
+
+function VehicleService.Remove(_self: any, model: Model, crewed: boolean?)
+	local vehicle = context.ByModel[model]
+	if vehicle and #Seating.Players(vehicle) == 0 and (crewed or not occupied(vehicle)) then
+		despawn(vehicle)
+	end
+end
+
+function VehicleService.Lend(_self: any, model: Model, player: Player, seconds: number)
+	local vehicle = context.ByModel[model]
+	if not vehicle then
+		return
+	end
+	vehicle.Loose = os.clock() + seconds
+	if vehicle.Frozen then
+		Build.Freeze(vehicle, false)
+	end
+	Wreck.Owner(vehicle, player)
+end
+
+function VehicleService.Strike(
+	_self: any,
+	model: Model,
+	kind: string,
+	direction: Vector3,
+	impact: number,
+	by: Player?
+): boolean
+	local row = Vehicles.Rows[kind]
+	return row ~= nil and Impacts.Strike(context, model, direction, impact, row.Ram, by)
+end
+
+function VehicleService.Showpiece(_self: any, kind: string): Model?
+	local row, kit = Vehicles.Rows[kind], context.Kits[kind]
+	if not row or not kit or not started then
+		return nil
+	end
+	local origin = CFrame.new(0, 20000, 0)
+	local made = Build.Create(row, origin, Color3.new(1, 1, 1), 0, kit, context.Folder, workspace.Gravity)
+	Build.Freeze(made, true)
+	local display = Instance.new("Model")
+	display.Name = kind
+	for _, item in made.Model:GetDescendants() do
+		if item:IsA("BasePart") and item.Transparency < 1 then
+			local copy = item:Clone()
+			for _, child in copy:GetChildren() do
+				if not child:IsA("SurfaceAppearance") and not child:IsA("DataModelMesh") then
+					child:Destroy()
+				end
+			end
+			copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch = true, false, false, false
+			copy:SetAttribute("Paint", table.find(made.Painted, item) ~= nil)
+			copy.Parent = display
+		end
+	end
+	display.WorldPivot = origin
+	made.Model:Destroy()
+	return display
 end
 
 return VehicleService

@@ -192,9 +192,9 @@ function Press.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	if piston then
 		GlideRig.Grow(piston, Vector3.yAxis)
 	end
-	local downTime, holdTime, upTime = 0.52, 0.64, 1.24
+	local downTime, holdTime, upTime = 0.26, 0.8, 1.6
 	local stroke = {
-		Glide.Ease("QuadIn", downTime, 0, depth),
+		Glide.Ease("CubicIn", downTime, 0, depth),
 		Glide.Hold(holdTime, depth),
 		Glide.Ease("SineInOut", upTime, depth, 0),
 	}

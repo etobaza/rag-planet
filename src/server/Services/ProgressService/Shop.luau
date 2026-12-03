@@ -43,7 +43,9 @@ local function grantPass(context: Context, player: Player, product: Store.Produc
 end
 
 local function grantTools(context: Context, player: Player, product: Store.Product)
-	if product.Tool then
+	if product.Tool and Loadout.Permanent(context, player, product.Tool) then
+		Rewards.AddKos(context, player, product.Robux * swapPerRobux)
+	elseif product.Tool then
 		Rewards.Unlock(context, player, product.Tool)
 	end
 	if product.Tools then

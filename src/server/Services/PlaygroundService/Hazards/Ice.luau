@@ -15,6 +15,7 @@ local corner = 5.7745
 local chill = 3
 local chillCap = 40
 local grumbleEvery = 8
+local slipAfter = 2.5
 local white = Color3.fromRGB(236, 240, 244)
 
 local function standIn(model: Model)
@@ -105,6 +106,18 @@ function Ice.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			end
 			victim.Timer += dt
 			victim.Value += dt
+			if victim.Value >= slipAfter then
+				if victim.Model:GetAttribute("Mode") ~= "Down" then
+					local heading = context.Random:NextNumber(0, math.pi * 2)
+					local slide = Vector3.new(math.cos(heading), 0, math.sin(heading))
+						* context.Random:NextNumber(10, 18)
+					Crowd.Launch(context, victim.Model, slide + Vector3.yAxis * 6, nil)
+					context.Services.NpcService:Ragdoll(victim.Model, 1.4)
+					Crowd.Say(context, victim.Model, "Startle")
+				end
+				Bed.Free(rink, victim, false)
+				return
+			end
 			if victim.Timer < 1 then
 				return
 			end

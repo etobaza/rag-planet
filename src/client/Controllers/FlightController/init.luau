@@ -34,9 +34,13 @@ local DistantCity = require(script.DistantCity)
 local Impact = require(script.Impact)
 local Dressing = require(script.Dressing)
 local Foundry = require(script.Foundry)
+local Props = require(script.Props)
 
 local FlightController = { Name = "FlightController" }
 local trove: typeof(Trove.new())? = nil
+local controllers: { [string]: any } = {}
+local foundry: Foundry.Kit? = nil
+local street: typeof(CityScene.Create(Instance.new("Folder"), nil :: any))? = nil
 local control: Controls.Input? = nil
 local destination = Vide.source(Flight.OrbitId)
 local navigation = Vide.source(0)
@@ -58,8 +62,29 @@ function FlightController.GetReadout(_self: any): (string, string, string, boole
 	return phase(), telemetry(), Flight.Name(destination()), navigation() ~= 0, cruise(), fast()
 end
 
+function FlightController.IsHere(_self: any, id: number?): boolean
+	telemetry()
+	return Flight.Here(visual, id or destination())
+end
+
 function FlightController.IsWalking(_self: any): boolean
 	return walking()
+end
+
+function FlightController.GetFocus(_self: any): (number, number, number, Vector3, boolean, number)
+	local _, east, south, distance = Flight.District(visual)
+	return east, south, visual.Altitude, visual.Velocity, grounded, distance
+end
+
+function FlightController.GetKit(_self: any): Foundry.Kit?
+	return foundry
+end
+
+function FlightController.Pedestrian(_self: any, at: Vector3)
+	local scene = street
+	if scene then
+		CityScene.Appear(scene, at)
+	end
 end
 
 function FlightController.GetGrit(_self: any): number
@@ -212,7 +237,8 @@ local function ripple(debris: Collapse.Pool, over: boolean, anchor: Vector3, plu
 	return depth
 end
 
-function FlightController.Init(_self: any)
+function FlightController.Init(_self: any, registry: { [string]: any })
+	controllers = registry
 	trove = Trove.new()
 end
 
@@ -234,7 +260,9 @@ function FlightController.Start(_self: any)
 	local wing: Wingmates.Group = {}
 	local seabed = Seabed.Create(root, cleanup)
 	local kit = Foundry.Create(cleanup)
+	foundry = kit
 	local scene = CityScene.Create(root, atlas)
+	street = scene
 	local sea = Sea.Create(root, cleanup, scene.Ground)
 	local harbor = Harbor.Create(root, cleanup)
 	local dressing = Dressing.Create(root, kit)
@@ -243,6 +271,7 @@ function FlightController.Start(_self: any)
 	end)
 	local drawHorizon = DistantCity.Create(root, cleanup, atlas)
 	cleanup:Add(function()
+		street, foundry = nil, nil
 		CityScene.Destroy(scene)
 	end)
 	local hero = Walker.Create(cleanup)
@@ -255,6 +284,39 @@ function FlightController.Start(_self: any)
 		Collapse.Destroy(debris)
 	end)
 	local pressure = Pressure.Create(root)
+	local function soaked(x: number, z: number): boolean
+		return wet(x / Planet.SurfaceScale, z / Planet.SurfaceScale)
+	end
+	Collapse.Ground(debris, { footing.Root, workspace:FindFirstChild("Sandbox") or footing.Root }, soaked)
+	Dressing.Ground(dressing, debris.Probe, soaked)
+	local props = Props.Create(root, dressing, footing, debris, function(key, at, volume)
+		local audio = controllers.AudioController
+		if audio then
+			audio:Play(key, at, volume)
+		end
+	end, function(x, z)
+		CityScene.Blast(scene, x, z, 0.5)
+	end, function(x, z)
+		return CityScene.Settled(scene, x, z)
+	end, function(id, velocity)
+		Packets.StreetPropHit:Fire(id, velocity)
+	end)
+	local sounds = controllers.AudioController
+	if sounds then
+		sounds:Preload({ "World" })
+	end
+	cleanup:Add(function()
+		Props.Destroy(props)
+	end)
+	cleanup:Add(Packets.StreetProps.OnClientEvent:Connect(function(kind: number, bytes: buffer)
+		Props.Receive(props, kind, bytes)
+	end))
+	cleanup:Add(task.spawn(function()
+		local bytes = Packets.StreetPropSync:Fire()
+		if typeof(bytes) == "buffer" then
+			Props.Sync(props, bytes)
+		end
+	end))
 	local input = Controls.Create(cleanup, function()
 		FlightController:Route()
 	end, function()
@@ -466,6 +528,7 @@ function FlightController.Start(_self: any)
 				footTime = 0
 				Colliders.Update(footing, city, east, south, scene.Wrecks, scene.Revision)
 			end
+			Colliders.Step(footing, city, scene.Wrecks)
 		else
 			local speedFactor = math.clamp(speed / 300, 0, 1)
 			eye = anchor - view.LookVector * (16.5 + speedFactor * 5.3) + view.UpVector * 3.2
@@ -512,7 +575,9 @@ function FlightController.Start(_self: any)
 			pressure.Jolt(debris.Jolt)
 			debris.Jolt = 0
 		end
+		debris.Afoot = afoot
 		Dressing.Step(dressing, dt)
+		Props.Step(props, dt, afoot, heroPos, visual.Velocity * Planet.SurfaceScale, eye)
 		uiTime += dt
 		markerTime += dt
 		housekeeping += dt

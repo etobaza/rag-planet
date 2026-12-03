@@ -49,6 +49,7 @@ export type Face = {
 	TalkUntil: number,
 	LineExpression: string,
 	LineUntil: number,
+	Rest: string,
 }
 
 export type Feet = {
@@ -73,9 +74,6 @@ export type Voice = {
 	Sound: Sound?,
 	Mood: string?,
 	At: number,
-	Babble: number,
-	BabbleAt: number,
-	BabbleEnd: number,
 	NextAmbient: number,
 }
 
@@ -158,6 +156,7 @@ export type Npc = {
 	Ragdolled: boolean,
 	Mode: string,
 	Limbs: string,
+	Weapon: Model?,
 	Legs: string,
 	TorsoHurt: boolean,
 	Alive: boolean,

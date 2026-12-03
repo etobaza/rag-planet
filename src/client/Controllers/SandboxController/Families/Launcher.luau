@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Packets = require(ReplicatedStorage.Packets)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Strike = require(script.Parent.Strike)
@@ -13,6 +14,7 @@ local sight: Strike.Sight = { Aiming = false, Zoom = 0, Scoped = false }
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.IgnoreWater = true
+params.CollisionGroup = Ragdoll.HitGroup
 
 local function hooked(context: Types.Context): boolean
 	local character = context.Character()

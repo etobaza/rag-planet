@@ -336,7 +336,7 @@ function FlightService.Start(_self: any)
 	end
 	local accumulator, publish, expiry, peers = 0, 0, 0, 0
 	cleanup:Add(RunService.Heartbeat:Connect(function(dt: number)
-		accumulator = math.min(accumulator + dt, Planet.PhysicsStep * 5)
+		accumulator = math.min(accumulator + dt, Planet.PhysicsStep * 15)
 		publish += dt
 		peers += dt
 		expiry += dt

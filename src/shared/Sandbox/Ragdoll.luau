@@ -27,6 +27,7 @@ export type Rig = {
 	Loose: { [BasePart]: string },
 	LooseParts: Folder?,
 	Group: string?,
+	Riding: string?,
 	Ragdolled: boolean,
 	Tone: number,
 	Legs: number,
@@ -37,6 +38,7 @@ local Ragdoll = {
 	WalkGroup = "SandboxWalk",
 	LooseGroup = "SandboxLoose",
 	CrawlGroup = "SandboxCrawl",
+	HitGroup = "SandboxHit",
 	TorqueScale = 0.2,
 	RiseOffset = 1.1,
 	BuckleKnee = 38,
@@ -228,6 +230,7 @@ function Ragdoll.Build(model: Model): Rig?
 		Groups = {},
 		Loose = {},
 		Group = nil,
+		Riding = nil,
 		Ragdolled = false,
 		Tone = 0,
 		Legs = 1,
@@ -299,10 +302,10 @@ function Ragdoll.Set(rig: Rig, on: boolean)
 			limb.CanCollide = if on then true else rig.Collides[limb] == true
 			if grouped and group then
 				if on then
-					rig.Groups[limb] = limb.CollisionGroup
-					limb.CollisionGroup = group
+					rig.Groups[limb] = if rig.Riding then Ragdoll.WalkGroup else limb.CollisionGroup
+					limb.CollisionGroup = rig.Riding or group
 				elseif rig.Groups[limb] then
-					limb.CollisionGroup = rig.Groups[limb]
+					limb.CollisionGroup = rig.Riding or rig.Groups[limb]
 				end
 			end
 		end
@@ -311,6 +314,21 @@ function Ragdoll.Set(rig: Rig, on: boolean)
 		table.clear(rig.Groups)
 		rig.Humanoid.EvaluateStateMachine = true
 		rig.Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+end
+
+function Ragdoll.Ride(rig: Rig, group: string?)
+	if rig.Riding == group then
+		return
+	end
+	rig.Riding = group
+	for _, part in rig.Model:GetChildren() do
+		if part:IsA("BasePart") and not rig.Loose[part] then
+			part.CollisionGroup = if group
+				then group
+				elseif part ~= rig.Root and rig.Ragdolled and rig.Group then rig.Group
+				else Ragdoll.WalkGroup
+		end
 	end
 end
 
@@ -433,7 +451,7 @@ local function placeBranch(rig: Rig, part: BasePart, offset: CFrame, scale: numb
 		part.Parent = rig.Model
 		if rig.Ragdolled and rig.Group then
 			rig.Groups[part] = group
-			part.CollisionGroup = rig.Group
+			part.CollisionGroup = rig.Riding or rig.Group
 		else
 			part.CollisionGroup = group
 		end

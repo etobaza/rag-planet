@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
+local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
 local InnardParts = require(ReplicatedStorage.Sandbox.InnardParts)
 local Innards = require(ReplicatedStorage.Sandbox.Innards)
 local Theme = require(script.Parent.Parent.Parent.Theme)
@@ -14,9 +15,12 @@ export type Reading = {
 	Anatomy: string,
 }
 
+export type Ping = { Part: string, Stamp: number }
+
 export type Props = {
 	Reading: () -> Reading?,
 	Size: UDim2,
+	Ping: (() -> Ping?)?,
 }
 
 type Piece = { Part: BasePart, Slot: number, Mesh: string, Shown: string }
@@ -27,6 +31,7 @@ type Stage = {
 	Parts: { [string]: BasePart },
 	Pieces: { Piece },
 	Painted: { [string]: string },
+	Base: { [string]: Color3 },
 	Aspect: number,
 	Camera: CFrame,
 }
@@ -43,6 +48,7 @@ local ambient = Color3.fromRGB(205, 205, 205)
 local light = Color3.fromRGB(120, 120, 120)
 local lightDirection = Vector3.new(0, -0.6, 1).Unit
 local hidden = "x"
+local white = Color3.new(1, 1, 1)
 
 local partNames = {
 	"Head",
@@ -186,6 +192,7 @@ local function build(): Stage?
 		Parts = parts,
 		Pieces = {},
 		Painted = {},
+		Base = {},
 		Aspect = aspect,
 		Camera = camera,
 	}
@@ -213,7 +220,8 @@ local function paint(stage: Stage, reading: Reading)
 		local level = if lost then hidden else reading.Parts[name] or "Ok"
 		if stage.Painted[name] ~= level then
 			stage.Painted[name] = level
-			part.Color = partColors[level] or partColors.Ok
+			stage.Base[name] = partColors[level] or partColors.Ok
+			part.Color = stage.Base[name]
 			part.Transparency = if lost then lostFade else 0
 		end
 	end
@@ -236,6 +244,12 @@ local function paint(stage: Stage, reading: Reading)
 		item.Part.Color = InnardParts.Color(slot.Kind, code)
 		item.Part.Transparency = if shown == hidden then 1 else fade(slot, code)
 	end
+end
+
+local function project(stage: Stage, point: Vector3): Vector2
+	local offset = stage.Camera:PointToObjectSpace(point)
+	local half = math.tan(math.rad(fov / 2)) * math.max(-offset.Z, 1e-3)
+	return Vector2.new(0.5 + offset.X / (half * stage.Aspect) * 0.5, 0.5 - offset.Y / half * 0.5)
 end
 
 local function Figure(props: Props): GuiObject
@@ -316,6 +330,49 @@ local function Figure(props: Props): GuiObject
 		drop()
 	end)
 
+	local wave, waveTween = VideRipple.useTween(1, { duration = 0.6, easing = "quadOut" })
+	local pinged = Vide.source(nil :: string?)
+	local ringAt = Vide.source(Vector2.new(0.5, 0.5))
+	local seenPing = 0
+	local flashed: string? = nil
+	local ping = props.Ping
+	if ping then
+		Vide.effect(function()
+			local current = ping()
+			if not current or current.Stamp == seenPing then
+				return
+			end
+			local made = ready()
+			local part = made and made.Parts[current.Part]
+			if made and part then
+				seenPing = current.Stamp
+				ringAt(project(made, part.Position))
+				pinged(current.Part)
+				waveTween:setPosition(0)
+				waveTween:setGoal(1)
+			end
+		end)
+	end
+	Vide.effect(function()
+		local name = pinged()
+		local amount = (1 - wave()) * 0.85
+		local current = stage
+		if not current then
+			return
+		end
+		if flashed and flashed ~= name then
+			local previous = current.Parts[flashed]
+			if previous then
+				previous.Color = current.Base[flashed] or partColors.Ok
+			end
+		end
+		flashed = name
+		local part = name and current.Parts[name]
+		if part and name then
+			part.Color = (current.Base[name] or partColors.Ok):Lerp(white, amount)
+		end
+	end)
+
 	return create("Frame")({
 		Name = "Figure",
 		Size = props.Size,
@@ -325,6 +382,28 @@ local function Figure(props: Props): GuiObject
 			body,
 			bones,
 			organs,
+			create("Frame")({
+				Name = "Ping",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				SizeConstraint = Enum.SizeConstraint.RelativeXX,
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				Visible = function()
+					return wave() < 0.99
+				end,
+				Position = function()
+					local at = ringAt()
+					return UDim2.fromScale(at.X, at.Y)
+				end,
+				Size = function()
+					local span = 0.12 + 0.38 * wave()
+					return UDim2.fromScale(span, span)
+				end,
+				[1] = {
+					create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+					create("UIStroke")({ Color = white, Thickness = 2, Transparency = wave }),
+				},
+			}),
 		},
 	})
 end

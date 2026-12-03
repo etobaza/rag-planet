@@ -39,7 +39,7 @@ local kit: { [string]: Entry } = {
 		Triangles = 6492,
 		Parts = {
 			Acid = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(201, 221, 118),
 				Collide = "None",
 				Center = Vector3.new(0, 0.54, 0),
@@ -1005,7 +1005,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick1 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(151, 69, 51),
 				Collide = "Mesh",
 				Center = Vector3.new(-6, 1, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1013,7 +1013,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick10 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(159, 83, 70),
 				Collide = "Mesh",
 				Center = Vector3.new(-6, 5, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1021,7 +1021,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick11 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(157, 78, 63),
 				Collide = "Mesh",
 				Center = Vector3.new(-2, 5, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1029,7 +1029,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick12 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(168, 81, 58),
 				Collide = "Mesh",
 				Center = Vector3.new(2, 5, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1037,7 +1037,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick13 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(145, 63, 45),
 				Collide = "Mesh",
 				Center = Vector3.new(6, 5, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1045,7 +1045,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick14 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(162, 82, 67),
 				Collide = "Mesh",
 				Center = Vector3.new(-7, 7, 0),
 				Size = Vector3.new(1.998, 1.998, 1.598),
@@ -1053,7 +1053,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick15 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(162, 80, 62),
 				Collide = "Mesh",
 				Center = Vector3.new(-4, 7, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1061,7 +1061,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick16 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(169, 86, 68),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 7, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1069,7 +1069,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick17 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(149, 71, 56),
 				Collide = "Mesh",
 				Center = Vector3.new(4, 7, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1077,7 +1077,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick18 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(143, 61, 43),
 				Collide = "Mesh",
 				Center = Vector3.new(7, 7, 0),
 				Size = Vector3.new(1.998, 1.998, 1.598),
@@ -1085,7 +1085,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick2 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(161, 77, 57),
 				Collide = "Mesh",
 				Center = Vector3.new(-2, 1, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1093,7 +1093,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick3 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(160, 74, 52),
 				Collide = "Mesh",
 				Center = Vector3.new(2, 1, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1101,7 +1101,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick4 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(154, 72, 54),
 				Collide = "Mesh",
 				Center = Vector3.new(6, 1, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1109,7 +1109,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick5 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(155, 71, 50),
 				Collide = "Mesh",
 				Center = Vector3.new(-7, 3, 0),
 				Size = Vector3.new(1.998, 1.998, 1.598),
@@ -1117,7 +1117,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick6 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(141, 60, 44),
 				Collide = "Mesh",
 				Center = Vector3.new(-4, 3, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1125,7 +1125,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick7 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(165, 80, 58),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 3, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1133,7 +1133,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick8 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(145, 61, 42),
 				Collide = "Mesh",
 				Center = Vector3.new(4, 3, 0),
 				Size = Vector3.new(3.998, 1.998, 1.598),
@@ -1141,7 +1141,7 @@ local kit: { [string]: Entry } = {
 			},
 			Wall_Brick9 = {
 				Material = Enum.Material.Brick,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(152, 72, 57),
 				Collide = "Mesh",
 				Center = Vector3.new(7, 3, 0),
 				Size = Vector3.new(1.998, 1.998, 1.598),
@@ -1321,7 +1321,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			TroughWater = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(109, 135, 118),
 				Collide = "None",
 				Center = Vector3.new(10.56, 0.672, 2.02),
@@ -1633,7 +1633,7 @@ local kit: { [string]: Entry } = {
 	},
 	CarWash = {
 		Size = Vector3.new(17.65, 10.88, 39.37),
-		Triangles = 13480,
+		Triangles = 15424,
 		Parts = {
 			Belt = {
 				Material = Enum.Material.Rubber,
@@ -1754,11 +1754,65 @@ local kit: { [string]: Entry } = {
 				Shadow = true,
 				Texture = "StuntMachineAlbedo",
 			},
+			RinseArch = {
+				Material = Enum.Material.Metal,
+				Color = Color3.fromRGB(255, 255, 255),
+				Collide = "None",
+				Center = Vector3.new(0, 4.975, 9.8),
+				Size = Vector3.new(14.62, 8.869, 0.72),
+				Shadow = true,
+				Texture = "StuntMachineAlbedo",
+			},
+			Signal = {
+				Material = Enum.Material.SmoothPlastic,
+				Color = Color3.fromRGB(255, 255, 255),
+				Collide = "None",
+				Center = Vector3.new(-7.81, 8.1, -15.805),
+				Size = Vector3.new(0.92, 1.96, 1.03),
+				Shadow = false,
+				Texture = "StuntMachineAlbedo",
+			},
+			SignalGo = {
+				Material = Enum.Material.SmoothPlastic,
+				Color = Color3.fromRGB(255, 255, 255),
+				Collide = "None",
+				Center = Vector3.new(-7.81, 7.65, -16.12),
+				Size = Vector3.new(0.585, 0.6, 0.12),
+				Shadow = false,
+				Texture = "StuntMachineAlbedo",
+			},
+			SignalStop = {
+				Material = Enum.Material.SmoothPlastic,
+				Color = Color3.fromRGB(255, 255, 255),
+				Collide = "None",
+				Center = Vector3.new(-7.81, 8.55, -16.12),
+				Size = Vector3.new(0.585, 0.6, 0.12),
+				Shadow = false,
+				Texture = "StuntMachineAlbedo",
+			},
+			SoapArch = {
+				Material = Enum.Material.Metal,
+				Color = Color3.fromRGB(255, 255, 255),
+				Collide = "None",
+				Center = Vector3.new(0, 4.975, -10.6),
+				Size = Vector3.new(14.62, 8.869, 0.72),
+				Shadow = true,
+				Texture = "StuntMachineAlbedo",
+			},
 		},
 		Markers = {
+			Air1 = CFrame.new(0, 7.55, 15.37, -1, 0, 0, 0, 0, 1, 0, 1, 0),
+			Air2 = CFrame.new(-3.2, 7.55, 15.37, -0.944, 0, -0.33, -0.33, 0, 0.944, 0, 1, 0),
+			Air3 = CFrame.new(3.2, 7.55, 15.37, -0.944, 0, 0.33, 0.33, 0, 0.944, 0, 1, 0),
 			Control = CFrame.new(7.97, 0, -18.61),
 			In = CFrame.new(0, 0.74, -20.19, -1, 0, 0, 0, 1, 0, 0, 0, -1),
 			Out = CFrame.new(0, 0.74, 20.09, -1, 0, 0, 0, 1, 0, 0, 0, -1),
+			Rinse1 = CFrame.new(0, 8.6, 9.8, -1, 0, 0, 0, 0, 1, 0, 1, 0),
+			Rinse2 = CFrame.new(-6.4, 4, 9.8, 0, 0.243, -0.97, 0, 0.97, 0.243, 1, 0, 0),
+			Rinse3 = CFrame.new(6.4, 4, 9.8, 0, -0.243, 0.97, 0, 0.97, 0.243, -1, 0, 0),
+			Soap1 = CFrame.new(0, 8.6, -10.6, -1, 0, 0, 0, 0, 1, 0, 1, 0),
+			Soap2 = CFrame.new(-6.4, 4, -10.6, 0, 0.243, -0.97, 0, 0.97, 0.243, 1, 0, 0),
+			Soap3 = CFrame.new(6.4, 4, -10.6, 0, -0.243, 0.97, 0, 0.97, 0.243, -1, 0, 0),
 		},
 		Boxes = {
 			{ Owner = "Foundation", CFrame = CFrame.new(0, 0.22, 0), Size = Vector3.new(17.55, 0.45, 39.29) },
@@ -3205,7 +3259,7 @@ local kit: { [string]: Entry } = {
 		Parts = {
 			Panel_Panel1 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(176, 173, 165),
 				Collide = "Mesh",
 				Center = Vector3.new(-6.297, 1.811, 0),
 				Size = Vector3.new(4.204, 3.621, 1.798),
@@ -3213,7 +3267,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel10 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(179, 175, 166),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.743, 6.433, 0),
 				Size = Vector3.new(5.375, 3.521, 1.798),
@@ -3221,7 +3275,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel11 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(178, 173, 163),
 				Collide = "Mesh",
 				Center = Vector3.new(2.497, 6.408, 0),
 				Size = Vector3.new(5.129, 4.323, 1.798),
@@ -3229,7 +3283,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel12 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(178, 175, 167),
 				Collide = "Mesh",
 				Center = Vector3.new(6.711, 6.727, 0),
 				Size = Vector3.new(3.376, 2.936, 1.798),
@@ -3237,7 +3291,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel13 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(177, 173, 164),
 				Collide = "Mesh",
 				Center = Vector3.new(-6.141, 8.431, 0),
 				Size = Vector3.new(4.516, 3.135, 1.798),
@@ -3245,7 +3299,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel14 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(179, 176, 167),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.136, 8.888, 0),
 				Size = Vector3.new(3.629, 2.222, 1.798),
@@ -3253,7 +3307,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel15 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(180, 177, 169),
 				Collide = "Mesh",
 				Center = Vector3.new(2.004, 8.516, 0),
 				Size = Vector3.new(4.787, 2.966, 1.798),
@@ -3261,7 +3315,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel16 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(177, 173, 165),
 				Collide = "Mesh",
 				Center = Vector3.new(6.315, 8.508, 0),
 				Size = Vector3.new(4.168, 2.981, 1.798),
@@ -3269,7 +3323,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel2 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(176, 172, 163),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.022, 1.5, 0),
 				Size = Vector3.new(4.412, 2.998, 1.798),
@@ -3277,7 +3331,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel3 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(177, 173, 163),
 				Collide = "Mesh",
 				Center = Vector3.new(1.338, 1.178, 0),
 				Size = Vector3.new(3.934, 2.354, 1.798),
@@ -3285,7 +3339,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel4 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(175, 172, 164),
 				Collide = "Mesh",
 				Center = Vector3.new(5.851, 1.746, 0),
 				Size = Vector3.new(5.096, 3.49, 1.798),
@@ -3293,7 +3347,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel5 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(179, 175, 165),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.856, 3.137, 0),
 				Size = Vector3.new(4.112, 4.864, 1.798),
@@ -3301,7 +3355,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel6 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(182, 177, 167),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.042, 3.837, 0),
 				Size = Vector3.new(3.706, 3.672, 1.798),
@@ -3309,7 +3363,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel7 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(179, 175, 166),
 				Collide = "Mesh",
 				Center = Vector3.new(1.971, 4.127, 0),
 				Size = Vector3.new(4.84, 4.188, 1.798),
@@ -3317,7 +3371,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel8 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(176, 172, 163),
 				Collide = "Mesh",
 				Center = Vector3.new(6.377, 3.199, 0),
 				Size = Vector3.new(4.043, 4.191, 1.798),
@@ -3325,7 +3379,7 @@ local kit: { [string]: Entry } = {
 			},
 			Panel_Panel9 = {
 				Material = Enum.Material.Concrete,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(181, 177, 168),
 				Collide = "Mesh",
 				Center = Vector3.new(-6.78, 6.327, 0),
 				Size = Vector3.new(3.237, 5.553, 1.798),
@@ -3483,7 +3537,7 @@ local kit: { [string]: Entry } = {
 				Texture = "CrashCarAlbedo",
 			},
 			FrontGlass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(205, 222, 230),
 				Collide = "None",
 				Center = Vector3.new(0, 5.121, -2.312),
@@ -3492,7 +3546,7 @@ local kit: { [string]: Entry } = {
 				Transparency = 0.49,
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(205, 222, 230),
 				Collide = "None",
 				Center = Vector3.new(0.001, 5.032, 1.024),
@@ -3830,7 +3884,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Water = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(141, 144, 93),
 				Collide = "None",
 				Center = Vector3.new(0, -2.2, 0),
@@ -5145,6 +5199,412 @@ local kit: { [string]: Entry } = {
 				Size = Vector3.new(7.831, 0.31, 2.402),
 			},
 			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					27.136,
+					-5.12,
+					3.638,
+					0,
+					0.988,
+					-0.156,
+					0.001,
+					-0.156,
+					-0.988,
+					-1,
+					0,
+					-0.001
+				),
+				Size = Vector3.new(7.408, 1.6, 7.016),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(27.369, -5.12, 9.486, 0, 1, -0.004, 0.001, -0.004, -1, -1, 0, -0.001),
+				Size = Vector3.new(4.6, 1.6, 6.94),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					26.111,
+					-5.12,
+					13.98,
+					0,
+					0.999,
+					-0.048,
+					0.032,
+					-0.048,
+					-0.998,
+					-1,
+					-0.002,
+					-0.032
+				),
+				Size = Vector3.new(5.333, 1.6, 6.95),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					19.407,
+					-5.12,
+					18.233,
+					0,
+					0.992,
+					-0.125,
+					0.146,
+					-0.124,
+					-0.982,
+					-0.989,
+					-0.018,
+					-0.144
+				),
+				Size = Vector3.new(11.652, 1.6, 7.055),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					10.503,
+					-5.12,
+					21.293,
+					-0.897,
+					-0.427,
+					-0.116,
+					0,
+					0.262,
+					-0.965,
+					0.442,
+					-0.866,
+					-0.235
+				),
+				Size = Vector3.new(7.189, 1.6, 7.162),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					3.544,
+					-5.12,
+					22.833,
+					-0.988,
+					-0.148,
+					-0.039,
+					0,
+					0.255,
+					-0.967,
+					0.153,
+					-0.956,
+					-0.252
+				),
+				Size = Vector3.new(7.171, 1.6, 7.15),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-3.315,
+					-5.12,
+					21.99,
+					-0.989,
+					0.144,
+					0.037,
+					0,
+					0.246,
+					-0.969,
+					-0.149,
+					-0.959,
+					-0.243
+				),
+				Size = Vector3.new(7.163, 1.6, 7.134),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-10.228,
+					-5.12,
+					20.353,
+					-0.894,
+					0.435,
+					0.113,
+					0,
+					0.251,
+					-0.968,
+					-0.449,
+					-0.865,
+					-0.225
+				),
+				Size = Vector3.new(7.247, 1.6, 7.144),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-17.322,
+					-5.12,
+					18.799,
+					-0.735,
+					0.65,
+					0.19,
+					0,
+					0.281,
+					-0.96,
+					-0.678,
+					-0.706,
+					-0.206
+				),
+				Size = Vector3.new(7.516, 1.6, 7.197),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-22.786,
+					-5.12,
+					14.814,
+					-0.545,
+					0.8,
+					0.249,
+					0,
+					0.298,
+					-0.955,
+					-0.838,
+					-0.52,
+					-0.162
+				),
+				Size = Vector3.new(6.836, 1.6, 7.231),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-25.788,
+					-5.12,
+					9.078,
+					-0.332,
+					0.9,
+					0.282,
+					0,
+					0.299,
+					-0.954,
+					-0.943,
+					-0.317,
+					-0.099
+				),
+				Size = Vector3.new(6.395, 1.6, 7.235),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-25.888,
+					-5.12,
+					3.055,
+					-0.117,
+					0.952,
+					0.284,
+					0,
+					0.286,
+					-0.958,
+					-0.993,
+					-0.112,
+					-0.034
+				),
+				Size = Vector3.new(6.494, 1.6, 7.208),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-25.262,
+					-5.12,
+					-2.79,
+					0.087,
+					0.969,
+					0.231,
+					0,
+					0.232,
+					-0.973,
+					-0.996,
+					0.084,
+					0.02
+				),
+				Size = Vector3.new(5.722, 1.6, 7.112),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-26.463,
+					-5.12,
+					-9.238,
+					0,
+					0.996,
+					0.094,
+					-0.021,
+					0.094,
+					-0.995,
+					-1,
+					-0.002,
+					0.021
+				),
+				Size = Vector3.new(7.657, 1.6, 6.969),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(-27.32, -5.12, -15.071, 0, 1, 0, 0, 0, -1, -1, 0, 0),
+				Size = Vector3.new(4.555, 1.6, 6.94),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-20.878,
+					-5.12,
+					-19.161,
+					0,
+					0.997,
+					0.082,
+					-0.12,
+					0.081,
+					-0.989,
+					-0.993,
+					-0.01,
+					0.119
+				),
+				Size = Vector3.new(13.464, 1.6, 7.005),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-10.602,
+					-5.12,
+					-21.145,
+					0.894,
+					0.433,
+					0.117,
+					0,
+					0.261,
+					-0.965,
+					-0.448,
+					0.863,
+					0.233
+				),
+				Size = Vector3.new(7.688, 1.6, 7.16),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					-3.395,
+					-5.12,
+					-20.91,
+					0.987,
+					0.156,
+					0.038,
+					0,
+					0.234,
+					-0.972,
+					-0.16,
+					0.96,
+					0.231
+				),
+				Size = Vector3.new(6.836, 1.6, 7.116),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					3.625,
+					-5.12,
+					-21.753,
+					0.986,
+					-0.159,
+					-0.04,
+					0,
+					0.244,
+					-0.97,
+					0.164,
+					0.957,
+					0.24
+				),
+				Size = Vector3.new(7.636, 1.6, 7.131),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					10.877,
+					-5.12,
+					-22.085,
+					0.897,
+					-0.425,
+					-0.12,
+					0,
+					0.271,
+					-0.963,
+					0.442,
+					0.864,
+					0.243
+				),
+				Size = Vector3.new(7.507, 1.6, 7.178),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					17.467,
+					-5.12,
+					-19.212,
+					0.74,
+					-0.645,
+					-0.192,
+					0,
+					0.285,
+					-0.959,
+					0.673,
+					0.709,
+					0.211
+				),
+				Size = Vector3.new(7.245, 1.6, 7.206),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					22.297,
+					-5.12,
+					-14.441,
+					0.544,
+					-0.803,
+					-0.244,
+					0,
+					0.291,
+					-0.957,
+					0.839,
+					0.52,
+					0.158
+				),
+				Size = Vector3.new(6.677, 1.6, 7.218),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					24.419,
+					-5.12,
+					-8.625,
+					0.333,
+					-0.904,
+					-0.268,
+					0,
+					0.284,
+					-0.959,
+					0.943,
+					0.319,
+					0.095
+				),
+				Size = Vector3.new(6.32, 1.6, 7.204),
+			},
+			{
+				Owner = "Banks",
+				CFrame = CFrame.new(
+					25.774,
+					-5.12,
+					-2.756,
+					0.106,
+					-0.953,
+					-0.283,
+					0,
+					0.285,
+					-0.959,
+					0.994,
+					0.102,
+					0.03
+				),
+				Size = Vector3.new(6.048, 1.6, 7.205),
+			},
+			{
 				Owner = "Slate",
 				CFrame = CFrame.new(-25.895, -0.007, -25.131, 0.98, 0, 0.199, 0, 1, 0, -0.199, 0, 0.98),
 				Size = Vector3.new(4.402, 2.283, 2.668),
@@ -5509,7 +5969,7 @@ local kit: { [string]: Entry } = {
 				Texture = "PoolTileAlbedo",
 			},
 			Water = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(122, 198, 221),
 				Collide = "None",
 				Center = Vector3.new(0, -1.4, 0),
@@ -5927,7 +6387,7 @@ local kit: { [string]: Entry } = {
 		Triangles = 3576,
 		Parts = {
 			Door = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(1.53, 5.28, -6.06),
@@ -5940,7 +6400,7 @@ local kit: { [string]: Entry } = {
 				Range = 3.08,
 			},
 			DoorLeft = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(-1.53, 5.28, -6.1),
@@ -5971,7 +6431,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "None",
 				Center = Vector3.new(0, 6.525, -0.028),
@@ -7377,7 +7837,7 @@ local kit: { [string]: Entry } = {
 				Shadow = false,
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "None",
 				Center = Vector3.new(0, 5.2, -6.125),
@@ -8067,7 +8527,7 @@ local kit: { [string]: Entry } = {
 				Shadow = false,
 			},
 			Lantern = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "None",
 				Center = Vector3.new(0, 29.15, 0),
@@ -8215,7 +8675,7 @@ local kit: { [string]: Entry } = {
 				Texture = "OldCarAlbedo",
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(132, 150, 142),
 				Collide = "Boxes",
 				Center = Vector3.new(-0.194, 4.951, 0.859),
@@ -8817,7 +9277,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(0, 7.975, 0),
@@ -10965,7 +11425,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Drum = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(0, 5.235, 0),
@@ -10996,7 +11456,7 @@ local kit: { [string]: Entry } = {
 				Range = 0,
 			},
 			Wings = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(0, 5.28, 0),
@@ -11308,7 +11768,7 @@ local kit: { [string]: Entry } = {
 				Texture = "RocketRideAlbedo",
 			},
 			Window = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(255, 255, 255),
 				Collide = "None",
 				Center = Vector3.new(0, 13.43, -2.828),
@@ -11819,7 +12279,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(139, 190, 194),
 				Collide = "None",
 				Center = Vector3.new(0, 8.89, 0),
@@ -11891,7 +12351,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Water = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(114, 183, 190),
 				Collide = "None",
 				Center = Vector3.new(0, 14.6, 0),
@@ -12935,7 +13395,7 @@ local kit: { [string]: Entry } = {
 				Shadow = true,
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Boxes",
 				Center = Vector3.new(5.919, 4.6, -2.6),
@@ -13024,7 +13484,7 @@ local kit: { [string]: Entry } = {
 		Parts = {
 			Back_Board1 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(128, 146, 118),
 				Collide = "Mesh",
 				Center = Vector3.new(-7.38, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13032,7 +13492,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board10 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(121, 137, 106),
 				Collide = "Mesh",
 				Center = Vector3.new(7.38, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13040,7 +13500,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board2 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(128, 145, 115),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.74, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13048,7 +13508,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board3 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(118, 135, 107),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.1, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13056,7 +13516,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board4 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(115, 129, 97),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.46, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13064,7 +13524,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board5 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(117, 131, 99),
 				Collide = "Mesh",
 				Center = Vector3.new(-0.82, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13072,7 +13532,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board6 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(117, 134, 105),
 				Collide = "Mesh",
 				Center = Vector3.new(0.82, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13080,7 +13540,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board7 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(122, 136, 105),
 				Collide = "Mesh",
 				Center = Vector3.new(2.46, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13088,7 +13548,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board8 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(121, 137, 108),
 				Collide = "Mesh",
 				Center = Vector3.new(4.1, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13096,7 +13556,7 @@ local kit: { [string]: Entry } = {
 			},
 			Back_Board9 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(120, 136, 107),
 				Collide = "Mesh",
 				Center = Vector3.new(5.74, 4.2, 6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13288,7 +13748,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board1 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(114, 131, 102),
 				Collide = "Mesh",
 				Center = Vector3.new(-7.38, 4.2, -6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13296,7 +13756,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board10 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(127, 140, 107),
 				Collide = "Mesh",
 				Center = Vector3.new(5.644, 1.9, -6.85),
 				Size = Vector3.new(1.702, 2.998, 0.298),
@@ -13304,7 +13764,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board11 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(119, 135, 104),
 				Collide = "Mesh",
 				Center = Vector3.new(5.644, 6.9, -6.85),
 				Size = Vector3.new(1.702, 2.198, 0.298),
@@ -13312,7 +13772,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board12 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(120, 136, 106),
 				Collide = "Mesh",
 				Center = Vector3.new(7.348, 4.2, -6.85),
 				Size = Vector3.new(1.702, 7.598, 0.298),
@@ -13320,7 +13780,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board2 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(112, 131, 104),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.74, 4.2, -6.85),
 				Size = Vector3.new(1.638, 7.598, 0.298),
@@ -13328,7 +13788,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board3 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(126, 141, 111),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.153, 7.6, -6.85),
 				Size = Vector3.new(1.531, 0.798, 0.298),
@@ -13336,7 +13796,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board4 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(122, 141, 113),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.62, 7.6, -6.85),
 				Size = Vector3.new(1.531, 0.798, 0.298),
@@ -13344,7 +13804,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board5 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(127, 144, 114),
 				Collide = "Mesh",
 				Center = Vector3.new(-1.087, 7.6, -6.85),
 				Size = Vector3.new(1.531, 0.798, 0.298),
@@ -13352,7 +13812,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board6 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 137, 105),
 				Collide = "Mesh",
 				Center = Vector3.new(0.532, 4.2, -6.85),
 				Size = Vector3.new(1.702, 7.598, 0.298),
@@ -13360,7 +13820,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board7 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 136, 103),
 				Collide = "Mesh",
 				Center = Vector3.new(2.236, 4.2, -6.85),
 				Size = Vector3.new(1.702, 7.598, 0.298),
@@ -13368,7 +13828,7 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board8 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(117, 131, 99),
 				Collide = "Mesh",
 				Center = Vector3.new(3.94, 1.9, -6.85),
 				Size = Vector3.new(1.702, 2.998, 0.298),
@@ -13376,14 +13836,14 @@ local kit: { [string]: Entry } = {
 			},
 			Front_Board9 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 142, 116),
 				Collide = "Mesh",
 				Center = Vector3.new(3.94, 6.9, -6.85),
 				Size = Vector3.new(1.702, 2.198, 0.298),
 				Shadow = false,
 			},
 			Glass_Glass1 = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Mesh",
 				Center = Vector3.new(4.792, 4.6, -6.8),
@@ -13392,7 +13852,7 @@ local kit: { [string]: Entry } = {
 				Transparency = 0.4,
 			},
 			Glass_Glass2 = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "Mesh",
 				Center = Vector3.new(8.8, 4.6, 0),
@@ -13402,7 +13862,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board1 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(124, 141, 112),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.123, -5.425),
 				Size = Vector3.new(0.298, 9.444, 1.548),
@@ -13410,7 +13870,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board2 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 138, 107),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.511, -3.875),
 				Size = Vector3.new(0.298, 10.219, 1.548),
@@ -13418,7 +13878,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board3 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(127, 144, 116),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.898, -2.325),
 				Size = Vector3.new(0.298, 10.994, 1.548),
@@ -13426,7 +13886,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board4 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(126, 142, 111),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 6.21, -0.775),
 				Size = Vector3.new(0.298, 11.619, 1.548),
@@ -13434,7 +13894,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board5 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(120, 135, 105),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 6.21, 0.775),
 				Size = Vector3.new(0.298, 11.619, 1.548),
@@ -13442,7 +13902,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board6 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(120, 135, 104),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.898, 2.325),
 				Size = Vector3.new(0.298, 10.994, 1.548),
@@ -13450,7 +13910,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board7 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(129, 147, 119),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.511, 3.875),
 				Size = Vector3.new(0.298, 10.219, 1.548),
@@ -13458,7 +13918,7 @@ local kit: { [string]: Entry } = {
 			},
 			Left_Board8 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(127, 141, 109),
 				Collide = "Mesh",
 				Center = Vector3.new(-8.85, 5.123, 5.425),
 				Size = Vector3.new(0.298, 9.444, 1.548),
@@ -13466,7 +13926,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board1 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(120, 133, 100),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.123, -5.425),
 				Size = Vector3.new(0.298, 9.444, 1.548),
@@ -13474,7 +13934,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board10 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 136, 103),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.123, 5.425),
 				Size = Vector3.new(0.298, 9.444, 1.548),
@@ -13482,7 +13942,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board2 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(128, 146, 117),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.511, -3.875),
 				Size = Vector3.new(0.298, 10.219, 1.548),
@@ -13490,7 +13950,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board3 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(114, 130, 100),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.898, -2.325),
 				Size = Vector3.new(0.298, 10.994, 1.548),
@@ -13498,7 +13958,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board4 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(121, 137, 108),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 1.9, -0.775),
 				Size = Vector3.new(0.298, 2.998, 1.548),
@@ -13506,7 +13966,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board5 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(114, 131, 102),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 8.911, -0.775),
 				Size = Vector3.new(0.298, 6.219, 1.548),
@@ -13514,7 +13974,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board6 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(122, 138, 108),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 1.9, 0.775),
 				Size = Vector3.new(0.298, 2.998, 1.548),
@@ -13522,7 +13982,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board7 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(119, 136, 106),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 8.911, 0.775),
 				Size = Vector3.new(0.298, 6.219, 1.548),
@@ -13530,7 +13990,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board8 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(126, 140, 109),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.898, 2.325),
 				Size = Vector3.new(0.298, 10.994, 1.548),
@@ -13538,7 +13998,7 @@ local kit: { [string]: Entry } = {
 			},
 			Right_Board9 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(123, 142, 115),
 				Collide = "Mesh",
 				Center = Vector3.new(8.85, 5.511, 3.875),
 				Size = Vector3.new(0.298, 10.219, 1.548),
@@ -13546,7 +14006,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofBack_Shingle1 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(82, 63, 57),
 				Collide = "Mesh",
 				Center = Vector3.new(-7.2, 10.289, 4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13554,7 +14014,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofBack_Shingle2 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(90, 71, 64),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.4, 10.289, 4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13562,7 +14022,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofBack_Shingle3 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(85, 69, 64),
 				Collide = "Mesh",
 				Center = Vector3.new(2.4, 10.289, 4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13570,7 +14030,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofBack_Shingle4 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(82, 62, 54),
 				Collide = "Mesh",
 				Center = Vector3.new(7.2, 10.289, 4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13578,7 +14038,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofFront_Shingle1 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(89, 71, 66),
 				Collide = "Mesh",
 				Center = Vector3.new(-7.2, 10.289, -4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13586,7 +14046,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofFront_Shingle2 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(82, 64, 57),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.4, 10.289, -4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13594,7 +14054,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofFront_Shingle3 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(85, 69, 64),
 				Collide = "Mesh",
 				Center = Vector3.new(2.4, 10.289, -4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13602,7 +14062,7 @@ local kit: { [string]: Entry } = {
 			},
 			RoofFront_Shingle4 = {
 				Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(84, 67, 61),
 				Collide = "Mesh",
 				Center = Vector3.new(7.2, 10.289, -4.1),
 				Size = Vector3.new(4.798, 4.133, 7.598),
@@ -13842,7 +14302,7 @@ local kit: { [string]: Entry } = {
 				Shadow = true,
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(172, 208, 222),
 				Collide = "None",
 				Center = Vector3.new(1.7, 4.4, -4.185),
@@ -15610,7 +16070,7 @@ local kit: { [string]: Entry } = {
 		Parts = {
 			Storey1_Stone1 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(152, 152, 147),
 				Collide = "Mesh",
 				Center = Vector3.new(3.829, 2, 3.829),
 				Size = Vector3.new(3.982, 3.998, 3.982),
@@ -15618,7 +16078,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone10 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(164, 153, 138),
 				Collide = "Mesh",
 				Center = Vector3.new(3.783, 6, -3.783),
 				Size = Vector3.new(3.944, 3.998, 3.944),
@@ -15626,7 +16086,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone11 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(149, 142, 132),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.783, 6, -3.783),
 				Size = Vector3.new(3.944, 3.998, 3.944),
@@ -15634,7 +16094,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone12 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(158, 155, 148),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.273, 6, 0),
 				Size = Vector3.new(1.805, 3.998, 4.766),
@@ -15642,7 +16102,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone13 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 138, 127),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.783, 6, 3.783),
 				Size = Vector3.new(3.944, 3.998, 3.944),
@@ -15650,7 +16110,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone14 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(149, 144, 135),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 6, 5.273),
 				Size = Vector3.new(4.766, 3.998, 1.805),
@@ -15658,7 +16118,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone15 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(150, 146, 138),
 				Collide = "Mesh",
 				Center = Vector3.new(2.178, 10, 4.728),
 				Size = Vector3.new(4.354, 3.998, 2.863),
@@ -15666,7 +16126,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone16 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 141, 131),
 				Collide = "Mesh",
 				Center = Vector3.new(4.728, 10, 2.178),
 				Size = Vector3.new(2.863, 3.998, 4.354),
@@ -15674,7 +16134,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone17 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(153, 152, 147),
 				Collide = "Mesh",
 				Center = Vector3.new(4.728, 10, -2.178),
 				Size = Vector3.new(2.863, 3.998, 4.354),
@@ -15682,7 +16142,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone18 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(144, 138, 129),
 				Collide = "Mesh",
 				Center = Vector3.new(2.178, 10, -4.728),
 				Size = Vector3.new(4.354, 3.998, 2.863),
@@ -15690,7 +16150,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone19 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(134, 134, 130),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.178, 10, -4.728),
 				Size = Vector3.new(4.354, 3.998, 2.863),
@@ -15698,7 +16158,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone2 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(143, 135, 123),
 				Collide = "Mesh",
 				Center = Vector3.new(5.34, 2, 0),
 				Size = Vector3.new(1.81, 3.998, 4.82),
@@ -15706,7 +16166,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone20 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(155, 146, 133),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.728, 10, -2.178),
 				Size = Vector3.new(2.863, 3.998, 4.354),
@@ -15714,7 +16174,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone21 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(159, 150, 137),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.728, 10, 2.178),
 				Size = Vector3.new(2.863, 3.998, 4.354),
@@ -15722,7 +16182,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone22 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(158, 155, 149),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.178, 10, 4.728),
 				Size = Vector3.new(4.354, 3.998, 2.863),
@@ -15730,7 +16190,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone3 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(156, 146, 133),
 				Collide = "Mesh",
 				Center = Vector3.new(3.829, 2, -3.829),
 				Size = Vector3.new(3.982, 3.998, 3.982),
@@ -15738,7 +16198,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone4 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(152, 148, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.829, 2, -3.829),
 				Size = Vector3.new(3.982, 3.998, 3.982),
@@ -15746,7 +16206,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone5 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(136, 128, 115),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.34, 2, 0),
 				Size = Vector3.new(1.81, 3.998, 4.82),
@@ -15754,7 +16214,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone6 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(158, 154, 147),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.829, 2, 3.829),
 				Size = Vector3.new(3.982, 3.998, 3.982),
@@ -15762,7 +16222,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone7 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(140, 135, 126),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 2, 5.34),
 				Size = Vector3.new(4.82, 3.998, 1.81),
@@ -15770,7 +16230,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone8 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(138, 136, 130),
 				Collide = "Mesh",
 				Center = Vector3.new(3.783, 6, 3.783),
 				Size = Vector3.new(3.944, 3.998, 3.944),
@@ -15778,7 +16238,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey1_Stone9 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(141, 139, 134),
 				Collide = "Mesh",
 				Center = Vector3.new(5.273, 6, 0),
 				Size = Vector3.new(1.805, 3.998, 4.766),
@@ -15786,7 +16246,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone1 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(143, 132, 116),
 				Collide = "Mesh",
 				Center = Vector3.new(3.692, 14, 3.692),
 				Size = Vector3.new(3.868, 3.998, 3.868),
@@ -15794,7 +16254,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone10 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(138, 134, 127),
 				Collide = "Mesh",
 				Center = Vector3.new(4.608, 18, 2.128),
 				Size = Vector3.new(2.822, 3.998, 4.255),
@@ -15802,7 +16262,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone11 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(154, 147, 135),
 				Collide = "Mesh",
 				Center = Vector3.new(4.608, 18, -2.128),
 				Size = Vector3.new(2.822, 3.998, 4.255),
@@ -15810,7 +16270,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone12 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(152, 152, 148),
 				Collide = "Mesh",
 				Center = Vector3.new(2.128, 18, -4.608),
 				Size = Vector3.new(4.255, 3.998, 2.822),
@@ -15818,7 +16278,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone13 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(139, 132, 121),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.128, 18, -4.608),
 				Size = Vector3.new(4.255, 3.998, 2.822),
@@ -15826,7 +16286,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone14 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(159, 152, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.608, 18, -2.128),
 				Size = Vector3.new(2.822, 3.998, 4.255),
@@ -15834,7 +16294,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone15 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(137, 135, 129),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.608, 18, 2.128),
 				Size = Vector3.new(2.822, 3.998, 4.255),
@@ -15842,7 +16302,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone16 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(160, 152, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.128, 18, 4.608),
 				Size = Vector3.new(4.255, 3.998, 2.822),
@@ -15850,7 +16310,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone17 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 134, 118),
 				Collide = "Mesh",
 				Center = Vector3.new(3.6, 22, 3.6),
 				Size = Vector3.new(3.792, 3.998, 3.792),
@@ -15858,7 +16318,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone18 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(148, 147, 143),
 				Collide = "Mesh",
 				Center = Vector3.new(5.005, 22, 0),
 				Size = Vector3.new(1.786, 3.998, 4.552),
@@ -15866,7 +16326,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone19 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(167, 156, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(3.6, 22, -3.6),
 				Size = Vector3.new(3.792, 3.998, 3.792),
@@ -15874,7 +16334,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone2 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(156, 145, 129),
 				Collide = "Mesh",
 				Center = Vector3.new(5.139, 14, 0),
 				Size = Vector3.new(1.795, 3.998, 4.659),
@@ -15882,7 +16342,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone20 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(156, 153, 146),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 22, -5.005),
 				Size = Vector3.new(4.552, 3.998, 1.786),
@@ -15890,7 +16350,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone21 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(135, 129, 119),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.6, 22, -3.6),
 				Size = Vector3.new(3.792, 3.998, 3.792),
@@ -15898,7 +16358,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone22 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(156, 150, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.005, 22, 0),
 				Size = Vector3.new(1.786, 3.998, 4.552),
@@ -15906,7 +16366,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone23 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(150, 148, 142),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.6, 22, 3.6),
 				Size = Vector3.new(3.792, 3.998, 3.792),
@@ -15914,7 +16374,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone24 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(145, 141, 133),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 22, 5.005),
 				Size = Vector3.new(4.552, 3.998, 1.786),
@@ -15922,7 +16382,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone3 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(152, 151, 147),
 				Collide = "Mesh",
 				Center = Vector3.new(3.692, 14, -3.692),
 				Size = Vector3.new(3.868, 3.998, 3.868),
@@ -15930,7 +16390,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone4 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(150, 149, 144),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 14, -5.139),
 				Size = Vector3.new(4.659, 3.998, 1.795),
@@ -15938,7 +16398,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone5 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(158, 148, 134),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.692, 14, -3.692),
 				Size = Vector3.new(3.868, 3.998, 3.868),
@@ -15946,7 +16406,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone6 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(141, 135, 125),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.139, 14, 0),
 				Size = Vector3.new(1.795, 3.998, 4.659),
@@ -15954,7 +16414,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone7 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 137, 123),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.692, 14, 3.692),
 				Size = Vector3.new(3.868, 3.998, 3.868),
@@ -15962,7 +16422,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone8 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(145, 137, 125),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 14, 5.139),
 				Size = Vector3.new(4.659, 3.998, 1.795),
@@ -15970,7 +16430,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey2_Stone9 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(161, 160, 155),
 				Collide = "Mesh",
 				Center = Vector3.new(2.128, 18, 4.608),
 				Size = Vector3.new(4.255, 3.998, 2.822),
@@ -15978,7 +16438,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone1 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(157, 151, 140),
 				Collide = "Mesh",
 				Center = Vector3.new(2.079, 26, 4.489),
 				Size = Vector3.new(4.156, 3.998, 2.781),
@@ -15986,7 +16446,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone10 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(159, 154, 145),
 				Collide = "Mesh",
 				Center = Vector3.new(4.871, 30, 0),
 				Size = Vector3.new(1.776, 3.998, 4.445),
@@ -15994,7 +16454,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone11 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(149, 144, 135),
 				Collide = "Mesh",
 				Center = Vector3.new(3.509, 30, -3.509),
 				Size = Vector3.new(3.716, 3.998, 3.716),
@@ -16002,7 +16462,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone12 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(145, 140, 132),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 30, -4.871),
 				Size = Vector3.new(4.445, 3.998, 1.776),
@@ -16010,7 +16470,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone13 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(161, 149, 134),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.509, 30, -3.509),
 				Size = Vector3.new(3.716, 3.998, 3.716),
@@ -16018,7 +16478,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone14 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 136, 122),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.871, 30, 0),
 				Size = Vector3.new(1.776, 3.998, 4.445),
@@ -16026,7 +16486,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone15 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(154, 145, 131),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.509, 30, 3.509),
 				Size = Vector3.new(3.716, 3.998, 3.716),
@@ -16034,7 +16494,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone16 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 141, 132),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 30, 4.871),
 				Size = Vector3.new(4.445, 3.998, 1.776),
@@ -16042,7 +16502,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone17 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(163, 156, 145),
 				Collide = "Mesh",
 				Center = Vector3.new(2.213, 32.6, 4.654),
 				Size = Vector3.new(4.425, 1.198, 3.21),
@@ -16050,7 +16510,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone18 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(153, 149, 142),
 				Collide = "Mesh",
 				Center = Vector3.new(4.654, 32.6, 2.213),
 				Size = Vector3.new(3.21, 1.198, 4.425),
@@ -16058,7 +16518,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone19 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(147, 138, 126),
 				Collide = "Mesh",
 				Center = Vector3.new(4.654, 32.6, -2.213),
 				Size = Vector3.new(3.21, 1.198, 4.425),
@@ -16066,7 +16526,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone2 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(133, 127, 117),
 				Collide = "Mesh",
 				Center = Vector3.new(4.489, 26, 2.079),
 				Size = Vector3.new(2.781, 3.998, 4.156),
@@ -16074,7 +16534,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone20 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(162, 155, 144),
 				Collide = "Mesh",
 				Center = Vector3.new(2.213, 32.6, -4.654),
 				Size = Vector3.new(4.425, 1.198, 3.21),
@@ -16082,7 +16542,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone21 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(141, 135, 124),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.213, 32.6, -4.654),
 				Size = Vector3.new(4.425, 1.198, 3.21),
@@ -16090,7 +16550,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone22 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(154, 151, 144),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.654, 32.6, -2.213),
 				Size = Vector3.new(3.21, 1.198, 4.425),
@@ -16098,7 +16558,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone23 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(137, 135, 129),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.654, 32.6, 2.213),
 				Size = Vector3.new(3.21, 1.198, 4.425),
@@ -16106,7 +16566,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone24 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(167, 157, 143),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.213, 32.6, 4.654),
 				Size = Vector3.new(4.425, 1.198, 3.21),
@@ -16114,7 +16574,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone25 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(161, 158, 151),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 34.1, 5.562),
 				Size = Vector3.new(3.238, 1.798, 1.347),
@@ -16122,7 +16582,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone26 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(134, 133, 129),
 				Collide = "Mesh",
 				Center = Vector3.new(5.562, 34.1, 0),
 				Size = Vector3.new(1.347, 1.798, 3.238),
@@ -16130,7 +16590,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone27 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(165, 155, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(0, 34.1, -5.562),
 				Size = Vector3.new(3.238, 1.798, 1.347),
@@ -16138,7 +16598,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone28 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(146, 142, 134),
 				Collide = "Mesh",
 				Center = Vector3.new(-5.562, 34.1, 0),
 				Size = Vector3.new(1.347, 1.798, 3.238),
@@ -16146,7 +16606,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone3 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(160, 151, 138),
 				Collide = "Mesh",
 				Center = Vector3.new(4.489, 26, -2.079),
 				Size = Vector3.new(2.781, 3.998, 4.156),
@@ -16154,7 +16614,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone4 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(156, 150, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(2.079, 26, -4.489),
 				Size = Vector3.new(4.156, 3.998, 2.781),
@@ -16162,7 +16622,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone5 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(166, 161, 151),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.079, 26, -4.489),
 				Size = Vector3.new(4.156, 3.998, 2.781),
@@ -16170,7 +16630,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone6 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(131, 128, 121),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.489, 26, -2.079),
 				Size = Vector3.new(2.781, 3.998, 4.156),
@@ -16178,7 +16638,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone7 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(148, 145, 139),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.489, 26, 2.079),
 				Size = Vector3.new(2.781, 3.998, 4.156),
@@ -16186,7 +16646,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone8 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(166, 157, 145),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.079, 26, 4.489),
 				Size = Vector3.new(4.156, 3.998, 2.781),
@@ -16194,7 +16654,7 @@ local kit: { [string]: Entry } = {
 			},
 			Storey3_Stone9 = {
 				Material = Enum.Material.Cobblestone,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(164, 154, 141),
 				Collide = "Mesh",
 				Center = Vector3.new(3.509, 30, 3.509),
 				Size = Vector3.new(3.716, 3.998, 3.716),
@@ -16486,7 +16946,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			CoilGlass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(126, 145, 146),
 				Collide = "None",
 				Center = Vector3.new(0, 6.25, 0),
@@ -16656,7 +17116,7 @@ local kit: { [string]: Entry } = {
 				Range = 0,
 			},
 			CabGlass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(83, 135, 159),
 				Collide = "None",
 				Center = Vector3.new(5.445, 135.475, -3.465),
@@ -17094,7 +17554,7 @@ local kit: { [string]: Entry } = {
 				Texture = "StuntMachineAlbedo",
 			},
 			Glass = {
-				Material = Enum.Material.Glass,
+				Material = Enum.Material.SmoothPlastic,
 				Color = Color3.fromRGB(104, 147, 171),
 				Collide = "None",
 				Center = Vector3.new(0, 12.2, -11.18),
@@ -17523,7 +17983,7 @@ local kit: { [string]: Entry } = {
 		Parts = {
 			Pickets_Picket1 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(173, 135, 94),
 				Collide = "Mesh",
 				Center = Vector3.new(-4.89, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17531,7 +17991,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket10 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(167, 127, 82),
 				Collide = "Mesh",
 				Center = Vector3.new(4.89, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17539,7 +17999,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket2 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(177, 137, 92),
 				Collide = "Mesh",
 				Center = Vector3.new(-3.87, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17547,7 +18007,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket3 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(164, 129, 89),
 				Collide = "Mesh",
 				Center = Vector3.new(-2.85, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17555,7 +18015,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket4 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(169, 132, 92),
 				Collide = "Mesh",
 				Center = Vector3.new(-1.83, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17563,7 +18023,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket5 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(168, 132, 93),
 				Collide = "Mesh",
 				Center = Vector3.new(-0.81, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17571,7 +18031,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket6 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(165, 129, 89),
 				Collide = "Mesh",
 				Center = Vector3.new(0.81, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17579,7 +18039,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket7 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(160, 124, 85),
 				Collide = "Mesh",
 				Center = Vector3.new(1.83, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17587,7 +18047,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket8 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(176, 139, 98),
 				Collide = "Mesh",
 				Center = Vector3.new(2.85, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),
@@ -17595,7 +18055,7 @@ local kit: { [string]: Entry } = {
 			},
 			Pickets_Picket9 = {
 				Material = Enum.Material.WoodPlanks,
-				Color = Color3.fromRGB(255, 255, 255),
+				Color = Color3.fromRGB(174, 135, 92),
 				Collide = "Mesh",
 				Center = Vector3.new(3.87, 2.65, 0.69),
 				Size = Vector3.new(0.818, 3.898, 0.178),

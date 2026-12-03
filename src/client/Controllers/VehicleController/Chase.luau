@@ -1,0 +1,115 @@
+--!strict
+
+local RunService = game:GetService("RunService")
+
+export type State = {
+	Eye: BasePart,
+	Chassis: BasePart,
+	Anchor: Vector3,
+	Lift: number,
+	Follow: boolean,
+	Manual: number,
+	Left: CFrame?,
+}
+
+local Chase = {
+	Settle = 1.2,
+	Tilt = math.rad(-11),
+	SlopeShare = 0.7,
+	YawRate = 2.6,
+	PitchRate = 3.2,
+	MinSpeed = 4,
+	FullSpeed = 20,
+}
+
+local eyeBind = "VehicleChaseEye"
+local followBind = "VehicleChaseFollow"
+
+local function place(state: State)
+	local chassis = state.Chassis
+	state.Eye.CFrame = CFrame.new(chassis.CFrame:PointToWorldSpace(state.Anchor) + Vector3.yAxis * state.Lift)
+end
+
+local function follow(state: State, dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local now = os.clock()
+	local current = camera.CFrame
+	local left = state.Left
+	if left and current.LookVector:Dot(left.LookVector) < 0.99999 then
+		state.Manual = now
+	end
+	state.Left = current
+	local chassis = state.Chassis
+	local speed = chassis.AssemblyLinearVelocity.Magnitude
+	local look = chassis.CFrame.LookVector
+	local flat = look * Vector3.new(1, 0, 1)
+	if
+		not state.Follow
+		or now - state.Manual < Chase.Settle
+		or speed < Chase.MinSpeed
+		or flat.Magnitude < 0.3
+	then
+		return
+	end
+	local share = math.clamp((speed - Chase.MinSpeed) / (Chase.FullSpeed - Chase.MinSpeed), 0, 1)
+	local pitch, yaw = current:ToOrientation()
+	local goalYaw = math.atan2(-flat.X, -flat.Z)
+	local slope = math.asin(math.clamp(look.Y, -1, 1))
+	local goalPitch = math.clamp(slope * Chase.SlopeShare + Chase.Tilt, -1.1, 0.6)
+	local turn = (goalYaw - yaw + math.pi) % (2 * math.pi) - math.pi
+	yaw += turn * (1 - math.exp(-dt * Chase.YawRate * share))
+	pitch += (goalPitch - pitch) * (1 - math.exp(-dt * Chase.PitchRate * share))
+	local focus = camera.Focus.Position
+	local distance = (current.Position - focus).Magnitude
+	camera.CFrame = CFrame.new(focus) * CFrame.fromOrientation(pitch, yaw, 0) * CFrame.new(0, 0, distance)
+	state.Left = camera.CFrame
+end
+
+function Chase.Begin(model: Model, chassis: BasePart, margin: number, following: boolean): State
+	local box, size = model:GetBoundingBox()
+	local centre = chassis.CFrame:PointToObjectSpace(box.Position)
+	local top = chassis.CFrame:PointToObjectSpace(box * Vector3.new(0, size.Y / 2, 0))
+	local eye = Instance.new("Part")
+	eye.Name = "VehicleEye"
+	eye.Size = Vector3.one * 0.2
+	eye.Transparency = 1
+	eye.Anchored = true
+	eye.CanCollide = false
+	eye.CanQuery = false
+	eye.CanTouch = false
+	eye.CastShadow = false
+	local state: State = {
+		Eye = eye,
+		Chassis = chassis,
+		Anchor = Vector3.new(centre.X, 0, centre.Z),
+		Lift = top.Y + margin,
+		Follow = following,
+		Manual = -math.huge,
+		Left = nil,
+	}
+	place(state)
+	eye.Parent = workspace.CurrentCamera
+	RunService:BindToRenderStep(eyeBind, Enum.RenderPriority.Camera.Value - 5, function()
+		place(state)
+	end)
+	RunService:BindToRenderStep(followBind, Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+		follow(state, dt)
+	end)
+	return state
+end
+
+function Chase.Follow(state: State, on: boolean)
+	state.Follow = on
+	state.Left = nil
+end
+
+function Chase.End(state: State)
+	RunService:UnbindFromRenderStep(eyeBind)
+	RunService:UnbindFromRenderStep(followBind)
+	state.Eye:Destroy()
+end
+
+return Chase

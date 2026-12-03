@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Packets = require(ReplicatedStorage.Packets)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Strike = require(script.Parent.Strike)
@@ -39,6 +40,7 @@ local state = {
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.IgnoreWater = true
+params.CollisionGroup = Ragdoll.HitGroup
 local glow: Highlight? = nil
 local arcs: { [string]: number } = { Fists = 0.3, Kick = 0.45, Mop = 0.9, Chainsaw = 0 }
 local cues = { 1 / 3, 1 / 2, 1 }
@@ -88,6 +90,10 @@ local function place(context: Types.Context, tool: Tools.Tool, t: number)
 	state.Next[1] = base + direction * reach * 0.45
 	state.Next[2] = base + direction * reach * 0.72
 	state.Next[3] = base + direction * reach
+	local traffic = context.Controllers.TrafficController
+	if traffic then
+		traffic:Strike(base, direction, reach, tool.Damage)
+	end
 end
 
 local function lockOn(context: Types.Context, tool: Tools.Tool): Model?

@@ -185,7 +185,7 @@ function Slingshot.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 			return
 		end
 		loaded = dummy
-		release = Crowd.Strap(context, dummy, pouch, seat, true)
+		release = Crowd.Strap(context, dummy, pouch, seat, true, "SitGround")
 		riderWatch = dummy:GetAttributeChangedSignal("Mode"):Connect(function()
 			if loaded == dummy and dummy:GetAttribute("Mode") == "Held" then
 				reset()

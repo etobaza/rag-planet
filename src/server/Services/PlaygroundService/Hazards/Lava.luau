@@ -109,7 +109,8 @@ function Lava.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		local stage = Stages.Burn(char)
 		Bed.Stage(bed, victim, stage, captions[stage], if stage == 2 then "Fire" else nil)
-		if char >= 60 then
+		local kept = Bed.Body(bed, victim)
+		if char >= 60 and not (kept and kept.Immortal) then
 			local since = victim.Data.Charred or now
 			victim.Data.Charred = since
 			if now - since >= ashAfter then

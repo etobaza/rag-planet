@@ -103,6 +103,24 @@ function Act.Go(animal: Animal, toward: Vector3, speed: number, dt: number, acce
 	return distance
 end
 
+function Act.Approach(animal: Animal, target: Vector3, speed: number, dt: number, accel: number?): number
+	local spec = animal.Spec
+	local snout = -spec.Mouth.Z * spec.Scale
+	local distance = ((target - animal.Position) * flat).Magnitude
+	local close = distance < snout + 6
+	local diff = Act.Turn(animal, target, dt, spec.Turn * (if close then 2.5 else 1))
+	local align =
+		math.clamp(1 - math.abs(diff) / (if close then 0.7 else math.pi * 0.8), if close then 0 else 0.2, 1)
+	local want = speed * align
+	if dt > 0 then
+		want = math.clamp((distance - snout * 0.9) / dt, -speed * 0.3 * align, want)
+	end
+	local rate = (accel or math.max(speed * 2.5, 8)) * dt
+	animal.Speed += math.clamp(want - animal.Speed, -rate, rate)
+	Act.Glide(animal, dt)
+	return distance
+end
+
 function Act.Halt(animal: Animal, dt: number, decel: number?)
 	local rate = (decel or 30) * dt
 	animal.Speed = math.max(0, animal.Speed - rate)
@@ -164,10 +182,12 @@ function Act.Spot(context: Context, animal: Animal, radius: number?, inset: numb
 	local half = pen.Size / 2
 	local limitX = math.max(0.5, half.X - pad)
 	local limitZ = math.max(0.5, half.Z - pad)
-	local spread = radius or math.huge
-	local around = pen.CFrame:PointToObjectSpace(pen.Home)
-	local x = math.clamp(around.X + context.Random:NextNumber(-spread, spread), -limitX, limitX)
-	local z = math.clamp(around.Z + context.Random:NextNumber(-spread, spread), -limitZ, limitZ)
+	local x, z = context.Random:NextNumber(-limitX, limitX), context.Random:NextNumber(-limitZ, limitZ)
+	if radius then
+		local around = pen.CFrame:PointToObjectSpace(pen.Home)
+		x = math.clamp(around.X + context.Random:NextNumber(-radius, radius), -limitX, limitX)
+		z = math.clamp(around.Z + context.Random:NextNumber(-radius, radius), -limitZ, limitZ)
+	end
 	local point = pen.CFrame:PointToWorldSpace(Vector3.new(x, 0, z))
 	return Vector3.new(point.X, pen.Floor, point.Z)
 end

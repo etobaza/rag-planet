@@ -168,6 +168,7 @@ function Care.Assign(world: World, now: number)
 			local since = patient.Since
 			if
 				now - since >= NpcConfig.BuryAfter
+				and patient.Grave
 				and not patient.CityAway
 				and count(world, patient, "Bury") < NpcConfig.BuryHaulers
 			then
@@ -677,6 +678,7 @@ function Care.HelpPlayer(world: World, now: number)
 			and humanoid.Health > 0
 			and (viewer.Down or humanoid.Health < humanoid.MaxHealth)
 			and player:GetAttribute("Walking") == true
+			and viewer.Helpers
 			and not viewer.Armed
 		then
 			local list = playerHelpers[viewer.Player] or {}

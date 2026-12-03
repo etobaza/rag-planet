@@ -15,7 +15,7 @@ local Types = require(script.Parent.Parent.Types)
 local WreckingBall = {}
 
 local pullSpeed = 0.8
-local swingSeconds = 9
+local swingSeconds = 28
 local parkSpeed = 0.85
 local stagingSeconds = 8
 local colors = Shape.Colors
@@ -279,6 +279,7 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 
 	local function sweep(run: number)
 		local born, previous = os.clock(), collider.Position
+		local armed, calm = true, 0
 		job = Jobs.Every(context, "WreckingBall", 0.1, function(dt)
 			if run ~= token then
 				return false
@@ -295,7 +296,15 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 				strikeProps(at, size, previous, current, steps, velocity, now)
 			end
 			previous = current
-			if now - born > swingSeconds then
+			local speed = velocity.Magnitude
+			if armed and speed > 30 then
+				armed = false
+				Sfx.Play(context, ball, "World", "Whoosh", math.clamp(speed / 90, 0.3, 0.9), 0.55)
+			elseif speed < 18 then
+				armed = true
+			end
+			calm = if speed < 4 then calm + dt else 0
+			if now - born > swingSeconds or calm > 2 then
 				settle(run)
 				return false
 			end
@@ -321,6 +330,7 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		Crowd.Caption(model, "Stand clear!")
 		Sfx.Play(context, root, "World", "Ratchet")
 		Sfx.Play(context, root, "World", "Alarm")
+		Sfx.Play(context, ball, "Gadget", "RopeCreak", nil, 0.7)
 		Motion.Swing(swing, -range, pullSpeed)
 		local hinge = swing.Hinge
 		if hinge then
@@ -333,7 +343,19 @@ function WreckingBall.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 				return
 			end
 			Motion.Loose(swing)
+			local free = swing.Hinge
+			if free then
+				local gravity = workspace.Gravity
+				local arm = math.max((ball.Position - swing.Pivot.Position).Magnitude, 1)
+				local halves = swingSeconds / (math.pi * math.sqrt(arm / gravity))
+				free.ActuatorType = Enum.ActuatorType.Motor
+				free.AngularVelocity = 0
+				free.MotorMaxAcceleration = math.huge
+				free.MotorMaxTorque = ball.AssemblyMass * gravity * arm * math.rad(range) / (2 * halves)
+			end
+			Sfx.Play(context, ball, "Gadget", "RopeSnap", nil, 0.7)
 			Sfx.Play(context, ball, "World", "Whoosh", nil, 0.7)
+			Crowd.Shake(context, ball.Position, 0.15)
 			sweep(run)
 		end)
 	end

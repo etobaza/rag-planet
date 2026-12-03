@@ -23,6 +23,7 @@ local function stateFor(context: Types.Context): State
 	local state: State = {
 		Context = context,
 		Carve = Materials.Bucket(6, 3, os.clock()),
+		Split = Materials.Bucket(6, 3, os.clock()),
 		Carves = 0,
 		Breakables = {},
 		PieceByPart = {},
@@ -103,7 +104,8 @@ function Props.Damage(
 	amount: number,
 	point: Vector3?,
 	by: Player?,
-	push: Vector3?
+	push: Vector3?,
+	weight: number?
 ): boolean
 	local state = states[context]
 	if not state then
@@ -112,7 +114,7 @@ function Props.Damage(
 	local chunk, owned = Structures.Find(state, part, point)
 	if owned then
 		if chunk then
-			Structures.Hit(state, chunk, kind, amount, point, push, by)
+			Structures.Hit(state, chunk, kind, amount, point, push, by, weight)
 		end
 		return true
 	end

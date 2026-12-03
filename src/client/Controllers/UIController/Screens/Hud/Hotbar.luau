@@ -7,6 +7,7 @@ local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Cue = require(script.Parent.Parent.Parent.Cue)
 local Icons = require(script.Parent.Parent.Parent.Icons)
 local Input = require(script.Parent.Parent.Parent.Input)
+local Requests = require(script.Parent.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Parent.Theme)
 local Icon = require(script.Parent.Parent.Parent.Widgets.Icon)
 local KeyPill = require(script.Parent.Parent.Parent.Widgets.KeyPill)
@@ -16,6 +17,9 @@ local create = Vide.create
 
 local slotSize = 60
 local gap = 6
+local edge = 4
+local headroom = 10
+local scrollBar = 6
 
 local Hotbar = {}
 
@@ -120,10 +124,11 @@ local function slotView(state: State.State, id: () -> number, slot: number): Gui
 					create("TextLabel")({
 						Name = "New",
 						AnchorPoint = Vector2.new(1, 0),
-						Position = UDim2.new(1, 3, 0, -5),
-						Size = UDim2.fromOffset(30, 16),
+						Position = UDim2.new(1, 3, 0, -6),
+						Size = UDim2.fromOffset(32, 16),
 						BackgroundColor3 = Theme.Colors.New,
 						BorderSizePixel = 0,
+						ZIndex = 4,
 						Visible = function()
 							return flagged(fresh())
 						end,
@@ -136,10 +141,11 @@ local function slotView(state: State.State, id: () -> number, slot: number): Gui
 					create("TextLabel")({
 						Name = "Trial",
 						AnchorPoint = Vector2.new(0.5, 1),
-						Position = UDim2.new(0.5, 0, 1, 6),
-						Size = UDim2.fromOffset(40, 16),
+						Position = UDim2.new(0.5, 0, 1, 4),
+						Size = UDim2.fromOffset(42, 16),
 						BackgroundColor3 = Theme.Colors.KeyPill,
 						BorderSizePixel = 0,
+						ZIndex = 4,
 						Visible = function()
 							return flagged(trials())
 						end,
@@ -157,6 +163,16 @@ end
 
 function Hotbar.Render(state: State.State): GuiObject
 	local context = state.Context
+	local fresh = context.Data({ "Tools", "Fresh" })
+	local seen: { [string]: boolean } = {}
+	Vide.effect(function()
+		local tool = state.Tool()
+		local map = fresh()
+		if tool and type(map) == "table" and map[tool.Key] and not seen[tool.Key] then
+			seen[tool.Key] = true
+			task.spawn(Requests.Progress, "Seen", tool.Id)
+		end
+	end)
 	local function filled(): number
 		local total = 0
 		for slot, id in state.Loadout() do
@@ -170,8 +186,14 @@ function Hotbar.Render(state: State.State): GuiObject
 		local reserve = if state.Device() == "Touch" then 470 else 420
 		return math.max(slotSize * 4, context.Size().X / context.Scale() - reserve)
 	end
+	local function overflowing(): boolean
+		return filled() * (slotSize + gap) - gap + edge * 2 > room()
+	end
 	local function width(): number
-		return math.min(filled() * (slotSize + gap), room())
+		return math.min(filled() * (slotSize + gap) - gap + edge * 2, room())
+	end
+	local function height(): number
+		return slotSize + headroom + edge + (if overflowing() then scrollBar else 0)
 	end
 	local function bumper(action: string, order: number): GuiObject
 		return KeyPill({
@@ -190,7 +212,9 @@ function Hotbar.Render(state: State.State): GuiObject
 		Name = "Hotbar",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium),
-		Size = UDim2.fromOffset(0, slotSize + 12),
+		Size = function()
+			return UDim2.fromOffset(0, height())
+		end,
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		Visible = state.Walking,
@@ -206,7 +230,7 @@ function Hotbar.Render(state: State.State): GuiObject
 			create("ScrollingFrame")({
 				Name = "Slots",
 				Size = function()
-					return UDim2.fromOffset(width(), slotSize + 12)
+					return UDim2.fromOffset(width(), height())
 				end,
 				LayoutOrder = 2,
 				BackgroundTransparency = 1,
@@ -215,7 +239,7 @@ function Hotbar.Render(state: State.State): GuiObject
 				AutomaticCanvasSize = Enum.AutomaticSize.X,
 				CanvasSize = UDim2.new(),
 				ScrollBarThickness = function()
-					return if filled() * (slotSize + gap) > room() then 6 else 0
+					return if overflowing() then scrollBar else 0
 				end,
 				ScrollBarImageTransparency = 0.45,
 				ElasticBehavior = Enum.ElasticBehavior.Never,
@@ -226,7 +250,11 @@ function Hotbar.Render(state: State.State): GuiObject
 						Padding = UDim.new(0, gap),
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
-					create("UIPadding")({ PaddingTop = UDim.new(0, 4) }),
+					create("UIPadding")({
+						PaddingTop = UDim.new(0, headroom),
+						PaddingLeft = UDim.new(0, edge),
+						PaddingRight = UDim.new(0, edge),
+					}),
 					Vide.indexes(state.Loadout, function(id: () -> number, slot: number)
 						return slotView(state, id, slot)
 					end),

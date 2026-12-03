@@ -31,6 +31,7 @@ export type State = {
 	Hip: number,
 	Jump: number,
 	Slide: Vector3,
+	Wind: Vector3,
 	Written: Vector3?,
 	Stride: number,
 	Bound: boolean,
@@ -63,6 +64,7 @@ function Footing.New(hooks: Hooks): State
 		Hip = 0,
 		Jump = 0,
 		Slide = Vector3.zero,
+		Wind = Vector3.zero,
 		Written = nil,
 		Stride = 0,
 		Bound = false,
@@ -164,7 +166,19 @@ local function step(state: State, dt: number)
 			state.Written = nil
 		end
 	end
-	if not state.Hazard and state.Depth <= 0 then
+	local root = state.Root
+	local wind = state.Wind
+	local seated = humanoid.Sit or humanoid.SeatPart ~= nil
+	local character = state.Character
+	local ragdolled = character ~= nil and character:GetAttribute("Ragdoll") == true
+	if root and wind.Magnitude > 0 and not limp(humanoid) and not seated and not ragdolled then
+		local speed = wind.Magnitude
+		local along = root.AssemblyLinearVelocity:Dot(wind / speed)
+		if along < speed then
+			root.AssemblyLinearVelocity += wind / speed * math.min(speed * 2.5 * dt, speed - along)
+		end
+	end
+	if not state.Hazard and state.Depth <= 0 and wind.Magnitude <= 0 then
 		restore(state)
 		unbindStep(state)
 	end
@@ -198,8 +212,10 @@ local function refresh(state: State)
 	state.Hazard = hazard
 	state.Slow = if hazard and type(slow) == "number" then math.clamp(slow, 0.05, 1) else 1
 	state.Sink = if hazard and type(sink) == "number" then math.max(sink, 0) else 0
+	local wind = character:GetAttribute("Wind")
+	state.Wind = if typeof(wind) == "Vector3" then wind * Vector3.new(1, 0, 1) else Vector3.zero
 	state.Hooks.Changed()
-	if hazard or state.Depth > 0 then
+	if hazard or state.Depth > 0 or state.Wind.Magnitude > 0 then
 		bindStep(state)
 	end
 end
@@ -208,7 +224,7 @@ function Footing.Bind(state: State, character: Model, humanoid: Humanoid, root: 
 	Footing.Unbind(state)
 	state.Character, state.Humanoid, state.Root = character, humanoid, root
 	state.Hip, state.Jump = humanoid.HipHeight, humanoid.JumpPower
-	for _, name in { "Hazard", "HazardSlow", "HazardSink" } do
+	for _, name in { "Hazard", "HazardSlow", "HazardSink", "Wind" } do
 		table.insert(
 			state.Watch,
 			character:GetAttributeChangedSignal(name):Connect(function()
@@ -230,6 +246,7 @@ function Footing.Unbind(state: State)
 	end
 	state.Character, state.Humanoid, state.Root = nil, nil, nil
 	state.Hazard, state.Slow, state.Sink, state.Stride = nil, 1, 0, 0
+	state.Wind = Vector3.zero
 end
 
 function Footing.Slow(state: State): number

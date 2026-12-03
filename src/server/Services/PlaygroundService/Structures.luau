@@ -271,9 +271,10 @@ local builders: { [string]: Builder } = {
 			Vector3.new(8, 2.4, 0.2),
 			CFrame.new(4, 5.5, -4.55),
 			colors.Glass,
-			Enum.Material.Glass,
+			Enum.Material.SmoothPlastic,
 			false
-		)
+		).Transparency =
+			0.4
 		Shape.Marker(model, "Door", CFrame.new(-5, 0, -6))
 	end,
 	Skip = function(model)

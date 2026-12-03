@@ -28,9 +28,11 @@ WHITE = (255, 255, 255)
 
 
 class Mesh:
-    def __init__(self, name, allow=None):
+    def __init__(self, name, allow=None, sharp=None, loose=False):
         self.name = name
         self.allow = allow
+        self.sharp = sharp
+        self.loose = loose
         self.groups = []
         self.cuts = {}
 
@@ -64,8 +66,8 @@ class Vehicle:
         self.name = name
         self.meshes = []
 
-    def mesh(self, part, allow=None):
-        made = Mesh(f"{self.name}_{part}", allow)
+    def mesh(self, part, allow=None, sharp=None, loose=False):
+        made = Mesh(f"{self.name}_{part}", allow, sharp, loose)
         self.meshes.append(made)
         return made
 
@@ -149,7 +151,7 @@ def build_mesh(spec, collection, scratch, size):
     for index, (color, pieces) in enumerate(spec.groups):
         if not pieces:
             continue
-        obj = propkit._union(f"{spec.name}_g{index}", pieces, scratch)
+        obj = (propkit._join if spec.loose else propkit._union)(f"{spec.name}_g{index}", pieces, scratch)
         if spec.cuts.get(color):
             propkit._subtract(obj, spec.cuts[color], scratch)
         parts.append(obj)
@@ -171,7 +173,7 @@ def build_mesh(spec, collection, scratch, size):
     merged.free()
     obj = bpy.data.objects.new(spec.name, mesh)
     collection.objects.link(obj)
-    propkit._clean(obj)
+    propkit._clean(obj, spec.sharp)
     _bake(obj, colors, size)
     obj.data.transform(TO_BLENDER)
     obj.data.update()

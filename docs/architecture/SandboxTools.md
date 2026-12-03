@@ -44,7 +44,7 @@ The melee, gun, throw, launcher and explosive tool families of the [Ragdoll sand
 ## Common changes
 
 - Add a tool: append a row to `specs` and an `extras` entry in `Tools.luau` (never reorder; saved loadouts hold ids), add a recipe in `ToolArt.luau`, then behaviour in its family on both sides.
-- Catalogue rows give impulse as the push on a mass-14 dummy (the reference's unit); the catalogue converts it to the studs/s x40 the server expects.
+- Catalogue rows give impulse as the push on a mass-14 dummy (the reference's unit); the catalogue converts it to the studs/s x40 the server expects. Gun pushes on dummies scale by the shooter's `BulletForce` (`Sandbox.BulletForce`), on the server and in the client's predicted push; players never.
 - Tune shared feel in `Combat.luau`; per-tool numbers live only in the catalogue.
 
 ## Known limitations

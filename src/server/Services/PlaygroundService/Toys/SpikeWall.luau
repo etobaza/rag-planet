@@ -123,9 +123,31 @@ function SpikeWall.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 			Crowd.Launch(context, dummy, front.LookVector * 6, operator)
 			Crowd.Fx(context, Wire.Gush, torso.Position, -front.LookVector, 4)
 			if #pins < maxPins and dummy.Parent then
-				local release =
-					Crowd.Strap(context, dummy, spikes, spikes.CFrame:ToObjectSpace(torso.CFrame), true)
-				local pin = { Model = dummy, Release = release }
+				local across = front:PointToObjectSpace(torso.Position)
+				local tilt = CFrame.Angles(0, 0, math.rad(context.Random:NextNumber(-25, 25)))
+				local pinned = front
+					* CFrame.new(math.clamp(across.X, -9, 9), math.clamp(across.Y, -4, 4), -range - 0.7)
+					* tilt
+				local unpinTorso =
+					Crowd.Strap(context, dummy, spikes, spikes.CFrame:ToObjectSpace(pinned), true)
+				local caught: { [string]: Vector3 } = {}
+				for _, name in { "LeftHand", "RightHand", "LeftFoot", "RightFoot" } do
+					local limb = dummy:FindFirstChild(name)
+					if limb and limb:IsA("BasePart") and context.Random:NextNumber() < 0.45 then
+						local at = front:PointToObjectSpace(limb.Position)
+						local tip =
+							Vector3.new(math.clamp(at.X, -10, 10), math.clamp(at.Y, -5, 5), -range - 0.35)
+						caught[name] = spikes.CFrame:PointToObjectSpace(front:PointToWorldSpace(tip))
+					end
+				end
+				local unpinLimbs = Crowd.Cuff(dummy, spikes, caught, 0.08)
+				local pin = {
+					Model = dummy,
+					Release = function()
+						unpinLimbs()
+						unpinTorso()
+					end,
+				}
 				table.insert(pins, pin)
 			end
 			task.delay(0.5, function()

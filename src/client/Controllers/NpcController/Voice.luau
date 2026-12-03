@@ -24,7 +24,6 @@ local random = Random.new()
 local audio: Audio? = nil
 local routes: { [string]: { [string]: Route | false } } = {}
 local retryAt: { [string]: number } = {}
-local babbling: { Npc } = {}
 local sets = { "Male", "Female", "Zombie" }
 local voices = {
 	"Hurt",
@@ -37,7 +36,6 @@ local voices = {
 	"Effort",
 	"Surprise",
 	"Cough",
-	"Chatter",
 	"Laugh",
 	"Chew",
 }
@@ -61,7 +59,7 @@ function Voice.Bind(controller: Audio?)
 end
 
 function Voice.Blank(): Types.Voice
-	return { Sound = nil, Mood = nil, At = 0, Babble = 0, BabbleAt = 0, BabbleEnd = 0, NextAmbient = 0 }
+	return { Sound = nil, Mood = nil, At = 0, NextAmbient = 0 }
 end
 
 local function setOf(npc: Npc): string
@@ -108,14 +106,14 @@ local function pitch(npc: Npc): number
 	return Moods.Pitch(npc.Scale, range[1], range[2]) * (1 + random:NextNumber(-1, 1) * NpcLook.PitchJitter)
 end
 
-local function emit(npc: Npc, mood: string, volume: number, now: number): boolean
+local function emit(npc: Npc, mood: string, now: number): boolean
 	local controller = audio
 	local head = npc.Head
 	local path = route(setOf(npc), mood, now)
 	if not controller or not head or not path then
 		return false
 	end
-	local sound = controller:Play(path.Category, path.Key, head, { Volume = volume, Pitch = pitch(npc) })
+	local sound = controller:Play(path.Category, path.Key, head, { Pitch = pitch(npc) })
 	if not sound then
 		return false
 	end
@@ -141,49 +139,7 @@ function Voice.Say(npc: Npc, mood: string, now: number): boolean
 	if sound and audio and playing(state) then
 		audio:Stop(sound)
 	end
-	state.Babble = 0
-	return emit(npc, mood, 1, now)
-end
-
-function Voice.Babble(npc: Npc, seconds: number, now: number)
-	local state = npc.Voice
-	if not Voice.Say(npc, "Chatter", now) then
-		return
-	end
-	if state.Babble == 0 then
-		table.insert(babbling, npc)
-	end
-	state.Babble = NpcLook.BabbleTakes - 1
-	state.BabbleEnd = now + seconds - NpcLook.BabbleTail
-	state.BabbleAt = now + random:NextNumber(NpcLook.BabbleGap[1], NpcLook.BabbleGap[2]) + 0.2
-end
-
-local function stepBabble(npc: Npc, now: number): boolean
-	local state = npc.Voice
-	if state.Babble <= 0 or state.Mood ~= "Chatter" or not npc.Model.Parent then
-		state.Babble = 0
-		return false
-	end
-	if now >= state.BabbleEnd then
-		state.Babble = 0
-		return false
-	end
-	if now < state.BabbleAt or playing(state) then
-		return true
-	end
-	emit(npc, "Chatter", NpcLook.BabbleVolume, now)
-	state.Babble -= 1
-	state.BabbleAt = now + random:NextNumber(NpcLook.BabbleGap[1], NpcLook.BabbleGap[2])
-	return state.Babble > 0
-end
-
-function Voice.Step(now: number)
-	for index = #babbling, 1, -1 do
-		if not stepBabble(babbling[index], now) then
-			babbling[index] = babbling[#babbling]
-			babbling[#babbling] = nil
-		end
-	end
+	return emit(npc, mood, now)
 end
 
 function Voice.Ambient(npc: Npc, now: number)
@@ -207,16 +163,7 @@ function Voice.Ambient(npc: Npc, now: number)
 	end
 end
 
-function Voice.Forget(npc: Npc)
-	local index = table.find(babbling, npc)
-	if index then
-		table.remove(babbling, index)
-	end
-	npc.Voice.Babble = 0
-end
-
 function Voice.Reset()
-	table.clear(babbling)
 	for _, set in sets do
 		table.clear(routes[set])
 	end

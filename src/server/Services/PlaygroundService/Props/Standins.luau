@@ -75,7 +75,7 @@ local builders: { [string]: Builder } = {
 			Vector3.new(7.4, 2.3, 0.2),
 			CFrame.new(0, 5.1, -2.3) * CFrame.Angles(math.rad(38.5), 0, 0),
 			colors.Glass,
-			Enum.Material.Glass
+			Enum.Material.SmoothPlastic
 		)
 		glass.Transparency = 0.4
 		local wheels = { "WheelFL", "WheelFR", "WheelRL", "WheelRR" }

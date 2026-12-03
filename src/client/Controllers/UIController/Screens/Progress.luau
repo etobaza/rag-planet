@@ -17,13 +17,29 @@ local Icon = require(script.Parent.Parent.Widgets.Icon)
 local Label = require(script.Parent.Parent.Widgets.Label)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
 local Panel = require(script.Parent.Parent.Widgets.Panel)
+local Setting = require(script.Parent.Parent.Widgets.Setting)
 local Tabs = require(script.Parent.Parent.Widgets.Tabs)
 local Unlocks = require(script.Parent.Parent.Unlocks)
 
 local create = Vide.create
 
+local titleNames = { "None" }
+local titleByKey: { [string]: string } = {}
+for _, title in Progress.Titles do
+	table.insert(titleNames, title.Name)
+	titleByKey[title.Key] = title.Name
+end
+
 local tint = ColorSequence.new(Color3.fromRGB(32, 114, 66), Color3.fromRGB(24, 88, 52))
 local tabs = { "Track", "Daily", "Calendar", "Gifts", "Stickers", "Ranks" }
+local tabIcons = {
+	Track = "Ko",
+	Daily = "Daily",
+	Calendar = "Calendar",
+	Gifts = "PlaytimeGift",
+	Stickers = "Sticker",
+	Ranks = "Podium",
+}
 local boardNames = {
 	Kos = "Most KOs",
 	Time = "Most time",
@@ -49,7 +65,7 @@ local function rewardText(reward: Progress.Reward?): string
 		table.insert(parts, `{reward.Count or 1} {reward.Event}`)
 	end
 	if reward.Title then
-		table.insert(parts, `title {reward.Title}`)
+		table.insert(parts, `title {titleByKey[reward.Title] or reward.Title}`)
 	end
 	if reward.Skin then
 		table.insert(parts, `{reward.Skin} skin`)
@@ -137,6 +153,12 @@ local ProgressScreen: Types.Screen = {
 		local gifts = context.Data({ "Gifts" })
 		local stunts = context.Data({ "Stunts" })
 		local settings = context.Data({ "Settings" })
+		local titles = context.Data({ "Cosmetics", "Titles" })
+		local function ownsTitle(index: number): boolean
+			local owned = titles()
+			local title = Progress.Titles[index]
+			return index == 0 or (type(owned) == "table" and title ~= nil and owned[title.Key] == true)
+		end
 		local page = Vide.source(1)
 		local boards = useBoards()
 
@@ -176,7 +198,7 @@ local ProgressScreen: Types.Screen = {
 				Panel({
 					Name = "Summary",
 					Size = UDim2.new(1, 0, 0, 74),
-					LayoutOrder = 0,
+					LayoutOrder = -1,
 					Children = {
 						Icon({
 							Icon = "Ko",
@@ -199,10 +221,7 @@ local ProgressScreen: Types.Screen = {
 						Label({
 							Name = "Next",
 							Text = function()
-								local row = Ladder.Next(total())
-								local title = Requests.SettingValue(settings(), "Title") :: number
-								local rank = Progress.Titles[title]
-								return `Next: {Unlocks.Goal(row)}{if rank then "   ·   " .. rank.Name else ""}`
+								return `Next: {Unlocks.Goal((Ladder.Next(total())))}`
 							end,
 							Position = UDim2.fromOffset(72, 40),
 							Size = UDim2.new(1, -84, 0, 24),
@@ -212,6 +231,17 @@ local ProgressScreen: Types.Screen = {
 							Wrapped = false,
 						}),
 					},
+				}),
+				Setting({
+					Setting = "Title",
+					Text = "Title",
+					Saved = settings,
+					Choices = titleNames,
+					Allowed = ownsTitle,
+					Locked = function()
+						return next(titles() or {}) == nil
+					end,
+					LayoutOrder = 0,
 				}),
 			}
 			for index, row in Ladder.Track do
@@ -378,6 +408,7 @@ local ProgressScreen: Types.Screen = {
 						Button({
 							Name = "Reroll",
 							Text = "Swap",
+							Icon = "Reroll",
 							Style = "Secondary",
 							AnchorPoint = Vector2.new(1, 0.5),
 							Position = UDim2.new(1, -8, 0.5, 20),
@@ -400,6 +431,11 @@ local ProgressScreen: Types.Screen = {
 			)
 		end
 
+		local function cycleDays(): number
+			local data = calendar()
+			local days = if type(data) == "table" then data.Days or 0 else 0
+			return days % #Progress.Calendar
+		end
 		local calendarCells: { any } = {}
 		for day = 1, #Progress.Calendar do
 			local reward = Progress.Calendar[day]
@@ -410,17 +446,13 @@ local ProgressScreen: Types.Screen = {
 					Name = `Day{day}`,
 					LayoutOrder = day,
 					BackgroundColor3 = function()
-						local data = calendar()
-						local days = if type(data) == "table" then data.Days or 0 else 0
-						return if day <= days
+						return if day <= cycleDays()
 							then Theme.Colors.Accent
 							elseif big then Theme.Colors.Gold
 							else Theme.Colors.Background
 					end,
 					BackgroundTransparency = function()
-						local data = calendar()
-						local days = if type(data) == "table" then data.Days or 0 else 0
-						return if day <= days then 0.2 elseif big then 0.5 else Theme.Transparency.Card
+						return if day <= cycleDays() then 0.2 elseif big then 0.5 else Theme.Transparency.Card
 					end,
 					BorderSizePixel = 0,
 					[1] = {
@@ -455,9 +487,7 @@ local ProgressScreen: Types.Screen = {
 		end
 		local function calendarReady(): boolean
 			local data = calendar()
-			return type(data) == "table"
-				and data.Last ~= Daily.Day(now())
-				and (data.Days or 0) < #Progress.Calendar
+			return type(data) == "table" and data.Last ~= Daily.Day(now())
 		end
 
 		local giftRows: { any } = {
@@ -490,7 +520,7 @@ local ProgressScreen: Types.Screen = {
 					LayoutOrder = index,
 					Children = {
 						Icon({
-							Icon = "Gift",
+							Icon = "PlaytimeGift",
 							Position = UDim2.fromOffset(10, 10),
 							Size = UDim2.fromOffset(36, 36),
 							Color = Theme.Colors.Gold,
@@ -542,7 +572,7 @@ local ProgressScreen: Types.Screen = {
 				LayoutOrder = 10,
 				Children = {
 					Icon({
-						Icon = "Social",
+						Icon = "Group",
 						Position = UDim2.fromOffset(10, 10),
 						Size = UDim2.fromOffset(36, 36),
 					}),
@@ -680,6 +710,7 @@ local ProgressScreen: Types.Screen = {
 			Children = {
 				Tabs({
 					Tabs = tabs,
+					Icons = tabIcons,
 					Selected = function()
 						return tab()
 					end,
@@ -728,8 +759,7 @@ local ProgressScreen: Types.Screen = {
 							Size = UDim2.new(1, 0, 0, 48),
 							TextSize = Theme.TextSize.Caption,
 							Text = function()
-								local data = calendar()
-								local days = if type(data) == "table" then data.Days or 0 else 0
+								local days = cycleDays()
 								return if calendarReady()
 									then `Claim day {days + 1}: {rewardText(Progress.Calendar[days + 1])}`
 									else `Next day in {clock(untilTomorrow())}`
@@ -779,7 +809,7 @@ local ProgressScreen: Types.Screen = {
 						}),
 						Button({
 							Name = "Previous",
-							Text = "<",
+							Icon = "Back",
 							Style = "Secondary",
 							Size = UDim2.fromOffset(48, 44),
 							Activated = function()
@@ -788,7 +818,7 @@ local ProgressScreen: Types.Screen = {
 						}),
 						Button({
 							Name = "Next",
-							Text = ">",
+							Icon = "Forward",
 							Style = "Secondary",
 							AnchorPoint = Vector2.new(1, 0),
 							Position = UDim2.fromScale(1, 0),

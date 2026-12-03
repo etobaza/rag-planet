@@ -304,6 +304,33 @@ local function checkProxy(module: Mesh.Module, result: Mesh.Result)
 			end
 		end
 	end
+	for index, face in module.Shell or {} do
+		local ux, uy, uz = face[7] - face[4], face[8] - face[5], face[9] - face[6]
+		local vx, vy, vz = face[13] - face[4], face[14] - face[5], face[15] - face[6]
+		local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+		local length = math.sqrt(nx * nx + ny * ny + nz * nz)
+		for i = 0, 3 do
+			for j = 0, 3 do
+				local u, v = 0.04 + 0.92 * i / 3, 0.04 + 0.92 * j / 3
+				local point = { 0, 0, 0 }
+				for axis = 1, 3 do
+					local low = face[3 + axis] + (face[6 + axis] - face[3 + axis]) * u
+					local high = face[12 + axis] + (face[9 + axis] - face[12 + axis]) * u
+					point[axis] = low + (high - low) * v
+				end
+				local t = if length > 1e-9
+					then reach(list, point[1], point[2], point[3], nx / length, ny / length, nz / length)
+					else 0
+				if t > 2 or t < 0.003 then
+					table.insert(
+						problems,
+						`[defect] Kit/Modules/{module.Name}.luau: far face {index} shows outside the model or sits on its surface`
+					)
+					return
+				end
+			end
+		end
+	end
 end
 
 local sockets: { [string]: Mesh.Module } = {}

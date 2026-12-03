@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Vide = require(ReplicatedStorage.Packages.Vide)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local Names = require(ReplicatedStorage.Sandbox.Names)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
@@ -29,6 +30,7 @@ local Status = require(script.Status)
 local Summary = require(script.Summary)
 local Types = require(script.Types)
 local Voice = require(script.Voice)
+local Weapon = require(script.Weapon)
 
 type Npc = Types.Npc
 
@@ -44,6 +46,8 @@ local fading: { Npc } = {}
 local statusActive: { Npc } = {}
 local passers: { BasePart } = {}
 local connections: { RBXScriptConnection } = {}
+local showEmoji = true
+local emojiLink: { Disconnect: (any) -> () }? = nil
 local fxConnection: { Disconnect: (self: any) -> () }? = nil
 local localPlayer = Players.LocalPlayer
 local random = Random.new()
@@ -55,6 +59,7 @@ local cameraLook = Vector3.zAxis
 local nextTier = 0
 local nextPassers = 0
 local lastHit: Model? = nil
+local hitStamp = Vide.source(0)
 local xrayNpc: Npc? = nil
 local xrayList: { Highlight } = {}
 local pulses: { [Npc]: { Highlight } } = {}
@@ -201,6 +206,7 @@ local function onHit(npc: Npc, now: number)
 	npc.HitAt = now
 	if userId == localPlayer.UserId or (userId == nil and npc.Distance < 70) then
 		lastHit = model
+		hitStamp(Vide.untrack(hitStamp) + 1)
 	end
 	if npc.Ragdolled or npc.Tier < 2 or npc.Status.Frozen then
 		return
@@ -224,12 +230,17 @@ local function onLine(npc: Npc, now: number)
 		return
 	end
 	local emoji, text, color, voice, seconds = Lines.Read(code)
+	if not showEmoji then
+		emoji = ""
+	end
 	local tone = Lines.Tone[mood]
 	text = string.gsub(text, "{name}", function()
 		return tostring(npc.Model:GetAttribute("Nickname") or npc.Name)
 	end)
 	local shown = if text ~= "" and emoji ~= "" then `{emoji}  {text}` elseif text ~= "" then text else emoji
-	Bubbles.Show(npc, shown, Color3.fromHex(color), seconds, now, cameraPosition)
+	if shown ~= "" then
+		Bubbles.Show(npc, shown, Color3.fromHex(color), seconds, now, cameraPosition)
+	end
 	Face.Talk(npc, tone, seconds, now, mood, text)
 	if npc.Tier < 1 or not npc.Alive then
 		return
@@ -249,9 +260,7 @@ local function onLine(npc: Npc, now: number)
 			now
 		)
 	end
-	if voice == "Chatter" then
-		Voice.Babble(npc, seconds, now)
-	else
+	if voice ~= "Chatter" then
 		Voice.Say(npc, voice, now)
 	end
 	local fx = controllers.FxController
@@ -266,6 +275,7 @@ local function onLimbs(npc: Npc, now: number)
 	local before = npc.Limbs
 	npc.Limbs = limbs
 	updateLegs(npc)
+	Weapon.Refresh(npc)
 	for _, limb in Scan.Limbs(npc, before, limbs) do
 		if npc.Tier >= 1 and not Internals.Enabled() then
 			Status.BoneFlash(npc, limb, now)
@@ -291,13 +301,12 @@ local function onAlive(npc: Npc, now: number)
 		return
 	end
 	npc.Alive = value
+	Weapon.Refresh(npc)
 	Scan.Flag(npc, "Alive", value)
 	if value then
 		Status.Mend(npc, now)
 		addTo(statusActive, npc)
 		Voice.Say(npc, "Surprise", now)
-	else
-		Voice.Forget(npc)
 	end
 	Poses.Refresh(npc)
 end
@@ -417,6 +426,8 @@ end
 
 local function onScale(npc: Npc, _now: number)
 	npc.Scale = numberOf(npc.Model, "Scale", npc.Model:GetScale())
+	Weapon.Clear(npc)
+	Weapon.Refresh(npc)
 	for _, motor in npc.MotorList do
 		local joint = Rig.Of(motor)
 		if joint then
@@ -574,6 +585,7 @@ local function create(model: Model, id: number, humanoid: Humanoid, root: BasePa
 		Ragdolled = false,
 		Mode = "Idle",
 		Limbs = "......",
+		Weapon = nil,
 		Legs = "Ok",
 		TorsoHurt = false,
 		Alive = true,
@@ -635,6 +647,7 @@ local function prime(npc: Npc, now: number)
 	npc.Ragdolled = ragdollModes[npc.Mode] == true and not npc.Status.Frozen
 	local pose = attribute(model, "Pose")
 	npc.PoseName = if type(pose) == "string" then pose else ""
+	Weapon.Refresh(npc)
 	for _, part in npc.PartList do
 		if string.find(part.Name, "Hand", 1, true) or string.find(part.Name, "Foot", 1, true) then
 			part.CastShadow = false
@@ -685,10 +698,10 @@ local function untrack(child: Instance, removed: boolean)
 		xrayNpc = nil
 	end
 	endPulse(npc)
-	Voice.Forget(npc)
 	Bubbles.Forget(npc)
 	Internals.Forget(npc)
 	Status.Clear(npc)
+	Weapon.Clear(npc)
 	local folder = ghostFolder
 	if removed and folder and npc.Distance < NpcLook.GhostDistance and npc.Fade.Value < 0.5 then
 		Fade.Ghost(npc.Model, os.clock(), folder)
@@ -907,7 +920,6 @@ local function updateEffects(now: number, dt: number)
 	Status.StepFlashes(now)
 	Fade.StepGhosts(now)
 	Bubbles.Step(now, cameraPosition)
-	Voice.Step(now)
 end
 
 local function step(dt: number)
@@ -1016,6 +1028,9 @@ function NpcController.Start(_self: any)
 	alive = true
 	Voice.Bind(controllers.AudioController)
 	Poses.Reset()
+	emojiLink = controllers.DataController:Observe({ "Settings", "Emoji" }, function(value: any)
+		showEmoji = value ~= false
+	end)
 	local folder = Instance.new("Folder")
 	folder.Name = "NpcGhosts"
 	folder.Parent = workspace
@@ -1038,6 +1053,10 @@ end
 
 function NpcController.Destroy(_self: any)
 	alive = false
+	if emojiLink then
+		emojiLink:Disconnect()
+		emojiLink = nil
+	end
 	for _, connection in connections do
 		connection:Disconnect()
 	end
@@ -1083,6 +1102,10 @@ end
 
 function NpcController.LastHit(_self: any): Model?
 	return lastHit
+end
+
+function NpcController.HitStamp(_self: any): number
+	return hitStamp()
 end
 
 function NpcController.SetXray(_self: any, on: boolean, low: boolean)

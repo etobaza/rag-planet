@@ -34,7 +34,7 @@ local carSync = 0.25
 local perfect, good = 0.12, 0.35
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
-local glass = Enum.Material.Glass
+local glass = Enum.Material.SmoothPlastic
 
 local function baseStandIn(model: Model)
 	Shape.Part(
@@ -258,8 +258,10 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		else place * CFrame.new(0, 1, -17)
 	local beam = Instance.new("Beam")
 	beam.Name = "Cable"
-	beam.Attachment0 = attach(frame, "CableCar", cableCar)
-	beam.Attachment1 = attach(Shape.Root(head), "CableHead", cableTop)
+	local cableLow = attach(frame, "CableCar", cableCar)
+	local cableHigh = attach(Shape.Root(head), "CableHead", cableTop)
+	beam.Attachment0 = cableLow
+	beam.Attachment1 = cableHigh
 	beam.Color = ColorSequence.new(colors.Dark)
 	beam.Width0, beam.Width1 = 0.3, 0.3
 	beam.Segments = 1
@@ -276,6 +278,12 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	)
 	snag.Transparency = 1
 	snag.CanQuery = true
+
+	local function fitCable()
+		local low, high = cableLow.WorldPosition, cableHigh.WorldPosition
+		snag.Size = Vector3.new(1.4, math.max((high - low).Magnitude, 1), 1.4)
+		snag.CFrame = CFrame.new((low + high) / 2) * root.CFrame.Rotation
+	end
 
 	local npcs = context.Services.NpcService
 	local token = 0
@@ -482,6 +490,7 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			unseat(index)
 		end
 		phase = "Idle"
+		fitCable()
 		Crowd.Caption(car, "Ground floor. Nobody jumped.")
 		refresh()
 	end
@@ -518,6 +527,7 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		phase = "Top"
+		fitCable()
 		Crowd.Caption(car, "Top floor! Nice view.")
 		for _, rider in riders do
 			if rider.Model then
@@ -923,6 +933,7 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	watch(snag, "Breakable")
 	watch(head, "Health")
 	park()
+	fitCable()
 	refresh()
 
 	local function reset()
@@ -934,6 +945,7 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		Motion.Park(lever)
 		phase = "Idle"
+		fitCable()
 		refresh()
 	end
 

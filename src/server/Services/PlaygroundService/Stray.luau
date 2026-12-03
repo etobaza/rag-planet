@@ -31,7 +31,8 @@ local function candidate(context: Types.Context, root: BasePart): (Model?, Types
 	local near = 140
 	for _, option in context.Areas do
 		local distance = (option.CFrame.Position - from).Magnitude
-		if option.Deadly and distance < near then
+		local raised = option.CFrame.Position.Y - option.Size.Y / 2 > context.Floor + 2
+		if option.Deadly and not raised and distance < near then
 			area, near = option, distance
 		end
 	end

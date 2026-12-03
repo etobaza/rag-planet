@@ -123,7 +123,8 @@ local function holeStart(scene: Scene)
 	local hole = EventPlan.Hole(scene.Frame)
 	scene.Store.Hole = hole
 	local core = Stage.Part(scene, "Ball", Vector3.one, Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
-	local lens = Stage.Part(scene, "Ball", Vector3.one, Color3.fromRGB(150, 120, 255), Enum.Material.Glass)
+	local lens =
+		Stage.Part(scene, "Ball", Vector3.one, Color3.fromRGB(150, 120, 255), Enum.Material.SmoothPlastic)
 	lens.Transparency = 0.82
 	local outer = Stage.Disc(scene, 1, Color3.fromRGB(150, 80, 255), Enum.Material.Neon)
 	local inner = Stage.Disc(scene, 1, Color3.fromRGB(255, 150, 70), Enum.Material.Neon)
@@ -222,19 +223,34 @@ end
 
 local function waveStart(scene: Scene)
 	local tune = scene.Def.Tune
-	local wall =
-		Stage.Part(scene, "Block", Vector3.new(560, 1, 26), Color3.fromRGB(70, 150, 185), Enum.Material.Glass)
+	local wall = Stage.Part(
+		scene,
+		"Block",
+		Vector3.new(560, 1, 26),
+		Color3.fromRGB(70, 150, 185),
+		Enum.Material.SmoothPlastic
+	)
 	wall.Transparency = 0.2
-	local face =
-		Stage.Part(scene, "Wedge", Vector3.new(560, 1, 24), Color3.fromRGB(90, 170, 200), Enum.Material.Glass)
+	local face = Stage.Part(
+		scene,
+		"Wedge",
+		Vector3.new(560, 1, 24),
+		Color3.fromRGB(90, 170, 200),
+		Enum.Material.SmoothPlastic
+	)
 	face.Transparency = 0.25
 	local crest = anchor(scene, Vector3.new(540, 2, 8))
 	local foam = Stage.Emitter(scene, "Splash", crest, 0)
 	foam.EmissionDirection = Enum.NormalId.Front
 	foam.Speed = NumberRange.new(14, 30)
 	foam.Size = NumberSequence.new(4, 10)
-	local flood =
-		Stage.Part(scene, "Block", Vector3.new(560, 1, 1), Color3.fromRGB(84, 146, 172), Enum.Material.Glass)
+	local flood = Stage.Part(
+		scene,
+		"Block",
+		Vector3.new(560, 1, 1),
+		Color3.fromRGB(84, 146, 172),
+		Enum.Material.SmoothPlastic
+	)
 	flood.Transparency = 0.35
 	scene.Store.Wall, scene.Store.Face, scene.Store.Crest = wall, face, crest
 	scene.Store.Foam, scene.Store.Flood = foam, flood

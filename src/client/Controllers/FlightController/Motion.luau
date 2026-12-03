@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Flight = require(ReplicatedStorage.World.Flight)
 local Geodesy = require(ReplicatedStorage.World.Geodesy)
@@ -7,10 +8,13 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 
 local Motion = {}
 
+local maxLead = 0.5
+
 function Motion.Create()
 	return {
 		Visual = Flight.Spawn(),
 		Velocity = Vector3.zero,
+		Direction = Vector3.zero,
 		Error = Vector3.zero,
 		Held = 0,
 		Boost = false,
@@ -36,9 +40,26 @@ function Motion.Receive(
 	if stamp <= track.Stamp then
 		return
 	end
-	local age = math.clamp(workspace:GetServerTimeNow() - stamp, 0, 0.35)
+	local lead = math.clamp(
+		math.max(workspace:GetServerTimeNow() - stamp, Players.LocalPlayer:GetNetworkPing()),
+		0,
+		maxLead
+	)
 	local target = { Latitude = lat, Longitude = lon, Altitude = alt, Velocity = velocity, Tumble = tumble }
-	Flight.Advance(target, velocity, age)
+	if tumble <= 0 and (course == 0 or track.Direction.Magnitude > 0.05) then
+		local boosting = track.Boost
+		local boostTime = held
+		local remaining = lead
+		while remaining > 1e-4 do
+			local dt = math.min(Planet.PhysicsStep, remaining)
+			boostTime = if boosting then boostTime + dt else 0
+			target.Velocity = Flight.Thrust(target, track.Direction, boosting, boostTime, dt)
+			Flight.Advance(target, target.Velocity, dt)
+			remaining -= dt
+		end
+	else
+		Flight.Advance(target, velocity, lead)
+	end
 	local visual = track.Visual
 	if track.Stamp == 0 then
 		visual.Latitude, visual.Longitude, visual.Altitude =
@@ -65,7 +86,7 @@ function Motion.Receive(
 	track.Velocity, track.Course = velocity, course
 	track.Received, track.Stamp = os.clock(), stamp
 	if track.Boost and held > 0 then
-		track.Held = held + age
+		track.Held = held + lead
 	end
 end
 
@@ -75,6 +96,7 @@ function Motion.Step(track: Track, direction: Vector3, boost: boolean, dt: numbe
 		return
 	end
 	local manual = visual.Tumble <= 0 and (track.Course == 0 or direction.Magnitude > 0.05)
+	track.Direction = direction
 	track.Boost = manual and boost and direction.Magnitude > 0.05
 	track.Held = if track.Boost then track.Held + dt else 0
 	if manual then

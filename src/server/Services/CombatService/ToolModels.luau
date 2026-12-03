@@ -33,7 +33,9 @@ local function attach(handle: BasePart, frame: CFrame, name: string, at: CFrame)
 end
 
 local function dress(part: BasePart, look: ToolRigs.Part)
-	part.Material = look.Material
+	part.Material = if look.Material == Enum.Material.Glass
+		then Enum.Material.SmoothPlastic
+		else look.Material
 	part.Color = look.Color
 	part.Transparency = look.Transparency or 0
 	part.CastShadow = look.Shadow

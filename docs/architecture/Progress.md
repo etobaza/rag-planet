@@ -12,11 +12,11 @@
 
 ## Outside the code
 
-- Product and pass ids live in `Store.Setup` and are all 0, so nothing is purchasable until they are created on Roblox and filled in. Product names: `FirstEvent`, `TrialTool`, `TrialAll`, `Kos500`, `Kos1500`, `Kos4000`, `StarterPack`, `WelcomeBack`, `AllEvents`, `Skip.<ToolKey>`, `Tool.<ToolKey>`, `Event.<EventKey>.<1|3|6|10>`, `Gift.<PassKey>`.
+- Product and pass ids in `Store.Setup` are the live ones, on sale at the config prices; `tests/Progress.luau` fails on a missing or repeated id. Live names are buyer-facing (`Nuke x3`, `Gift: Tank`) and say `Knockouts`, because Roblox's filter hashes `KOs`. Config keys: `FirstEvent`, `TrialTool`, `TrialAll`, `Kos500`, `Kos1500`, `Kos4000`, `StarterPack`, `WelcomeBack`, `AllEvents`, `Skip.<ToolKey>`, `Tool.<ToolKey>`, `Event.<EventKey>.<1|3|6|10>`, `Gift.<PassKey>`.
 - `Progress.GroupId` is 0, so the group reward refuses until it is set.
 - OrderedDataStores `Board_Time`, `Board_VipTime`, `Board_Kos`, `Board_VipKos` and `Board_FlingWeek_<week>` (suffix `_Studio` in Studio).
 - Replica `Boards`, replicated to everyone: one row list per board (`UserId`, `Name`, `Value`) plus `Server`, the server's best fling. World board models with SurfaceGuis that render it are placed in the playground.
-- Player attributes: `Passes` (bitmask over `Store.Passes`, decode with `Ladder.Unmask`) and `Gold` (VIP gold tools switched on).
+- Player attributes: `Passes` (bitmask over `Store.Passes`, decode with `Ladder.Unmask`), `Gold` (VIP gold tools switched on) and `Title` (the equipped title's name). An earned title is equipped when it ranks above the current one; a player who never chose gets their best owned title on join.
 
 ## Invariants
 
@@ -55,8 +55,8 @@
 - Report deeds with `ProgressService:Stunt(player, kind, value, bonus?)`, where `kind` is a `Progress.Stunts` name. `bonus` takes `Witnesses`, `Late` (seconds before impact) and `Model` (land-it-alive check 5 s later) for scored kinds. Fling categories also feed `Launch`, the weekly board and the server best.
 - Track a body a player sent flying: `ProgressService:Launched(player, model, speed, toolKey?)`, or `:Thrown(player, model)` for a hand release; pass the tool to `Hits.Explode` so its blasts are tracked.
 - Rescues: snapshot `ProgressService:Trouble(model)` before treating, then call `ProgressService:Rescue(player, model, snapshot)`.
-- Events call `ProgressService:UseEvent(player, key)`; it spends unlimited pass, free daily, per-event charge, then any-charge.
-- Gate lab, wardrobe, vehicles and zombie outbreak with `ProgressService:Perk(player, perk)`; read other systems' settings from `DataService:GetData(player).Settings` (defaults in `Progress.Settings`).
+- Events call `ProgressService:UseEvent(player, key)`; it spends unlimited (`Ladder.Unlimited`: the Events perk, or a perk named after the event, such as the zombie pass's `ZombieOutbreak`), free daily, per-event charge, then any-charge.
+- Gate lab, barrels, wardrobe and vehicles with `ProgressService:Perk(player, perk)`; a tool product for a tool already owned pays KOs instead; read other systems' settings from `DataService:GetData(player).Settings` (defaults in `Progress.Settings`).
 - Rewarded ads call `ProgressService:AdWatched(player, "Trial" | "Event", key?)` after the ad pays out.
 
 ## Known limitations

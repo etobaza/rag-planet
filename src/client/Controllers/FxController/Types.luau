@@ -143,7 +143,11 @@ export type Rubble = {
 	Topples: { Fall },
 	Sources: { [Instance]: { [number]: BasePart } },
 	Group: boolean?,
+	Splitting: number,
 	Last: number,
+	Lookup: { [BasePart]: Chip },
+	Below: RaycastParams,
+	Around: OverlapParams,
 }
 
 export type Mark = { Parts: { BasePart }, Host: BasePart, Born: number, Kind: number }

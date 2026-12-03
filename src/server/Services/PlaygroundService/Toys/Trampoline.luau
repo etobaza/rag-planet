@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Glide = require(ReplicatedStorage.Utils.Glide)
 local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
@@ -69,8 +70,8 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local function squash(fall: number)
 		local depth = range * math.clamp(fall / 60, 0.3, 1)
 		GlideRig.Play(mat, {
-			Glide.Ease("QuadOut", 0.10, GlideRig.Value(mat), depth),
-			Glide.Ease("QuadOut", 0.18, depth, 0),
+			Glide.Ease("QuadOut", 0.07, GlideRig.Value(mat), depth),
+			Glide.Ring(0.5, depth, 0, 18, 7),
 		})
 		Sfx.Play(
 			context,
@@ -92,16 +93,21 @@ function Trampoline.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 			return
 		end
 		local planar = part.AssemblyLinearVelocity * Vector3.new(0.8, 0, 0.8)
-		local serverOwned = torso:GetNetworkOwner() == nil
-		local velocity = planar + Vector3.yAxis * bounce
-		Crowd.Launch(
-			context,
-			body,
-			if serverOwned then velocity else Vector3.yAxis * bounce,
-			nil,
-			if bounce > 50 then "Trampoline" else nil,
-			serverOwned
-		)
+		local heading = context.Random:NextNumber(0, math.pi * 2)
+		local scatter = Vector3.new(math.cos(heading), 0, math.sin(heading)) * 7 * bounce / 60
+		local source = if bounce > 50 then "Trampoline" else nil
+		if torso:GetNetworkOwner() == nil then
+			Crowd.Launch(context, body, planar + scatter + Vector3.yAxis * bounce, nil, source, true)
+		else
+			task.spawn(function()
+				local deadline = os.clock() + 0.35
+				while os.clock() < deadline and torso.AssemblyLinearVelocity.Y < -6 and body.Parent do
+					RunService.Heartbeat:Wait()
+				end
+				local sinking = math.min(torso.AssemblyLinearVelocity.Y, 0)
+				Crowd.Launch(context, body, scatter + Vector3.yAxis * (bounce - sinking), nil, source)
+			end)
+		end
 		if bounce > 80 then
 			Crowd.Shake(context, torso.Position, math.clamp(fall / 200, 0.25, 0.7))
 			Crowd.Caption(body, "Boing!")

@@ -24,6 +24,10 @@ local function Row(props: Props): GuiObject
 	local height = props.Height or 64
 	local controlWidth = props.ControlWidth or 132
 	local leftInset = if props.Icon then height else Theme.Spacing.Medium
+	local function hasDetail(): boolean
+		local detail = props.Detail
+		return (if type(detail) == "function" then detail() else detail or "") ~= ""
+	end
 	return create("Frame")({
 		Name = props.Name or "Row",
 		Size = UDim2.new(1, 0, 0, height),
@@ -49,7 +53,9 @@ local function Row(props: Props): GuiObject
 					return string.upper(if type(text) == "function" then text() else text)
 				end,
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, leftInset, 0.5, if props.Detail then -10 else 0),
+				Position = function()
+					return UDim2.new(0, leftInset, 0.5, if hasDetail() then -10 else 0)
+				end,
 				Size = UDim2.new(1, -leftInset - controlWidth - Theme.Spacing.Medium * 2, 0, 0),
 				Font = Theme.Fonts.Heavy,
 				Wrapped = false,

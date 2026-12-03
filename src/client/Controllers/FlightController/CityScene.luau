@@ -126,6 +126,10 @@ function CityScene.Blast(scene: Scene, x: number, z: number, radius: number)
 	end
 end
 
+function CityScene.Settled(scene: Scene, x: number, z: number): boolean
+	return not scene.Sky or Skyline.Settled(scene.Sky, x, z)
+end
+
 function CityScene.Fresh(scene: Scene, city: number, x: number, z: number): boolean
 	local sky = scene.Sky
 	return not sky or scene.City ~= city or Skyline.Fresh(sky, `{x}/{z}`)
@@ -201,7 +205,13 @@ function CityScene.Update(
 		scene.People.Parent = parent
 	end
 	if parent then
-		Streets.Update(scene.Actors, east, south, city, workspace:GetServerTimeNow(), panic, dt)
+		Streets.Update(scene.Actors, east, south, workspace:GetServerTimeNow(), panic, dt, velocity)
+	end
+end
+
+function CityScene.Appear(scene: Scene, at: Vector3)
+	if scene.People.Parent then
+		Streets.Appear(scene.Actors, at)
 	end
 end
 

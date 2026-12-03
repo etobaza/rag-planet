@@ -78,9 +78,9 @@ local entries: { [string]: { [string]: Cue } } = {
 		Lunge = cue({ "Animal/DogBite", "Hit/Squish1" }, 0.9),
 		Worry = cue({ "Animal/DogGrowl", "Animal/DogBark" }, 0.8, 0, 0.7),
 		Snap = cue({ "Animal/DogBite", "Animal/DogBark" }, 0.9),
-		Greet = cue({ "Animal/DogBark" }, 0.7, 0, 1.2),
-		Petted = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.6, 0, 1.3),
-		Happy = cue({ "Animal/DogBark" }, 0.6, 0, 1.25),
+		Greet = cue({ "Animal/DogBark" }, 0.7),
+		Petted = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.6),
+		Happy = cue({ "Animal/DogBark" }, 0.6),
 	},
 	Cat = {
 		Greet = cue({ "Animal/CatMeow" }, 0.7),

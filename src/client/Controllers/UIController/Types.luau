@@ -1,12 +1,13 @@
 --!strict
 
-export type Layer = "Hud" | "Modal" | "Overlay"
+export type Layer = "World" | "Hud" | "Modal" | "Overlay"
 export type Tone = "Info" | "Good" | "Bad"
 
 export type Toast = {
 	Id: number,
 	Text: string,
 	Tone: Tone,
+	Icon: string,
 	Expires: number,
 }
 
@@ -27,6 +28,7 @@ export type Screen = {
 	Layer: Layer,
 	StartsOpen: boolean?,
 	Insets: Enum.ScreenInsets?,
+	Order: number?,
 	Render: (context: Context) -> GuiObject,
 }
 

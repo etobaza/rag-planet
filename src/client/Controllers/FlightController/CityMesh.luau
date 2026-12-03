@@ -327,6 +327,13 @@ local function heading(from: Vector3, to: Vector3): number
 	return 7 + step % headings
 end
 
+local function aspect(normal: Vector3): number
+	if math.abs(normal.Y) > 0.7 * normal.Magnitude then
+		return if normal.Y > 0 then 5 else 6
+	end
+	return 7 + math.round(math.atan2(normal.Z, normal.X) * headings / (2 * math.pi)) % headings
+end
+
 function CityMesh.Props(
 	sheet: Sheet,
 	pos: Vector3,
@@ -347,6 +354,11 @@ function CityMesh.Props(
 		if low > 0 then
 			quad(sheet, shadow, 6, c, b, a, d, plain, plain, plain, plain)
 		end
+	end, function(red, green, blue, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+		local a, b = pos + Vector3.new(ax, ay, az), pos + Vector3.new(bx, by, bz)
+		local c, d = pos + Vector3.new(cx, cy, cz), pos + Vector3.new(dx, dy, dz)
+		local side = aspect((b - a):Cross(d - a))
+		quad(sheet, shade(red, green, blue), side, a, b, c, d, plain, plain, plain, plain)
 	end, gone)
 end
 
@@ -492,20 +504,45 @@ local function fill(batch: Batch, center: Vector3, importScale: number)
 	local mesh, points, coords = batch.Mesh, batch.Points, batch.Coords
 	local vertices: { number } = table.create(#points)
 	local wraps: { number } = table.create(#points)
+	local picks: { number } = table.create(#points)
+	local unique: { Vector2 } = {}
+	local seen: { [number]: number } = {}
 	for first = 1, #points, slice do
 		local last = math.min(#points, first + slice - 1)
 		local moved = table.create(last - first + 1)
 		for index = first, last do
 			moved[index - first + 1] = (points[index] - center) * importScale
+			local coord = coords[index]
+			local key = (math.round(coord.X * 8192) + 33554432) * 67108864
+				+ math.round(coord.Y * 8192)
+				+ 33554432
+			local slot = seen[key]
+			if not slot then
+				table.insert(unique, coord)
+				slot = #unique
+				seen[key] = slot
+			end
+			picks[index] = slot
 		end
 		local started = os.clock()
 		local ids = mesh:BatchAdd(Enum.MeshAttribute.Vertex, moved)
 		clocked("Vertex add", started, #moved)
 		table.move(ids, 1, #ids, first, vertices)
-		started = os.clock()
-		local maps = mesh:BatchAdd(Enum.MeshAttribute.UV, table.move(coords, first, last, 1, {}))
-		clocked("UV add", started, #maps)
-		table.move(maps, 1, #maps, first, wraps)
+		Pace.Pause(Planet.SkylineBudget)
+	end
+	local maps: { number } = table.create(#unique)
+	for first = 1, #unique, slice / 4 do
+		local last = math.min(#unique, first + slice / 4 - 1)
+		local started = os.clock()
+		local ids = mesh:BatchAdd(Enum.MeshAttribute.UV, table.move(unique, first, last, 1, {}))
+		clocked("UV add", started, #ids)
+		table.move(ids, 1, #ids, first, maps)
+		Pace.Pause(Planet.SkylineBudget)
+	end
+	for first = 1, #points, slice * 4 do
+		for index = first, math.min(#points, first + slice * 4 - 1) do
+			wraps[index] = maps[picks[index]]
+		end
 		Pace.Pause(Planet.SkylineBudget)
 	end
 	local normals = mesh:BatchAdd(Enum.MeshAttribute.Normal, directions)
@@ -548,7 +585,7 @@ end
 
 function CityMesh.Bake(
 	batch: Batch,
-	parent: Instance,
+	parent: Instance?,
 	origin: Vector3,
 	district: { Active: boolean },
 	renderScale: number,

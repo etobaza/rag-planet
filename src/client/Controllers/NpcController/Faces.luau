@@ -209,7 +209,24 @@ Faces.Presets = table.freeze({
 		MouthLeft = 0.3,
 	}),
 	Frozen = preset(40, nil, 0, 0, { EyeUpperLidRaiser = 0.7, JawDrop = 0.4, InnerBrowRaiser = 0.6 }),
+	RestCheery = preset(6, normal, 0, 0, { LipCornerPuller = 0.45, CheekRaiser = 0.3, Dimpler = 0.15 }),
+	RestStern = preset(6, normal, 0, 0, { BrowLowerer = 0.45, LipPresser = 0.4, LipCornerDown = 0.15 }),
+	RestSleepy = preset(5, { 1.5, 3.5 }, 0, 0.2, { EyeClosed = 0.45, InnerBrowRaiser = 0.15 }),
+	RestWide = preset(
+		6,
+		{ 4, 8 },
+		0,
+		0.4,
+		{ EyeUpperLidRaiser = 0.5, InnerBrowRaiser = 0.35, OuterBrowRaiser = 0.3 }
+	),
 })
+
+Faces.Rests = table.freeze({
+	Cheery = "RestCheery",
+	Stern = "RestStern",
+	Sleepy = "RestSleepy",
+	["Wide-eyed"] = "RestWide",
+}) :: { [string]: string }
 
 local tones: { [string]: string } = {
 	Hurt = "Pain",

@@ -1,5 +1,6 @@
 --!strict
 
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Images = require(ReplicatedStorage.Assets.Images)
 local Planet = require(ReplicatedStorage.Config.Planet)
@@ -17,6 +18,8 @@ type Shard = {
 	Age: number,
 	Life: number,
 	Busy: boolean,
+	Loose: boolean,
+	Lands: boolean,
 }
 type Cue = { At: number, Kind: string, Frame: CFrame, Count: number, Tint: Color3? }
 type Site = { At: Vector3, Born: number, Until: number }
@@ -75,8 +78,16 @@ export type Pool = {
 	Jolt: number,
 	Murk: number,
 	Wake: number,
+	Probe: RaycastParams,
+	Group: boolean?,
+	Afoot: boolean,
+	Wet: ((x: number, z: number) -> boolean)?,
 }
 local Collapse = {}
+local rubbleGroup = "SandboxRubble"
+local settled = 7
+local sea = Planet.RenderHeight + Planet.SeaLevel * Planet.SurfaceScale
+local light = PhysicalProperties.new(0.35, 0.8, 0.1)
 local stone = Color3.fromRGB(150, 146, 140)
 local smoke = Color3.fromRGB(196, 188, 176)
 local floor = Planet.RenderHeight
@@ -112,7 +123,14 @@ function Collapse.New(parent: Instance): Pool
 		crashes[index] = sound(root, "Crash", "rbxasset://sounds/impact_explosion_03.mp3")
 		thuds[index] = sound(root, "Thud", "rbxasset://sounds/action_jump_land.mp3")
 	end
+	local probe = RaycastParams.new()
+	probe.FilterType = Enum.RaycastFilterType.Include
+	probe.RespectCanCollide = true
 	return {
+		Probe = probe,
+		Group = nil,
+		Afoot = false,
+		Wet = nil,
 		Root = root,
 		Bank = Effects.Create(root),
 		Random = Random.new(),
@@ -168,7 +186,44 @@ function Collapse.Prepare(pool: Pool)
 		Age = 0,
 		Life = 0,
 		Busy = false,
+		Loose = false,
+		Lands = false,
 	})
+end
+
+function Collapse.Ground(pool: Pool, solid: { Instance }, wet: (x: number, z: number) -> boolean)
+	pool.Probe.FilterDescendantsInstances = solid
+	pool.Wet = wet
+end
+
+local function still(shard: Shard)
+	if shard.Loose then
+		shard.Loose = false
+		shard.Part.Anchored, shard.Part.CanCollide = true, false
+	end
+end
+
+local function landing(pool: Pool, origin: Vector3, velocity: Vector3): (number, boolean)
+	local drop = math.max(0, origin.Y - floor)
+	local life = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * pull * drop)) / pull
+	local level, found = floor, false
+	local x, z = origin.X + velocity.X * life, origin.Z + velocity.Z * life
+	if pool.Afoot then
+		local top = math.min(origin.Y, floor + 160)
+		local hit = workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, floor - 12 - top, 0), pool.Probe)
+		if hit and hit.Position.Y < origin.Y - 2 then
+			level, found = hit.Position.Y, true
+		end
+	end
+	local wet = pool.Wet
+	if not found and wet and wet(x, z) then
+		level = sea
+	end
+	if level ~= floor then
+		drop = math.max(0, origin.Y - level)
+		life = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * pull * drop)) / pull
+	end
+	return life, found
 end
 
 local function aim(at: Vector3, toward: Vector3): CFrame
@@ -236,11 +291,11 @@ local function throw(
 			+ Vector3.yAxis * random:NextNumber(10, 60)
 		local origin = CFrame.new(at + random:NextUnitVector() * 6)
 			* CFrame.Angles(random:NextNumber(0, 6), random:NextNumber(0, 6), 0)
-		local drop = math.max(0, origin.Position.Y - floor)
+		still(shard)
 		shard.Origin, shard.Velocity = origin, velocity
 		shard.Axis, shard.Rate = random:NextUnitVector(), random:NextNumber(1.5, 5)
 		shard.Age, shard.Busy = 0, true
-		shard.Life = (velocity.Y + math.sqrt(velocity.Y ^ 2 + 2 * pull * drop)) / pull
+		shard.Life, shard.Lands = landing(pool, origin.Position, velocity)
 		shard.Part.Size =
 			Vector3.new(random:NextNumber(2, 7), random:NextNumber(1.5, 5), random:NextNumber(2, 6))
 		shard.Part.Color = wall
@@ -464,6 +519,22 @@ local function topple(pool: Pool, dt: number)
 	end
 end
 
+local function tumble(pool: Pool, shard: Shard)
+	local part = shard.Part
+	local speed = shard.Velocity - Vector3.yAxis * (pull * shard.Life)
+	shard.Loose = true
+	if pool.Group == nil then
+		pool.Group = PhysicsService:IsCollisionGroupRegistered(rubbleGroup)
+	end
+	if pool.Group then
+		part.CollisionGroup = rubbleGroup
+	end
+	part.CustomPhysicalProperties = light
+	part.CanCollide, part.Anchored = true, false
+	part.AssemblyLinearVelocity = Vector3.new(speed.X * 0.45, math.max(speed.Y * -0.2, 0), speed.Z * 0.45)
+	part.AssemblyAngularVelocity = shard.Axis * shard.Rate
+end
+
 local function hurl(pool: Pool, dt: number)
 	local parts, frames = pool.Parts, pool.Frames
 	table.clear(parts)
@@ -474,14 +545,22 @@ local function hurl(pool: Pool, dt: number)
 		end
 		shard.Age += dt
 		local age = shard.Age
-		if age >= shard.Life + fade then
+		local rest = if shard.Lands then settled else 0
+		if age >= shard.Life + rest + fade then
 			shard.Busy = false
 			shard.Part.Transparency = 1
+			still(shard)
+			table.insert(parts, shard.Part)
+			table.insert(frames, parked)
+		elseif age > shard.Life + rest then
+			shard.Part.Transparency = (age - shard.Life - rest) / fade
 		elseif age > shard.Life then
 			if shard.Trail.Enabled then
 				shard.Trail.Enabled = false
 			end
-			shard.Part.Transparency = (age - shard.Life) / fade
+			if shard.Lands and not shard.Loose then
+				tumble(pool, shard)
+			end
 		else
 			table.insert(parts, shard.Part)
 			table.insert(
@@ -549,6 +628,10 @@ function Collapse.Fall(pool: Pool, request: Fall)
 	later(pool, function()
 		fall(pool, request)
 	end)
+end
+
+function Collapse.Puff(pool: Pool, kind: string, frame: CFrame, count: number, tint: Color3?, delay: number?)
+	cue(pool, delay or 0, kind, frame, count, tint)
 end
 
 function Collapse.Shock(pool: Pool, at: Vector3, radius: number)

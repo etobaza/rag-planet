@@ -106,6 +106,26 @@ local Packets = {
 	VehicleCue = Packet("VehicleCue", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
 	NpcTalk = Packet("NpcTalk", Packet.Instance, Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),
 	AnimalCommand = Packet("AnimalCommand", Packet.Instance, Packet.NumberU8, Packet.Instance),
+	StreetProps = Packet("StreetProps", Packet.NumberU8, Packet.BufferLong),
+	StreetPropSync = Packet("StreetPropSync"):Response(Packet.BufferLong),
+	StreetPropHit = Packet("StreetPropHit", Packet.NumberU32, Packet.Vector3F32),
+	FolkPromote = Packet("FolkPromote", Packet.Vector3F32):Response(Packet.Boolean8),
+	TrafficTake = Packet("TrafficTake", Packet.NumberU16, Packet.Vector3F32, Packet.NumberF32):Response(
+		Packet.Boolean8
+	),
+	TrafficCrash = Packet(
+		"TrafficCrash",
+		Packet.NumberU16,
+		Packet.Vector3F32,
+		Packet.NumberF32,
+		Packet.Vector3F32,
+		Packet.NumberU16,
+		Packet.NumberU8
+	),
+	TrafficHit = Packet("TrafficHit", Packet.NumberU16, Packet.Instance, Packet.NumberF32),
+	TrafficPark = Packet("TrafficPark", Packet.NumberS8, Packet.NumberS8, Packet.NumberU16):Response(
+		Packet.Boolean8
+	),
 }
 
 return Packets

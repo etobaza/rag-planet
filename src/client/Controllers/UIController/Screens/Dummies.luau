@@ -2,20 +2,61 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
+local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Progress = require(ReplicatedStorage.Config.Progress)
+local Shapes = require(ReplicatedStorage.Sandbox.Shapes)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
 local Button = require(script.Parent.Parent.Widgets.Button)
+local Label = require(script.Parent.Parent.Widgets.Label)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
 local Panel = require(script.Parent.Parent.Widgets.Panel)
 local Setting = require(script.Parent.Parent.Widgets.Setting)
 
 local create = Vide.create
 
+type Look = { Shape: string, Head: Color3, Body: Color3 }
+
 local tint = ColorSequence.new(Color3.fromRGB(181, 88, 30), Color3.fromRGB(146, 69, 23))
-local bodyTypes = { "Standard", "Slim", "Stocky", "Short", "Tall", "Blocky", "Mixed" }
-local faces = { "Own", "Random", "Named" }
+local shapes: { [string]: Shapes.Shape } = NpcConfig.Shapes :: any
+local tallest = 1
+for _, shape in shapes do
+	tallest = math.max(tallest, shape.Scale)
+end
+local skinNames = { "None" }
+for _, skin in Progress.Skins do
+	table.insert(skinNames, (string.gsub(skin.Key, "(%l)(%u)", "%1 %2")))
+end
+
+local mine: { { any } } = {
+	{
+		"BodyType",
+		"Body type",
+		Progress.BodyTypes,
+		{ "Standard", "Slim", "Stocky", "Short", "Tall", "Lanky", "BodyMixed" },
+	},
+	{
+		"DummyFace",
+		"Face",
+		Progress.DummyFaces,
+		{ "FaceOwn", "FaceMixed", "Cheery", "Stern", "Sleepy", "WideEyed" },
+	},
+	{ "DummySkin", "Skin", skinNames },
+	{ "OutfitColor", "Outfit" },
+	{ "Armed", "Some are armed" },
+	{ "Bystanders", "Bystanders react" },
+	{ "CantDie", "Can't die" },
+	{ "Severing", "Limbs come off" },
+	{ "Graves", "Bury the dead" },
+	{ "KeepBodies", "Keep bodies" },
+}
+local everyone: { { any } } = {
+	{ "Fighters", "Fighters come at you" },
+	{ "Brawl", "Dummies brawl" },
+	{ "HurtMe", "Dummies can hurt me" },
+	{ "GooColor", "Goo" },
+}
 
 local function unpack(packed: any): Color3
 	if type(packed) ~= "number" then
@@ -24,9 +65,10 @@ local function unpack(packed: any): Color3
 	return Color3.fromRGB(packed // 65536 % 256, packed // 256 % 256, packed % 256)
 end
 
-local function preview(context: Types.Context, outfit: () -> Color3): GuiObject
+local function preview(context: Types.Context, look: () -> Look): GuiObject
 	local camera = create("Camera")({ FieldOfView = 30 }) :: Camera
 	local model: Model? = nil
+	local built = ""
 	local release: thread? = nil
 	local viewport = create("ViewportFrame")({
 		Name = "Dummy",
@@ -37,47 +79,62 @@ local function preview(context: Types.Context, outfit: () -> Color3): GuiObject
 		LightDirection = Vector3.new(-1, -1, -0.8),
 		[1] = { camera },
 	})
-	local function paint(color: Color3)
+	local function paint(current: Look)
 		if model then
 			for _, part in model:GetDescendants() do
-				if part:IsA("BasePart") and part.Name ~= "Head" and part.Name ~= "HumanoidRootPart" then
-					part.Color = color
+				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+					part.Color = if part.Name == "Head" then current.Head else current.Body
 				end
 			end
 		end
 	end
+	local function drop()
+		if model then
+			model:Destroy()
+			model = nil
+		end
+	end
+	local function build(name: string)
+		local rigs = ReplicatedStorage:FindFirstChild("Rigs")
+		local source = rigs and rigs:FindFirstChild("Dummy")
+		if not source or not source:IsA("Model") then
+			return
+		end
+		local box, size = source:GetBoundingBox()
+		local shape = shapes[name] or shapes.Standard
+		local clone = source:Clone()
+		Shapes.Apply(clone, shape)
+		if shape.Scale ~= 1 then
+			clone:ScaleTo(shape.Scale)
+		end
+		local after, grown = clone:GetBoundingBox()
+		clone:PivotTo(clone:GetPivot() + Vector3.yAxis * ((box.Y - size.Y / 2) - (after.Y - grown.Y / 2)))
+		local height = size.Y * tallest
+		local focus = box.Position + Vector3.yAxis * (height - size.Y) / 2
+		camera.CFrame =
+			CFrame.lookAt(focus + box.LookVector * height * 2.1 + Vector3.new(0, height * 0.1, 0), focus)
+		clone.Parent = viewport
+		model, built = clone, name
+	end
 	Vide.effect(function()
 		local open = context.IsOpen()
+		local current = look()
 		if release then
 			task.cancel(release)
 			release = nil
 		end
-		if open and not model then
-			local rigs = ReplicatedStorage:FindFirstChild("Rigs")
-			local source = rigs and rigs:FindFirstChild("Dummy")
-			if source and source:IsA("Model") then
-				local clone = source:Clone()
-				local box, size = clone:GetBoundingBox()
-				camera.CFrame = CFrame.lookAt(
-					box.Position + box.LookVector * size.Y * 1.9 + Vector3.new(0, size.Y * 0.1, 0),
-					box.Position
-				)
-				clone.Parent = viewport
-				model = clone
-				paint(Vide.untrack(outfit))
-			end
-		elseif not open and model then
+		if open and (not model or built ~= current.Shape) then
+			drop()
+			build(current.Shape)
+			paint(current)
+		elseif open then
+			paint(current)
+		elseif model then
 			release = task.delay(Theme.Motion.CacheSeconds, function()
 				release = nil
-				if model then
-					model:Destroy()
-					model = nil
-				end
+				drop()
 			end)
 		end
-	end)
-	Vide.effect(function()
-		paint(outfit())
 	end)
 	Vide.cleanup(function()
 		if release then
@@ -87,67 +144,88 @@ local function preview(context: Types.Context, outfit: () -> Color3): GuiObject
 	return viewport
 end
 
+local function heading(text: string, order: number): GuiObject
+	return Label({
+		Name = "Heading",
+		Text = string.upper(text),
+		Font = Theme.Fonts.Heavy,
+		Color = Theme.Colors.Gold,
+		TextSize = Theme.TextSize.Caption,
+		LayoutOrder = order,
+	})
+end
+
 local Dummies: Types.Screen = {
 	Layer = "Modal",
 	Render = function(context: Types.Context): GuiObject
 		local sandbox = context.Controllers.SandboxController
 		local saved = context.Data({ "Settings" })
-		local function outfit(): Color3
-			return unpack(Requests.SettingValue(saved(), "OutfitColor"))
+		local owned = context.Data({ "Cosmetics", "Skins" })
+		local function hasSkin(value: number): boolean
+			local skin = Progress.Skins[value]
+			local flags = owned()
+			return value == 0 or (skin ~= nil and type(flags) == "table" and flags[skin.Key] == true)
 		end
-		local skinNames = { "None" }
-		for _, skin in Progress.Skins do
-			table.insert(skinNames, skin.Key)
+		local function look(): Look
+			local values = saved()
+			local outfit = Requests.SettingValue(values, "OutfitColor")
+			local skin = Progress.Skins[Requests.SettingValue(values, "DummySkin") :: number]
+			local shape = Progress.BodyTypes[Requests.SettingValue(values, "BodyType") :: number]
+				or "Standard"
+			local dressed = outfit ~= Progress.SettingByName.OutfitColor.Default
+			local body = if dressed or not skin then unpack(outfit) else skin.Color
+			return {
+				Shape = if shape == "Mixed" then "Standard" else shape,
+				Head = if skin then skin.Color else body,
+				Body = body,
+			}
+		end
+		local function walking(): boolean
+			return sandbox:IsWalking()
 		end
 		local rows: { any } = {
 			create("UIListLayout")({
 				Padding = UDim.new(0, Theme.Spacing.Small),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
+			heading("My dummies", 0),
+			heading("Everyone", 100),
 		}
-		local entries: { { any } } = {
-			{ "BodyType", "Body type", bodyTypes },
-			{ "DummyFace", "Face", faces },
-			{ "Fighters", "Fighters come at you" },
-			{ "Brawl", "Dummies brawl" },
-			{ "Bystanders", "Bystanders react" },
-			{ "Armed", "Some are armed" },
-			{ "HurtMe", "Dummies can hurt me" },
-			{ "CantDie", "Dummies can't die" },
-			{ "DummySkin", "Earned skin", skinNames },
-		}
-		for index, entry in entries do
+		local function add(entry: { any }, order: number)
+			local key = entry[1]
 			table.insert(
 				rows,
 				Setting({
-					Setting = entry[1],
+					Setting = key,
 					Text = entry[2],
 					Saved = saved,
 					Choices = entry[3],
-					LayoutOrder = index,
+					ChoiceIcons = entry[4],
+					Swatches = if key == "OutfitColor"
+						then Progress.OutfitSwatches
+						elseif key == "GooColor" then Progress.GooSwatches
+						else nil,
+					Allowed = if key == "DummySkin" then hasSkin else nil,
+					Locked = if key == "DummySkin"
+						then function()
+							for index in Progress.Skins do
+								if hasSkin(index) then
+									return false
+								end
+							end
+							return true
+						end
+						else nil,
+					LayoutOrder = order,
 				})
 			)
 		end
-		table.insert(
-			rows,
-			Setting({
-				Setting = "OutfitColor",
-				Text = "Outfit",
-				Saved = saved,
-				Swatches = Progress.OutfitSwatches,
-				LayoutOrder = 20,
-			})
-		)
-		table.insert(
-			rows,
-			Setting({
-				Setting = "GooColor",
-				Text = "Goo",
-				Saved = saved,
-				Swatches = Progress.GooSwatches,
-				LayoutOrder = 21,
-			})
-		)
+		for index, entry in mine do
+			add(entry, index)
+		end
+		for index, entry in everyone do
+			add(entry, 100 + index)
+		end
 		return Modal({
 			Context = context,
 			Title = "Dummies",
@@ -179,7 +257,7 @@ local Dummies: Types.Screen = {
 							Name = "Stage",
 							Size = UDim2.new(1, 0, 1, -170),
 							BackgroundTransparency = 1,
-							[1] = { preview(context, outfit) },
+							[1] = { preview(context, look) },
 						}),
 						create("Frame")({
 							Name = "Actions",
@@ -199,8 +277,12 @@ local Dummies: Types.Screen = {
 									Size = UDim2.new(1, 0, 0, 48),
 									TextSize = Theme.TextSize.Caption,
 									LayoutOrder = 1,
+									Disabled = function()
+										return not walking()
+									end,
 									Activated = function()
-										sandbox:Summon()
+										sandbox:Summon(true)
+										context.Close(context.Name)
 									end,
 								}),
 								Button({
@@ -211,6 +293,9 @@ local Dummies: Types.Screen = {
 									Size = UDim2.new(1, 0, 0, 48),
 									TextSize = Theme.TextSize.Caption,
 									LayoutOrder = 2,
+									Disabled = function()
+										return not walking()
+									end,
 									Activated = function()
 										sandbox:Revive()
 									end,
@@ -218,7 +303,7 @@ local Dummies: Types.Screen = {
 								Button({
 									Name = "Clear",
 									Text = "Clear mine",
-									Icon = "Clear",
+									Icon = "ClearMine",
 									Style = "Stop",
 									Size = UDim2.new(1, 0, 0, 48),
 									TextSize = Theme.TextSize.Caption,

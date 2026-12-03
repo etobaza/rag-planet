@@ -2,6 +2,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local Packets = require(ReplicatedStorage.Packets)
@@ -267,6 +268,7 @@ function Crowd.Launch(
 	local npcs = context.Services.NpcService
 	npcs:Ragdoll(model)
 	local change = if set then velocity - torso.AssemblyLinearVelocity else velocity
+	npcs:Throw(model, 0.4)
 	npcs:Push(model, torso, change * Ragdoll.Mass(model), by)
 	if source then
 		Crowd.Track(context, model, by, source)
@@ -339,6 +341,42 @@ function Crowd.Strike(
 	return nil
 end
 
+function Crowd.Cuff(model: Model, anchor: BasePart, holds: { [string]: Vector3 }, reach: number?): () -> ()
+	local made: { Instance } = {}
+	for name, target in holds do
+		local limb = model:FindFirstChild(name)
+		if not limb or not limb:IsA("BasePart") then
+			continue
+		end
+		local grip = Instance.new("Attachment")
+		grip.Name = "PlaygroundCuff"
+		grip.Parent = limb
+		local cuff = Instance.new("Attachment")
+		cuff.Name = "PlaygroundCuff"
+		cuff.Position = anchor.CFrame:PointToObjectSpace(limb.Position)
+		cuff.Parent = anchor
+		local socket = Instance.new("BallSocketConstraint")
+		socket.Name = "PlaygroundCuff"
+		socket.Attachment0 = cuff
+		socket.Attachment1 = grip
+		socket.Parent = limb
+		TweenService:Create(
+			cuff,
+			TweenInfo.new(reach or 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = target }
+		):Play()
+		table.insert(made, socket)
+		table.insert(made, grip)
+		table.insert(made, cuff)
+	end
+	return function()
+		for _, item in made do
+			item:Destroy()
+		end
+		table.clear(made)
+	end
+end
+
 function Crowd.Free(context: Types.Context, model: Model)
 	errands[model] = nil
 	context.Busy[model] = nil
@@ -365,14 +403,17 @@ function Crowd.Strap(
 	model: Model,
 	part: BasePart,
 	offset: CFrame,
-	limp: boolean?
+	limp: boolean?,
+	pose: string?
 ): () -> ()
 	local torso = Crowd.Torso(model)
 	if not torso then
 		return function() end
 	end
-	if limp ~= false then
-		context.Services.NpcService:Ragdoll(model)
+	local npcs = context.Services.NpcService
+	local posed = pose ~= nil and npcs:Hold(model, pose)
+	if not posed and limp ~= false then
+		npcs:Ragdoll(model)
 	end
 	Crowd.Hold(context, model, "Strapped")
 	local target = part.CFrame * offset
@@ -394,6 +435,9 @@ function Crowd.Strap(
 			watch:Disconnect()
 		end
 		Crowd.Free(context, model)
+		if posed then
+			npcs:Hold(model, nil)
+		end
 	end
 	watch = model:GetAttributeChangedSignal("Mode"):Connect(function()
 		if model:GetAttribute("Mode") == "Held" then

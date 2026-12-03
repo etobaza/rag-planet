@@ -83,6 +83,15 @@ local function facing(position: Vector3, direction: Vector3): CFrame
 end
 
 local function surfaceOf(result: RaycastResult): Surface
+	local part = result.Instance
+	if
+		result.Material == Enum.Material.SmoothPlastic
+		and part:IsA("BasePart")
+		and part.Transparency >= 0.25
+		and part.Transparency < 0.95
+	then
+		return "Glass"
+	end
 	return surfaces[result.Material] or "Stone"
 end
 

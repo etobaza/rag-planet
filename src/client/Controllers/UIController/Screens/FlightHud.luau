@@ -36,7 +36,7 @@ local function waypoint(context: Types.Context, slot: number): GuiObject
 				Name = "Bearing",
 				Icon = function()
 					local p = pin()
-					return if p and p.Edge then "Thrust" else "Waypoint"
+					return if p and p.Edge then "EdgeArrow" else "Waypoint"
 				end,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = UDim2.fromOffset(30, 30),
@@ -221,7 +221,9 @@ local FlightHud: Types.Screen = {
 							Size = UDim2.fromOffset(230, 52),
 							TextSize = Theme.TextSize.Caption,
 							LayoutOrder = 6,
-							Visible = aloft,
+							Visible = function()
+								return aloft() and (routed() or not flight:IsHere())
+							end,
 							Activated = function()
 								flight:Route()
 							end,
@@ -243,12 +245,19 @@ local FlightHud: Types.Screen = {
 				create("Frame")({
 					Name = "Actions",
 					AnchorPoint = function()
-						return if touch() and not aloft() then Vector2.new(1, 0) else Vector2.new(1, 0.5)
+						return if aloft() then Vector2.new(1, 0.5) else Vector2.new(1, 0)
 					end,
 					Position = function()
-						return if touch() and not aloft()
-							then UDim2.new(1, -Theme.Spacing.Medium, 0, 72)
-							else UDim2.new(1, -Theme.Spacing.Medium, 0.5, 0)
+						if aloft() then
+							return UDim2.new(1, -Theme.Spacing.Medium, 0.5, 0)
+						end
+						local corner = if context.Size().Y < 500 then 56 else 66
+						return UDim2.new(
+							1,
+							-Theme.Spacing.Medium,
+							0,
+							Theme.Spacing.Small * 2 + corner * context.Scale()
+						)
 					end,
 					Size = UDim2.fromOffset(0, 0),
 					AutomaticSize = Enum.AutomaticSize.XY,

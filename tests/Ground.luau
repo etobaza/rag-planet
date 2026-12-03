@@ -119,6 +119,18 @@ for _, module in Catalog do
 			)
 		end
 	end
+	for _, face in module.Shell or {} do
+		assert(
+			#face == 15,
+			`[defect] Kit/Modules/{module.Name}.luau: a far face needs a colour and four corners`
+		)
+		for at = 4, 15 do
+			assert(
+				face[at] >= 0 and face[at] <= envelope[(at - 4) % 3 + 1] + 1e-6,
+				`[defect] Kit/Modules/{module.Name}.luau: a far face leaves the module`
+			)
+		end
+	end
 end
 
 local busiest = 0
@@ -243,6 +255,8 @@ local function furnish(x: number, z: number)
 	end
 	Street.Far(cell, function()
 		boxes += 1
+	end, function()
+		boxes += 1 / 6
 	end)
 	assert(placed <= Street.Limit, `[defect] Kit/Street.luau: {placed} props in cell {x}/{z}`)
 	busiest = math.max(busiest, boxes)

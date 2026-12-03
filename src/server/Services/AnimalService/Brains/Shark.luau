@@ -90,7 +90,7 @@ function Shark.Think(context: Context, animal: Animal, dt: number)
 		end
 		animal.Target = prey
 		local pen = animal.Pen
-		Act.Go(animal, prey.Position, animal.Spec.Attack, dt, 60)
+		Act.Approach(animal, prey.Position, animal.Spec.Attack, dt, 60)
 		Act.Height(animal, math.clamp(prey.Position.Y - 3, pen.Floor + 0.3, pen.Top - 3), dt, 14)
 		Act.Look(animal, prey.Position)
 		if (Act.Mouth(animal) - prey.Position).Magnitude < animal.Spec.Reach + 1.5 then

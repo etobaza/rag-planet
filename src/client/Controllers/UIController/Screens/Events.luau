@@ -3,12 +3,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local EventsConfig = require(ReplicatedStorage.Config.Events)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Store = require(ReplicatedStorage.Config.Store)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Button = require(script.Parent.Parent.Widgets.Button)
 local Icon = require(script.Parent.Parent.Widgets.Icon)
+local EventIcons = require(script.Parent.Parent.EventIcons)
 local Label = require(script.Parent.Parent.Widgets.Label)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
 local Panel = require(script.Parent.Parent.Widgets.Panel)
@@ -38,6 +41,7 @@ local Events: Types.Screen = {
 		local ui = context.Controllers.UIController
 		local saved = context.Data({ "Settings" })
 		local charges = context.Data({ "Events" })
+		local passes = UsePasses()
 		local catalog: { EventsConfig.Event } = controller:Catalog()
 		local selected = Vide.source(catalog[1])
 		local busy = Vide.source(false)
@@ -46,6 +50,9 @@ local Events: Types.Screen = {
 			return event.Phobia ~= nil and Requests.SettingValue(saved(), event.Phobia) == true
 		end
 		local function status(event: EventsConfig.Event): string
+			if Ladder.Unlimited(Ladder.Perks(passes()), event.Key) then
+				return "Unlimited"
+			end
 			local data = charges()
 			local own = if type(data) == "table" and type(data.Charges) == "table"
 				then data.Charges[event.Key] or 0
@@ -96,7 +103,7 @@ local Events: Types.Screen = {
 							BorderSizePixel = 0,
 						}),
 						Icon({
-							Icon = "Events",
+							Icon = EventIcons((event :: any).Key),
 							AnchorPoint = Vector2.new(0.5, 0),
 							Position = UDim2.new(0.5, 0, 0, 10),
 							Size = UDim2.fromOffset(36, 36),

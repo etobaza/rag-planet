@@ -146,7 +146,7 @@ local specs: { [string]: { Piece } } = {
 			-6,
 			nil,
 			nil,
-			Enum.Material.Glass
+			Enum.Material.SmoothPlastic
 		),
 	},
 }

@@ -6,6 +6,8 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Config = require(ReplicatedStorage.Config.CityFolk)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Works = require(ReplicatedStorage.World.Works)
+local PropLedger = require(ReplicatedStorage.World.PropLedger)
+local downed = require(script.Parent.Parent.Parent.Utils.StreetLedger)
 local Solids = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Solids)
 local Wrecks = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Wrecks)
 
@@ -31,11 +33,14 @@ export type Floor = {
 	Wanted: { [number]: number },
 	Props: { [number]: Prop },
 	Ruin: Ruin,
+	Owed: boolean,
+	Trimmed: number,
 }
 
 local Floor = { Group = "CityFloor" }
 local s, cell, limit = Planet.SurfaceScale, Planet.Cell, Planet.CityRadius
 local seed = Planet.Cities[1].Seed
+local heapReserve, rebuilds = 500, 2
 
 local function key(x: number, z: number): number
 	return (x + limit + 1) * 1024 + z + limit + 1
@@ -76,7 +81,11 @@ local function release(floor: Floor, list: { Part })
 end
 
 local function into(floor: Floor, list: { Part }): Solids.Emit
-	return function(size, frame)
+	return function(size, frame, detail)
+		if detail and floor.Live >= Config.Parts - heapReserve then
+			floor.Trimmed += 1
+			return
+		end
 		take(floor, list, size, frame)
 	end
 end
@@ -95,7 +104,7 @@ local function structure(floor: Floor, block: Block)
 	release(floor, block.Tower)
 	release(floor, block.Works)
 	local lot = block.Lot
-	Solids.Tower(lot, 1, block.Origin, floor.Ruin(lot.X, lot.Z), into(floor, block.Tower))
+	Solids.Tower(lot, 1, block.Origin, floor.Ruin(lot.X, lot.Z), into(floor, block.Tower), true)
 	Solids.Works(lot, 1, block.Origin, floor.Ruin, into(floor, block.Works))
 	block.Sign = sign(floor, lot)
 end
@@ -148,6 +157,8 @@ function Floor.New(root: Folder, ruin: Ruin): Floor
 		Wanted = {},
 		Props = {},
 		Ruin = ruin,
+		Owed = false,
+		Trimmed = 0,
 	}
 end
 
@@ -215,7 +226,9 @@ function Floor.Furnish(floor: Floor, position: Vector3, radius: number, expiry: 
 				end
 				local propId = id * 512 + index
 				local prop = floor.Props[propId]
-				if prop then
+				if PropLedger.Has(downed, PropLedger.Id(x, z, index)) then
+					continue
+				elseif prop then
 					prop.Until = math.max(prop.Until, expiry)
 				else
 					local made: Prop = { Parts = {}, Until = expiry }
@@ -239,7 +252,10 @@ function Floor.Step(floor: Floor, now: number, builds: number, refresh: boolean)
 		end
 	end
 	for propId, prop in floor.Props do
-		if prop.Until < now then
+		local id = propId // 512
+		local fallen =
+			PropLedger.Has(downed, PropLedger.Id(id // 1024 - limit - 1, id % 1024 - limit - 1, propId % 512))
+		if prop.Until < now or fallen then
 			release(floor, prop.Parts)
 			floor.Props[propId] = nil
 		end
@@ -257,11 +273,18 @@ function Floor.Step(floor: Floor, now: number, builds: number, refresh: boolean)
 			count += 1
 		end
 	end
-	if not refresh then
+	if not refresh and not floor.Owed then
 		return
 	end
+	local left = rebuilds
+	floor.Owed = false
 	for _, block in floor.Blocks do
 		if not block.Lot.Clear and sign(floor, block.Lot) ~= block.Sign then
+			if left <= 0 then
+				floor.Owed = true
+				return
+			end
+			left -= 1
 			structure(floor, block)
 		end
 	end

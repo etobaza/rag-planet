@@ -36,7 +36,9 @@ function Status.Render(state: State.State): GuiObject
 	return create("Frame")({
 		Name = "Status",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium - 84),
+		Position = function()
+			return UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium - 92 * context.Scale())
+		end,
 		Size = UDim2.fromOffset(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundTransparency = 1,

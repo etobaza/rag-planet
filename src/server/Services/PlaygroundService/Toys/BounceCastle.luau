@@ -139,6 +139,13 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	local aboard: { [Model]: () -> () } = {}
 	local visitors: { [Model]: number } = {}
 	local hopped: { [Instance]: number } = {}
+
+	local function dismiss(dummy: Model)
+		visitors[dummy] = nil
+		if context.Busy[dummy] == "Bounce" then
+			Crowd.Free(context, dummy)
+		end
+	end
 	local connections: { RBXScriptConnection } = {}
 	local used: { [string]: boolean } = {}
 	local pump: ProximityPrompt
@@ -194,6 +201,9 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 	end
 
 	local function pop(caption: string)
+		for dummy in visitors do
+			dismiss(dummy)
+		end
 		local current = token
 		state = "Popped"
 		pumping = false
@@ -365,8 +375,7 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		local now = os.clock()
 		for dummy, since in visitors do
 			if now - since > 14 or not dummy.Parent then
-				visitors[dummy] = nil
-				Crowd.Free(context, dummy)
+				dismiss(dummy)
 			else
 				count += 1
 			end
@@ -382,7 +391,11 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 				Crowd.Say(context, dummy, "Wow")
 				local current = token
 				Crowd.Send(context, dummy, entry.Position, function(ok: boolean)
-					if not ok or current ~= token or visitors[dummy] ~= now then
+					if current ~= token or visitors[dummy] ~= now then
+						return
+					end
+					if not ok then
+						visitors[dummy] = nil
 						return
 					end
 					Crowd.Send(context, dummy, center, function(arrived: boolean)
@@ -459,9 +472,8 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 		pumpJob = nil
 		disembark()
 		for dummy in visitors do
-			Crowd.Free(context, dummy)
+			dismiss(dummy)
 		end
-		table.clear(visitors)
 		table.clear(hopped)
 		if floatRig then
 			GlideRig.Snap(floatRig, 0)

@@ -16,41 +16,34 @@ type Entry = { any }
 local groups: { [string]: { Entry } } = {
 	Tools = {
 		{ "AutoAdd", "Auto-add new tools" },
-		{ "AutoGrab", "Auto grab" },
 		{ "Marker", "Aim marker" },
 		{ "MarkerStyle", "Marker style", { "Thin", "Classic", "Dot", "Circle" } },
 		{ "MarkerSize", "Marker size" },
+		{ "BulletForce", "Bullet force", { "Low", "Normal", "High" } },
 		{ "ShoulderCam", "Shoulder camera" },
 		{ "Shake", "Screen shake" },
 		{ "Vibration", "Vibration" },
-		{ "BulletForce", "Bullet force", { "Realistic", "Normal", "Strong" } },
 		{ "SprintZoom", "Sprint zoom" },
 		{ "Fov", "Field of view" },
 		{ "GoldTools", "Gold tools" },
 	},
 	Dummies = {
 		{ "AlwaysRevive", "Always revive" },
-		{ "Graves", "Graves" },
-		{ "Bystanders", "Bystanders react" },
 		{ "Helpers", "Dummies help me" },
 		{ "Goo", "Goo" },
-		{ "Severing", "Limbs come off" },
 		{ "XrayBones", "X-ray bones" },
-		{ "KeepBodies", "Keep bodies" },
 	},
 	Sound = {
 		{ "Music", "Music" },
 		{ "Sfx", "Sounds" },
 		{ "Ambient", "Ambience" },
 		{ "Speech", "Dummy speech" },
-		{ "Emoji", "Emoji in speech" },
+		{ "Emoji", "Speech emoji" },
 	},
 	Screen = {
 		{ "HitLines", "Hit lines" },
-		{ "SlowButton", "Slow-time button" },
-		{ "MiniScan", "Mini scan" },
-		{ "InjuryFeed", "Injury feed" },
-		{ "DamageNumbers", "Damage numbers" },
+		{ "MiniScan", "Body card on hit" },
+		{ "SlowButton", "Slow button" },
 		{ "LowMode", "Low effects" },
 	},
 	World = {
@@ -68,7 +61,15 @@ local groups: { [string]: { Entry } } = {
 }
 
 local order = { "Tools", "Dummies", "Sound", "Screen", "World", "Danger" }
-local labels = { Tools = "Tools & cam" }
+local labels = { Tools = "Controls" }
+local icons = {
+	Tools = "SettingsTools",
+	Dummies = "SettingsDummies",
+	Sound = "Sound",
+	Screen = "Screen",
+	World = "World",
+	Danger = "Danger",
+}
 local tint = ColorSequence.new(Color3.fromRGB(51, 101, 148), Color3.fromRGB(39, 79, 117))
 
 local function percent(value: number): string
@@ -142,6 +143,7 @@ local SettingsScreen: Types.Screen = {
 				Tabs({
 					Tabs = order,
 					Labels = labels,
+					Icons = icons,
 					Selected = function()
 						return tab()
 					end,

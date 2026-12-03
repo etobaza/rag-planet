@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ballistics = require(ReplicatedStorage.Sandbox.Ballistics)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Packets = require(ReplicatedStorage.Packets)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Strike = require(script.Parent.Strike)
 local Types = require(script.Parent.Parent.Types)
@@ -23,6 +24,7 @@ local lastAt = 0
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.IgnoreWater = true
+params.CollisionGroup = Ragdoll.HitGroup
 local hidden: { [Model]: number } = {}
 
 local function holder(): Folder

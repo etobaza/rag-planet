@@ -12,21 +12,82 @@ function Engine.Gear(speed: number, top: number, gears: number): (number, number
 	return gear, scaled - (gear - 1)
 end
 
-function Engine.Pitch(
+export type Layer = { Rpm: number, Role: "Idle" | "On" | "Off" }
+
+function Engine.Rpm(
 	speed: number,
 	top: number,
 	gears: number,
-	low: number,
-	high: number,
+	idle: number,
+	redline: number,
 	load: number
 ): number
+	local push = math.clamp(load, 0, 1)
+	local share: number
 	if gears <= 0 then
-		return low
+		share = math.max(math.clamp(math.abs(speed) / top, 0, 1), push * 0.55)
+	else
+		local gear, fraction = Engine.Gear(speed, top, gears)
+		local start = if gear == 1 then 0 else 0.45
+		share = start + (0.92 - start) * fraction
+		if math.abs(speed) < 1 then
+			share = push * 0.3
+		end
 	end
-	local gear, fraction = Engine.Gear(speed, top, gears)
-	local base = low + (gear - 1) * (high - low) * 0.12
-	local pitch = base + (high - base) * fraction
-	return pitch + math.clamp(load, 0, 1) * 0.06
+	return idle + (redline - idle) * math.clamp(share + push * 0.06, 0, 1)
+end
+
+function Engine.Mix(rpm: number, load: number, layers: { Layer }): { number }
+	local weights: { number } = {}
+	local lowest, highest = math.huge, -math.huge
+	local idleRpm: number? = nil
+	local hasOff = false
+	for _, layer in layers do
+		if layer.Role == "Idle" then
+			idleRpm = layer.Rpm
+		elseif layer.Role == "On" then
+			lowest, highest = math.min(lowest, layer.Rpm), math.max(highest, layer.Rpm)
+		else
+			hasOff = true
+		end
+	end
+	local idleShare = 0
+	if idleRpm and lowest < math.huge then
+		idleShare = math.clamp(1 - (rpm - idleRpm * 1.15) / math.max(lowest - idleRpm * 1.15, 1), 0, 1)
+	elseif idleRpm then
+		idleShare = 1
+	end
+	local push = math.clamp(load, 0, 1)
+	local onShare = (1 - idleShare) * (if hasOff then push else 0.6 + 0.4 * push)
+	local offShare = if hasOff then (1 - idleShare) * (1 - push) else 0
+	for index, layer in layers do
+		local weight = 0
+		if layer.Role == "Idle" then
+			weight = idleShare
+		elseif layer.Role == "Off" then
+			weight = offShare
+		else
+			local below, above = -math.huge, math.huge
+			for _, other in layers do
+				if other.Role == "On" and other ~= layer then
+					if other.Rpm < layer.Rpm then
+						below = math.max(below, other.Rpm)
+					else
+						above = math.min(above, other.Rpm)
+					end
+				end
+			end
+			local rise = if below > -math.huge
+				then math.clamp((rpm - below) / (layer.Rpm - below), 0, 1)
+				else 1
+			local fall = if above < math.huge
+				then math.clamp((above - rpm) / (above - layer.Rpm), 0, 1)
+				else 1
+			weight = onShare * (if rpm < layer.Rpm then rise else fall)
+		end
+		weights[index] = weight
+	end
+	return weights
 end
 
 function Engine.Ease(current: number, target: number, rate: number, dt: number): number

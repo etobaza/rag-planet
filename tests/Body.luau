@@ -66,6 +66,67 @@ local light = Body.New(8)
 local nick = Body.Hit(light, "LeftUpperArm", Body.Sharp, 10, 0)
 assert(not nick.Severed and nick.Wounded, "a weak cut wounds without severing")
 
+local whole = Body.New(6)
+whole.Severing = false
+local blunted = Body.Hit(whole, "LeftUpperArm", Body.Sharp, 40, 0)
+assert(
+	not blunted.Severed and blunted.Wounded and not whole.Limbs.LeftArm.Severed,
+	"no severing keeps the arm"
+)
+assert(Body.Bleeding(whole) >= 1.5, "a blocked sever leaves a deep cut")
+assert(Body.Hit(whole, "Head", Body.Sharp, 40, 0, { Y = -0.6 }).Killed, "a neck cut still kills")
+assert(not whole.Limbs.Head.Severed and whole.Cause == "HeadWound", "the head stays on")
+local intact = Body.New(4)
+intact.Severing = false
+Body.Hit(intact, "LowerTorso", Body.Sharp, 900, 0, { Clean = true })
+assert(not intact.Limbs.LeftLeg.Severed and intact.Cause ~= "Halved", "no severing never halves")
+
+local function undying(seed: number): Body.State
+	local state = Body.New(seed)
+	state.Immortal = true
+	return state
+end
+local headshot = undying(27)
+local brainShot =
+	Body.Hit(headshot, "Head", Body.Bullet, 55, 0, { X = 0, Y = 0.3, Z = -1, DX = 0, DY = 0, DZ = 1 })
+assert(
+	not brainShot.Killed and not brainShot.Burst and not headshot.Limbs.Head.Severed,
+	"can't die keeps the head"
+)
+assert(headshot.Alive and not headshot.Conscious, "a can't-die brain shot knocks out")
+local beheaded = undying(9)
+assert(not Body.Hit(beheaded, "Head", Body.Sharp, 40, 0, { Y = -0.6 }).Severed, "can't die blocks beheading")
+local halved = undying(4)
+Body.Hit(halved, "LowerTorso", Body.Sharp, 900, 0, { Clean = true })
+assert(halved.Alive and not halved.Limbs.LeftLeg.Severed, "can't die is never halved")
+local bombed = undying(14)
+local bomb = Body.Hit(bombed, "UpperTorso", Body.Blast, 120, 0)
+assert(bombed.Alive and not bomb.Gibbed and not bombed.Limbs.Head.Severed, "can't die is never gibbed")
+assert(not Body.Hit(undying(113), "Head", Body.Blunt, 70, 0).Killed, "can't die survives a skull crush")
+assert(not Body.Hit(undying(35), "UpperTorso", Body.Crush, 200, 0).Gibbed, "can't die is never crushed flat")
+local iced = undying(20)
+for step = 1, 4 do
+	Body.Hit(iced, "UpperTorso", Body.Cold, 25, step)
+end
+run(iced, 0.25)
+assert(not Body.Hit(iced, "LeftUpperArm", Body.Blunt, 16, iced.Clock).Shattered, "can't die never shatters")
+local lingering = undying(36)
+Body.Hit(lingering, "LeftUpperArm", Body.Sharp, 40, 0)
+Body.Hit(lingering, "UpperTorso", Body.Fire, 30, 0)
+Body.Hit(lingering, "UpperTorso", Body.Acid, 100, 0)
+for _ = 1, 60 do
+	Body.Hit(lingering, "Head", Body.Drown, 1, lingering.Clock)
+	run(lingering, 0.5)
+end
+assert(
+	lingering.Alive and lingering.Limbs.LeftArm.Severed,
+	"can't die outlasts bleeding, fire, acid and water"
+)
+for cause in Body.Finals do
+	Body.Die(lingering, cause)
+end
+assert(lingering.Alive and not lingering.Final, "can't die blocks every final cause")
+
 local neck = Body.New(9)
 assert(
 	not Body.Hit(neck, "Head", Body.Sharp, 40, 0, { Y = 0.5 }).Severed,
@@ -222,13 +283,6 @@ for index = 1, 80 do
 	Body.Hit(capped, "LeftLowerArm", Body.Bullet, 5, index)
 end
 assert(#capped.Wounds <= 48, "at most 48 wounds")
-
-local immortal = Body.New(27)
-immortal.Immortal = true
-Body.Die(immortal, "BledOut")
-assert(immortal.Alive and not immortal.Conscious, "no-death mode pulls through")
-Body.Die(immortal, "HeadOff")
-assert(not immortal.Alive, "final causes still kill in no-death mode")
 
 local report = Body.Report(medic)
 assert(#report > 0, "injury report lists wounds")

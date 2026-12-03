@@ -390,6 +390,12 @@ function GadgetController.Start(_self: any)
 	labInputs = ReplicatedStorage.Sandbox:FindFirstChild("LabInputs")
 	table.insert(
 		connections,
+		controllers.DataController:Observe({ "Settings", "Gravity" }, function(value: any)
+			Time.Want(current(), value)
+		end)
+	)
+	table.insert(
+		connections,
 		Packets.GadgetFx.OnClientEvent:Connect(
 			function(kind: number, subject: Instance?, a: Vector3, b: Vector3)
 				Effects.Handle(current(), kind, subject, a, b, extra)

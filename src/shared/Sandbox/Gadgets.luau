@@ -51,6 +51,8 @@ return table.freeze({
 		NotYours = 41,
 		NotAlone = 42,
 		TooFar = 43,
+		NoGround = 44,
+		Locked = 45,
 	}),
 	Glows = table.freeze({
 		Shock = 1,

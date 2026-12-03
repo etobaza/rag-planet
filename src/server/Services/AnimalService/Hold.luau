@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Animals = require(ReplicatedStorage.Config.Animals)
 local Packets = require(ReplicatedStorage.Packets)
 local Body = require(ReplicatedStorage.Sandbox.Body)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Act = require(script.Parent.Act)
 local Types = require(script.Parent.Types)
@@ -16,25 +17,16 @@ type Hold = Types.Hold
 
 local Hold = {}
 local group = "AnimalPrey"
-local registered = false
 
 function Hold.Groups()
-	if registered then
-		return
-	end
-	registered = true
-	if not PhysicsService:IsCollisionGroupRegistered(group) then
-		PhysicsService:RegisterCollisionGroup(group)
-	end
-	if not PhysicsService:IsCollisionGroupRegistered("Animals") then
-		PhysicsService:RegisterCollisionGroup("Animals")
+	for _, name in { group, "Animals", Ragdoll.DownGroup } do
+		if not PhysicsService:IsCollisionGroupRegistered(name) then
+			PhysicsService:RegisterCollisionGroup(name)
+		end
 	end
 	for _, other in PhysicsService:GetRegisteredCollisionGroups() do
 		PhysicsService:CollisionGroupSetCollidable(group, other.name, false)
-	end
-	PhysicsService:CollisionGroupSetCollidable("Animals", "Animals", false)
-	if PhysicsService:IsCollisionGroupRegistered("Playground") then
-		PhysicsService:CollisionGroupSetCollidable("Animals", "Playground", false)
+		PhysicsService:CollisionGroupSetCollidable("Animals", other.name, other.name == Ragdoll.DownGroup)
 	end
 end
 
@@ -65,18 +57,18 @@ local function restore(hold: Hold)
 	hold.Watch:Disconnect()
 end
 
-function Hold.Target(animal: Animal): CFrame
+function Hold.Target(animal: Animal, ahead: number?): CFrame
 	local hold = animal.Hold :: Hold
-	local root = Act.Root(animal)
+	local root = Act.Root(animal) + Act.Forward(animal) * animal.Speed * (ahead or 0)
 	return root * CFrame.new(hold.Socket * animal.Spec.Scale) * hold.Offset + hold.Tug
 end
 
-function Hold.Place(animal: Animal)
+function Hold.Place(animal: Animal, ahead: number?)
 	local hold = animal.Hold
 	if not hold or hold.Freed then
 		return
 	end
-	local target = Hold.Target(animal)
+	local target = Hold.Target(animal, ahead)
 	hold.Align.Position = target.Position
 	hold.Turn.CFrame = target.Rotation
 end
@@ -358,7 +350,8 @@ function Hold.Finale(context: Context, animal: Animal, swallow: boolean)
 		if animal.Hold == hold then
 			Hold.Release(context, animal, nil)
 		end
-		if model.Parent and not hold.Rescued and npcs.Remove then
+		local state = npcs:Body(model)
+		if model.Parent and not hold.Rescued and npcs.Remove and not (state and state.Immortal) then
 			npcs:Remove(model)
 		end
 	end)

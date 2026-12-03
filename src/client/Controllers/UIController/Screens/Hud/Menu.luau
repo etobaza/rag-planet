@@ -34,17 +34,20 @@ end
 function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layoutOrder: number): GuiObject
 	local context = state.Context
 	local fresh = context.Data({ "Tools", "Fresh" })
+	local function cell(): Vector2
+		return if state.Device() == "Touch" then Vector2.new(70, 60) else Vector2.new(84, 76)
+	end
+	local function columns(): number
+		return if state.Device() == "Touch" or context.Size().Y / context.Scale() < 640 then 3 else 2
+	end
 	local children: { any } = {
 		create("UIGridLayout")({
 			CellSize = function()
-				return if state.Device() == "Touch"
-					then UDim2.fromOffset(66, 60)
-					else UDim2.fromOffset(84, 76)
+				local size = cell()
+				return UDim2.fromOffset(size.X, size.Y)
 			end,
 			CellPadding = UDim2.fromOffset(Theme.Spacing.Small, Theme.Spacing.Small),
-			FillDirectionMaxCells = function()
-				return if state.Device() == "Touch" then 3 else 2
-			end,
+			FillDirectionMaxCells = columns,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	}
@@ -76,9 +79,8 @@ function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layo
 	return create("Frame")({
 		Name = "Menu",
 		Size = function()
-			return if state.Device() == "Touch"
-				then UDim2.fromOffset(66 * 3 + 12, 0)
-				else UDim2.fromOffset(84 * 2 + 6, 0)
+			local across = columns()
+			return UDim2.fromOffset(cell().X * across + Theme.Spacing.Small * (across - 1), 0)
 		end,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -90,7 +92,7 @@ end
 function Menu.Corner(state: State.State, badges: { [string]: () -> string? }): { GuiObject }
 	local context = state.Context
 	local function small(): UDim2
-		return if state.Compact() then UDim2.fromOffset(60, 56) else UDim2.fromOffset(72, 66)
+		return if state.Compact() then UDim2.fromOffset(72, 56) else UDim2.fromOffset(72, 66)
 	end
 	local tiles: { GuiObject } = {}
 	for index, screen in { "Progress", "Events", "Settings" } do
@@ -98,7 +100,7 @@ function Menu.Corner(state: State.State, badges: { [string]: () -> string? }): {
 			tiles,
 			Tile({
 				Name = screen,
-				Icon = if screen == "Progress" then "Gift" else screen,
+				Icon = screen,
 				Text = if screen == "Progress" then "Log" else screen,
 				LayoutOrder = 10 + index,
 				Size = small,

@@ -22,6 +22,7 @@
 - Hit sweeps, launches, fan wind and door ejects sample the track instead of reading part positions.
 - A rig on a body part (zombie rise, bench sit, quicksand sink) is released when its motion ends.
 - Riders of moving machines (elevator, crash car) weld to an invisible harness part whose rig replays the machine's track, never to a visible part.
+- A dummy strapped to a seat or sling gets a held pose (`Crowd.Strap` `pose`, played through `NpcService:Emote`) instead of a limp ragdoll; a limp strap that should hold limbs adds `Crowd.Cuff` ball sockets (gyro wrists and ankles, spike wall nails).
 - A ragdolled dummy strapped to a moving part (gyro cage, slingshot draw) has its limbs leased to the operating player through `Crowd.Lease` until it is unstrapped. That player's client then simulates the limbs against the posed torso.
 - Quicksand anchors only the victim's torso and welds every loose limb to it as it hangs, so one torso rig sinks the whole body.
 

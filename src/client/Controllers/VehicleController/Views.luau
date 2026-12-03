@@ -9,14 +9,31 @@ local RiderPose = require(script.Parent.RiderPose)
 local RollingGear = require(script.Parent.RollingGear)
 local TankTreads = require(script.Parent.TankTreads)
 
+type Layer = { Sound: Sound, Gain: number }
+
+type Mark = {
+	Wheel: BasePart,
+	Marker: BasePart,
+	Trail: Trail,
+	Radius: number,
+	Down: boolean,
+	Placed: boolean,
+}
+
 export type View = {
 	Model: Model,
 	Row: Vehicles.Row,
 	Chassis: BasePart,
 	Engine: Attachment?,
-	Sound: Sound?,
+	Layers: { Layer }?,
+	Mix: { Engine.Layer },
+	Seat: VehicleSeat?,
+	Running: number,
 	Skid: Sound?,
-	Trails: { Trail },
+	Marks: { Mark },
+	Rpm: number,
+	Throttle: number,
+	LastSpeed: number,
 	Smoke: ParticleEmitter?,
 	Fire: ParticleEmitter?,
 	Turret: Motor6D?,
@@ -57,9 +74,24 @@ local soundRange = 180
 local fxRange = 420
 local steeringTravel = math.rad(145)
 local skidColor = ColorSequence.new(Color3.fromRGB(28, 28, 30))
-local skidFade = NumberSequence.new(0.35, 1)
+local skidFade = NumberSequence.new(0.3, 1)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+local markFolder: Folder? = nil
+local profiles: { [string]: { { Key: string, Role: "Idle" | "On" | "Off" } } } = {
+	V8 = {
+		{ Key = "V8Idle", Role = "Idle" },
+		{ Key = "V8Low", Role = "On" },
+		{ Key = "V8Mid", Role = "On" },
+		{ Key = "V8High", Role = "On" },
+		{ Key = "V8Off", Role = "Off" },
+	},
+	Tank = { { Key = "TankIdle", Role = "Idle" }, { Key = "TankDrive", Role = "On" } },
+	Moped = { { Key = "MopedLow", Role = "On" }, { Key = "MopedHigh", Role = "On" } },
+	Pedal = { { Key = "Pedal", Role = "On" } },
+}
 
 local function template(key: string): Sound?
 	if key == "" or not audio then
@@ -119,26 +151,47 @@ local function emitter(
 	return made
 end
 
-local function trail(chassis: BasePart, x: number, z: number, width: number): Trail
+local function marks(): Folder
+	local folder = markFolder
+	if folder and folder.Parent then
+		return folder
+	end
+	local made = Instance.new("Folder")
+	made.Name = "VehicleMarks"
+	made.Parent = workspace
+	markFolder = made
+	return made
+end
+
+local function mark(wheel: BasePart, radius: number, width: number): Mark
+	local marker = Instance.new("Part")
+	marker.Name = "SkidMarker"
+	marker.Size = Vector3.new(width, 0.05, 0.2)
+	marker.Anchored = true
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker.CanTouch = false
+	marker.CastShadow = false
+	marker.Transparency = 1
 	local a = Instance.new("Attachment")
-	a.Position =
-		chassis.CFrame:PointToObjectSpace(chassis.CFrame * Vector3.new(x - width / 2, -chassis.Size.Y / 2, z))
-	a.Parent = chassis
+	a.Position = Vector3.new(-width / 2, 0, 0)
+	a.Parent = marker
 	local b = Instance.new("Attachment")
-	b.Position = a.Position + Vector3.new(width, 0, 0)
-	b.Parent = chassis
+	b.Position = Vector3.new(width / 2, 0, 0)
+	b.Parent = marker
 	local made = Instance.new("Trail")
 	made.Attachment0 = a
 	made.Attachment1 = b
 	made.Color = skidColor
 	made.Transparency = skidFade
-	made.Lifetime = 4
-	made.MinLength = 0.4
+	made.Lifetime = 6
+	made.MinLength = 0.3
 	made.FaceCamera = false
 	made.LightInfluence = 1
 	made.Enabled = false
-	made.Parent = chassis
-	return made
+	made.Parent = marker
+	marker.Parent = marks()
+	return { Wheel = wheel, Marker = marker, Trail = made, Radius = radius, Down = false, Placed = false }
 end
 
 local function create(model: Model): View?
@@ -155,14 +208,21 @@ local function create(model: Model): View?
 		model:FindFirstChild("ForkJoint", true)
 	local steering = model:FindFirstChild("SteeringJoint", true)
 	local front = model:FindFirstChild("Wheel1")
+	local seat = model:FindFirstChild("Seat1")
 	return {
 		Model = model,
 		Row = row,
 		Chassis = chassis,
 		Engine = if engine and engine:IsA("Attachment") then engine else nil,
-		Sound = nil,
+		Layers = nil,
+		Mix = {},
+		Seat = if seat and seat:IsA("VehicleSeat") then seat else nil,
+		Running = 0,
 		Skid = nil,
-		Trails = {},
+		Marks = {},
+		Rpm = row.Rpm[1],
+		Throttle = 0,
+		LastSpeed = 0,
 		Smoke = nil,
 		Fire = nil,
 		Turret = if turret and turret:IsA("Motor6D") then turret else nil,
@@ -207,20 +267,16 @@ function Views.Remove(model: Model)
 	if index then
 		table.remove(order, index)
 	end
-	if view.Sound then
-		view.Sound:Destroy()
+	if view.Layers then
+		for _, layer in view.Layers do
+			layer.Sound:Destroy()
+		end
 	end
 	if view.Skid then
 		view.Skid:Destroy()
 	end
-	for _, strip in view.Trails do
-		if strip.Attachment0 then
-			strip.Attachment0:Destroy()
-		end
-		if strip.Attachment1 then
-			strip.Attachment1:Destroy()
-		end
-		strip:Destroy()
+	for _, item in view.Marks do
+		item.Marker:Destroy()
 	end
 	if view.Smoke then
 		view.Smoke:Destroy()
@@ -298,43 +354,105 @@ local function joints(view: View, dt: number)
 	end
 end
 
-local function sounds(view: View)
+local function engineLayers(view: View): { Layer }?
+	local spec = profiles[view.Row.Sound]
+	if not spec then
+		return nil
+	end
+	local made: { Layer } = {}
+	table.clear(view.Mix)
+	for _, entry in spec do
+		local source = template(entry.Key)
+		local sound = source and loop(entry.Key, view.Engine or view.Chassis)
+		if source and sound then
+			local rpm = source:GetAttribute("Rpm")
+			sound:Play()
+			table.insert(made, { Sound = sound, Gain = source.Volume })
+			table.insert(view.Mix, { Rpm = if type(rpm) == "number" then rpm else 1000, Role = entry.Role })
+		end
+	end
+	return if #made > 0 then made else nil
+end
+
+local function engineStep(view: View, dt: number)
+	local layers = view.Layers
+	if not layers or dt <= 0 then
+		return
+	end
 	local row = view.Row
-	local sound = view.Sound
+	local chassis = view.Chassis
+	local speed = math.abs(chassis.AssemblyLinearVelocity:Dot(chassis.CFrame.LookVector))
+	local gain = (speed - view.LastSpeed) / dt
+	view.LastSpeed = speed
+	local seat = view.Seat
+	local manned = view.Local or (seat ~= nil and seat.Occupant ~= nil) or speed > 2
+	local alive = manned and view.Stage < 3
+	view.Running = Engine.Ease(view.Running, if alive then 1 else 0, if alive then 3 else 1.5, dt)
+	local wanted = if view.Local then view.Load else math.clamp(gain / math.max(row.Accel * 0.35, 1), 0, 1)
+	view.Throttle = Engine.Ease(view.Throttle, wanted, if wanted > view.Throttle then 8 else 3, dt)
+	local share = math.clamp(speed / row.Top, 0, 1)
+	if row.Sound == "Pedal" then
+		local pedal = layers[1]
+		pedal.Sound.PlaybackSpeed = 0.75 + share * 0.6
+		pedal.Sound.Volume = pedal.Gain * math.clamp(share * 1.8, 0, 1) * (0.55 + 0.45 * view.Throttle)
+		return
+	end
+	local low, high = row.Rpm[1], row.Rpm[2]
+	local target = Engine.Rpm(speed, row.Top, row.Gears, low, high, view.Throttle)
+	view.Rpm = Engine.Ease(view.Rpm, target, if target > view.Rpm then 9 else 5, dt)
+	local weights = Engine.Mix(view.Rpm, view.Throttle, view.Mix)
+	local band = math.clamp((view.Rpm - low) / math.max(high - low, 1), 0, 1)
+	local loud = (0.5 + 0.3 * band + 0.2 * view.Throttle) * view.Running
+	for index, layer in layers do
+		layer.Sound.PlaybackSpeed = math.clamp(view.Rpm / view.Mix[index].Rpm, 0.4, 2.4)
+		layer.Sound.Volume = layer.Gain * weights[index] * loud
+	end
+end
+
+local function skidding(view: View)
+	local row = view.Row
+	if row.Upright or row.Name == "Wheelchair" then
+		return
+	end
 	local chassis = view.Chassis
 	local velocity = chassis.AssemblyLinearVelocity
 	local speed = velocity.Magnitude
-	if sound then
-		local wrecked = view.Stage >= 3
-		local pitch = Engine.Pitch(speed, row.Top, row.Gears, row.Pitch[1], row.Pitch[2], view.Load)
-		sound.PlaybackSpeed = pitch
-		sound.Volume = if wrecked
-			then 0
-			else 0.35 + 0.4 * math.clamp(speed / row.Top, 0, 1) + view.Load * 0.15
-	end
-	if row.Tracked or row.Upright or row.Name == "Wheelchair" then
-		local moving = row.Tracked and speed > 2
-		for _, item in view.Trails do
-			item.Enabled = moving
+	view.Skidding = if row.Tracked
+		then speed > 2
+		else math.abs(velocity:Dot(chassis.CFrame.RightVector)) > 12 and speed > 12
+end
+
+local function stepMarks(view: View)
+	local down = false
+	local folder = view.Model.Parent
+	groundParams.FilterDescendantsInstances = if folder then { folder, marks() } else { marks() }
+	for _, item in view.Marks do
+		local hit = if view.Skidding
+			then workspace:Raycast(item.Wheel.Position, Vector3.new(0, -(item.Radius + 1.2), 0), groundParams)
+			else nil
+		local forward = view.Chassis.CFrame.LookVector
+		local along = if hit then forward - hit.Normal * forward:Dot(hit.Normal) else Vector3.zero
+		if hit and hit.Normal.Y > 0.6 and along.Magnitude > 0.01 then
+			item.Marker.CFrame = CFrame.lookAlong(hit.Position + hit.Normal * 0.04, along.Unit, hit.Normal)
+			item.Trail.Enabled = item.Placed
+			item.Placed = true
+			down = true
+		elseif item.Placed then
+			item.Trail.Enabled = false
+			item.Placed = false
 		end
+	end
+	if view.Row.Tracked then
 		return
 	end
-	local slip = math.abs(velocity:Dot(chassis.CFrame.RightVector))
-	local skidding = slip > 14 and speed > 12
-	if skidding ~= view.Skidding then
-		view.Skidding = skidding
-		for _, item in view.Trails do
-			item.Enabled = skidding
-		end
-		if skidding and not view.Skid then
-			view.Skid = loop("Skid", chassis)
-		end
-		local skid = view.Skid
-		if skid then
-			skid.Volume = if skidding then 0.5 else 0
-			if skidding and not skid.IsPlaying then
-				skid:Play()
-			end
+	if down and not view.Skid then
+		view.Skid = loop("Skid", view.Chassis)
+	end
+	local skid = view.Skid
+	if skid then
+		skid.Volume = if down then 0.5 else 0
+		if down and not skid.IsPlaying then
+			skid:Play()
 		end
 	end
 end
@@ -345,16 +463,14 @@ local function dress(view: View)
 	end
 	view.Shown = true
 	local row = view.Row
-	local chassis = view.Chassis
-	if row.Tracked and row.Name == "Tank" then
-		for _, spec in { -1, 1 } do
-			table.insert(view.Trails, trail(chassis, spec * 4.4, row.Chassis[3] / 2 - 1, 2))
-		end
-	elseif not row.Upright and row.Name ~= "Wheelchair" then
-		for _, spec in row.Wheels do
-			if spec[3] == 0 then
-				table.insert(view.Trails, trail(chassis, spec[1], spec[2], row.Width))
-			end
+	if row.Upright or row.Name == "Wheelchair" then
+		return
+	end
+	for index, spec in row.Wheels do
+		local wheel = view.Model:FindFirstChild("Wheel" .. index)
+		local rear = if row.Tracked then spec[2] > 0 else spec[3] == 0
+		if rear and wheel and wheel:IsA("BasePart") then
+			table.insert(view.Marks, mark(wheel, row.Radius, if row.Tracked then 2.2 else row.Width))
 		end
 	end
 end
@@ -419,16 +535,14 @@ local function assignSounds()
 		return a.Distance < b.Distance
 	end)
 	for index, view in order do
-		local wanted = index <= soundSlots and view.Distance < soundRange and view.Row.Sound ~= ""
-		if wanted and not view.Sound then
-			local sound = loop(view.Row.Sound, view.Chassis)
-			if sound then
-				sound:Play()
-				view.Sound = sound
+		local wanted = index <= soundSlots and view.Distance < soundRange and profiles[view.Row.Sound] ~= nil
+		if wanted and not view.Layers then
+			view.Layers = engineLayers(view)
+		elseif not wanted and view.Layers then
+			for _, layer in view.Layers do
+				layer.Sound:Destroy()
 			end
-		elseif not wanted and view.Sound then
-			view.Sound:Destroy()
-			view.Sound = nil
+			view.Layers = nil
 		end
 	end
 end
@@ -452,6 +566,12 @@ function Views.Step(dt: number, origin: Vector3)
 				treadSlots -= 1
 			end
 		end
+		if view.Layers then
+			engineStep(view, dt)
+		end
+		if #view.Marks > 0 and (view.Skidding or view.Marks[1].Placed) then
+			stepMarks(view)
+		end
 	end
 	if midClock >= 1 / 15 then
 		for _, view in order do
@@ -460,9 +580,9 @@ function Views.Step(dt: number, origin: Vector3)
 			end
 			if view.Distance < 160 then
 				dress(view)
-				sounds(view)
-			elseif view.Sound then
-				view.Sound.Volume = 0
+				skidding(view)
+			else
+				view.Skidding = false
 			end
 		end
 		midClock = 0

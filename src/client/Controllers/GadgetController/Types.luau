@@ -50,6 +50,7 @@ export type Time = {
 	Target: number,
 	Setting: number,
 	Gravity: number,
+	Wanted: number,
 	Applied: number,
 	Owned: { [BasePart]: number },
 	Held: { [BasePart]: { Vector3 } },

@@ -317,9 +317,10 @@ function PlaygroundService.Damage(
 	amount: number,
 	point: Vector3,
 	push: Vector3,
-	by: Player?
+	by: Player?,
+	weight: number?
 ): boolean
-	return props ~= nil and props.Damage(context, part, kind, amount, point, by, push)
+	return props ~= nil and props.Damage(context, part, kind, amount, point, by, push, weight)
 end
 
 function PlaygroundService.Blast(

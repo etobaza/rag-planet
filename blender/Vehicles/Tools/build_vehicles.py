@@ -25,8 +25,11 @@ MODULES = {
     "Bicycle": "cycles_rework",
     "Scooter": "cycles_rework",
     "Wheelchair": "special_rework",
+    "CarLod": "lod_rework",
+    "BicycleLod": "lod_rework",
+    "ScooterLod": "lod_rework",
 }
-SIZES = {"Car": 20, "Truck": 22, "Tank": 20, "Bicycle": 7, "Scooter": 6, "Wheelchair": 4}
+SIZES = {"Car": 20, "Truck": 22, "Tank": 20, "Bicycle": 7, "Scooter": 6, "Wheelchair": 4, "CarLod": 5, "BicycleLod": 7, "ScooterLod": 6}
 
 
 def set_origins(name, objects):
@@ -88,6 +91,15 @@ def check_mounts(name, objects):
             raise ValueError(f"{name} missing breakaway panels {sorted(missing)}")
 
 
+def check_anchor(name, report):
+    axles = FIT[name.removesuffix("Lod")]["axles"]
+    middle = (axles[0][2] + axles[-1][2]) / 2
+    trim = report[name + "_Trim"]
+    center, size = trim["Center"], trim["Size"]
+    if abs(center[0]) > 0.01 or abs(center[1] - size[1] / 2) > 0.01 or abs(center[2] - middle) > 0.01:
+        raise ValueError(f"{name}_Trim must be bounded by the tyres: centred on X, resting on the ground and centred between the axles at Z {middle}, got centre {center} and size {size}")
+
+
 def main():
     arguments = sys.argv[sys.argv.index("--") + 1 :]
     name, out_blend = arguments[0], os.path.abspath(arguments[1])
@@ -99,8 +111,9 @@ def main():
     scene.collection.children.link(collection)
     model = import_module(MODULES[name])
     objects = vehiclekit.build(getattr(model, name)(), collection, scratch, SIZES[name])
-    check_mounts(name, objects)
-    set_origins(name, objects)
+    if name in FIT:
+        check_mounts(name, objects)
+        set_origins(name, objects)
     bpy.data.collections.remove(scratch)
     report = {}
     for obj in objects:
@@ -112,6 +125,8 @@ def main():
             "Size": [round(v, 3) for v in high - low],
         }
         print(f"[mesh] {obj.name}: {triangles} tris, centre {report[obj.name]['Center']}, size {report[obj.name]['Size']}", flush=True)
+    if name.endswith("Lod"):
+        check_anchor(name, report)
     problems = propkit.qa(objects, name)
     if preview:
         propkit.preview({name: objects}, preview, cell_px=900, elevation=22, azimuth=-38)

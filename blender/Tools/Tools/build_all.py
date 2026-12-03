@@ -129,7 +129,8 @@ def rig_lines(key, data):
         shadow = max(lit, key=lambda role: parts[role]["volume"])
     for role in sorted(parts):
         part = parts[role]
-        fields = [f"Material = Enum.Material.{part['material']}", f"Color = {color(part['color'])}"]
+        material = "SmoothPlastic" if part["material"] == "Glass" else part["material"]
+        fields = [f"Material = Enum.Material.{material}", f"Color = {color(part['color'])}"]
         if part["material"] not in UNLIT:
             fields.append(f"Gold = {color(gold(part['color']))}")
         if part.get("transparency"):

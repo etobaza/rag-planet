@@ -267,7 +267,7 @@ function Card.Render(tool: Tools.Tool, actions: Actions, order: number): GuiObje
 							}),
 							Button({
 								Name = "Left",
-								Text = "<",
+								Icon = "Back",
 								Style = "Secondary",
 								Size = UDim2.fromOffset(32, 40),
 								LayoutOrder = 1,
@@ -313,7 +313,7 @@ function Card.Render(tool: Tools.Tool, actions: Actions, order: number): GuiObje
 							}),
 							Button({
 								Name = "Right",
-								Text = ">",
+								Icon = "Forward",
 								Style = "Secondary",
 								Size = UDim2.fromOffset(32, 40),
 								LayoutOrder = 3,

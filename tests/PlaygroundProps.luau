@@ -150,3 +150,42 @@ assert(course == 1 and dx < 0, "a tower missing half its base tips toward the ga
 assert(Support.BlastShare(1, 10) == 1, "the blast core takes full damage")
 assert(Support.BlastShare(10, 10) == 0, "nothing beyond the radius")
 assert(Support.BoxDistance(Vector3.new(5, 0, 0), Vector3.zero, Vector3.one) == 4, "distance to a box")
+
+local carved = {
+	row("Brick", { 0, 0, 0 }, { 4, 2, 1.6 }),
+	row("Brick", { 0, 2, 0 }, { 4, 4, 1.6 }),
+	row("Brick", { 0, 4, 0 }, { 4, 6, 1.6 }),
+	row("Brick", { 0, 2, 0 }, { 2, 3, 1.6 }),
+	row("Brick", { 0, 3, 0 }, { 2, 4, 1.6 }),
+	row("Brick", { 2, 2, 0 }, { 4, 4, 1.6 }),
+	row("Brick", { 9, 9, 0 }, { 10, 10, 1.6 }),
+}
+Support.Link(carved)
+carved[4].Under, carved[5].Under, carved[6].Under, carved[7].Under = {}, {}, {}, {}
+local carvedHeld = heldAll(carved)
+carvedHeld[2] = nil
+Support.Carve(carved, 2, { 4, 5, 6, 7 }, 0.06)
+local carvedOrder = Support.Order(carved)
+assert(table.find(carved[4].Under, 1), "a fragment touching the old support keeps it")
+assert(table.find(carved[5].Under, 4), "an upper fragment rests on the fragment below")
+assert(
+	table.find(carved[3].Under, 5) or table.find(carved[3].Under, 6),
+	"the brick above moves onto the fragments"
+)
+local carvedLoose = Support.Unsupported(carved, carvedHeld, carvedOrder)
+assert(#carvedLoose == 1 and carvedLoose[1] == 7, "a fragment touching nothing falls")
+
+local Fracture = require("../src/shared/Sandbox/Fracture")
+local size = Vector3.new(4, 2, 1.6)
+local hit = Vector3.new(1.5, 0.5, -0.8)
+local seed = Fracture.Seed("Wall", 3, hit)
+local sites, distances = Fracture.Sites(seed, size, hit, 6)
+local again = Fracture.Sites(seed, size, hit, 6)
+assert(#sites >= 2 and #sites <= 6, "fracture sites are capped by the count")
+assert(distances[1] == 0, "the first site sits on the hit")
+for index, site in sites do
+	assert(site == again[index], "fracture sites are deterministic for one seed")
+	assert(math.abs(site.X) <= 1.85 and math.abs(site.Y) <= 0.93, "fracture sites stay inside the piece")
+end
+assert(Fracture.Count(Vector3.new(4, 2, 1.6), 5) == 5, "small pieces use the material minimum")
+assert(Fracture.Count(Vector3.new(28, 12, 1.6), 6) == 30, "large slabs cap at the most")

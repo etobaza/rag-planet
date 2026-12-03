@@ -34,7 +34,10 @@ local function adder(model: Model): Add
 	return function(section, kind, size, cframe, color, material)
 		local key = section .. "_" .. kind
 		counts[key] = (counts[key] or 0) + 1
-		Shape.Part(model, key .. counts[key], size, cframe, color, material)
+		local part = Shape.Part(model, key .. counts[key], size, cframe, color, material)
+		if kind == "Glass" then
+			part.Transparency = 0.4
+		end
 	end
 end
 
@@ -145,9 +148,16 @@ local builders: { [string]: Builder } = {
 			Vector3.new(3.6, 2.6, 0.1),
 			CFrame.new(4.792, 4.6, -6.8),
 			glass,
-			Enum.Material.Glass
+			Enum.Material.SmoothPlastic
 		)
-		add("Glass", "Glass", Vector3.new(0.1, 2.6, 3.3), CFrame.new(8.8, 4.6, 0), glass, Enum.Material.Glass)
+		add(
+			"Glass",
+			"Glass",
+			Vector3.new(0.1, 2.6, 3.3),
+			CFrame.new(8.8, 4.6, 0),
+			glass,
+			Enum.Material.SmoothPlastic
+		)
 	end,
 	BrickWall = function(model)
 		local add = adder(model)

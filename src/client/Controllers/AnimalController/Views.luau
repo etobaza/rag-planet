@@ -66,6 +66,21 @@ function Views.Build(view: View, library: Rigs.Library, parent: Instance?)
 		view.Model[index] = CFrame.identity
 	end
 	extras(view, library)
+	local size = spec.Collider
+	if size then
+		local collider = Instance.new("Part")
+		collider.Name = "Collider"
+		collider.Size = size * spec.Scale
+		collider.Anchored = true
+		collider.CanCollide = true
+		collider.CanQuery = false
+		collider.CanTouch = false
+		collider.CastShadow = false
+		collider.Transparency = 1
+		collider.CollisionGroup = "Animals"
+		collider.Parent = view.Rig.Model
+		view.Extra.Collider = collider
+	end
 	view.Extra.Legs = nil
 	view.Extra.Trail = nil
 	view.Rig.Model.Parent = if view.Shown then parent else nil

@@ -83,7 +83,7 @@ def fragments(m, chunks, sections):
         for index, chunk in enumerate(members):
             options = dict(spec)
             if spread:
-                options["paint"] = painter([chunk], [tint(base, spread, f"{name}{index}")])
+                options["color"] = tuple(round(channel) for channel in tint(base, spread, f"{name}{index}"))
             counts[(name, chunk.kind)] = counts.get((name, chunk.kind), 0) + 1
             options.pop("collide", None)
             m.part(f"{name}_{chunk.kind}{counts[(name, chunk.kind)]}", key, collide="Mesh", **options).add(chunk.shape)

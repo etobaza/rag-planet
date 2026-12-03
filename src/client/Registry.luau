@@ -16,6 +16,7 @@ local controllers: { Lifecycle.System } = {
 	require(script.Parent.Controllers.SandboxController),
 	require(script.Parent.Controllers.PlaygroundController),
 	require(script.Parent.Controllers.VehicleController),
+	require(script.Parent.Controllers.TrafficController),
 	require(script.Parent.Controllers.EventController),
 	require(script.Parent.Controllers.UIController),
 	require(script.Parent.Controllers.ComponentController),

@@ -28,7 +28,7 @@ end
 local function encode(groups: { Group }): buffer
 	local size = 0
 	for _, group in groups do
-		size += 14 + #group.Indices
+		size += 14 + #group.Indices * 2
 	end
 	local bytes = buffer.create(size)
 	local at = 0
@@ -37,8 +37,8 @@ local function encode(groups: { Group }): buffer
 		buffer.writeu8(bytes, at + 1, #group.Indices)
 		at += 2
 		for _, index in group.Indices do
-			buffer.writeu8(bytes, at, index)
-			at += 1
+			buffer.writeu16(bytes, at, index)
+			at += 2
 		end
 		at = writeVector(bytes, at, group.Velocity)
 		at = writeVector(bytes, at, group.Spin)
@@ -85,9 +85,9 @@ function Rubble.Shards(count: number): number
 end
 
 function Rubble.Topple(model: Instance, indices: { number }, pivot: Vector3, turn: Vector3, seconds: number)
-	local bytes = buffer.create(#indices)
+	local bytes = buffer.create(#indices * 2)
 	for offset, index in indices do
-		buffer.writeu8(bytes, offset - 1, index)
+		buffer.writeu16(bytes, (offset - 1) * 2, index)
 	end
 	Packets.SandboxTopple:Fire(model, bytes, pivot, turn, seconds)
 end
@@ -99,7 +99,7 @@ local function keepAlpha(part: BasePart)
 end
 
 function Rubble.Mark(part: BasePart, index: number)
-	assert(index >= 1 and index <= 255, "rubble indices are bytes")
+	assert(index >= 1 and index <= 65535, "rubble indices are 16-bit")
 	part:SetAttribute("Chunk", index)
 	keepAlpha(part)
 	for _, item in part:GetDescendants() do

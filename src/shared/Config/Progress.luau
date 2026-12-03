@@ -539,6 +539,9 @@ local function color(name: string, default: Color3): Setting
 	return { Name = name, Kind = "Color", Default = packed, Min = 0, Max = 16777215, Step = 1 }
 end
 
+local bodyTypes = { "Standard", "Slim", "Stocky", "Short", "Tall", "Lanky", "Mixed" }
+local dummyFaces = { "Own", "Mixed", "Cheery", "Stern", "Sleepy", "Wide-eyed" }
+
 local gooSwatches = {
 	Color3.fromRGB(122, 77, 224),
 	Color3.fromRGB(66, 80, 200),
@@ -582,9 +585,9 @@ local settings: { Setting } = {
 	switch("Severing", true),
 	switch("XrayBones", true),
 	switch("KeepBodies", false),
-	choice("DummyFace", 1, 1, 3),
+	choice("DummyFace", 1, 1, #dummyFaces),
 	choice("DummySkin", 0, 0, #skins),
-	choice("BodyType", 1, 1, 7),
+	choice("BodyType", 1, 1, #bodyTypes),
 	color("OutfitColor", outfitSwatches[1]),
 	color("GooColor", gooSwatches[1]),
 	switch("Fighters", false),
@@ -653,6 +656,8 @@ return table.freeze({
 	Milestones = table.freeze(milestones),
 	Titles = freezeAll(titles),
 	Skins = freezeAll(skins),
+	BodyTypes = table.freeze(bodyTypes),
+	DummyFaces = table.freeze(dummyFaces),
 	GooSwatches = table.freeze(gooSwatches),
 	OutfitSwatches = table.freeze(outfitSwatches),
 	Events = table.freeze(events),

@@ -106,6 +106,7 @@ local function loaded(player: Player)
 	Session.Roll(context, player)
 	Shop.Offers(context, player)
 	Passes.Apply(context, player)
+	Settings.Title(context, player)
 	Session.Schedule(context, player)
 	task.spawn(Passes.Load, context, player)
 	task.defer(Shop.Arrived, context, player)
@@ -150,7 +151,7 @@ local function spend(player: Player, key: string): boolean
 	local dataService = context.Services.DataService
 	local events = dataService:GetData(player).Events
 	local day = Daily.Day(os.time())
-	if session.Perks.Events then
+	if Ladder.Unlimited(session.Perks, key) then
 		if os.clock() - session.EventAt < Progress.UnlimitedCooldown then
 			return false
 		end

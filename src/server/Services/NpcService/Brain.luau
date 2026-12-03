@@ -43,7 +43,7 @@ local fidgets = { "CheckWatch", "Yawn", "Shrug", "LookAround", "Stretch", "LookA
 local waterStates = { Tread = true, SwimStruggle = true, Drowning = true }
 
 function Brain.Pose(world: World, npc: Npc, pose: string?)
-	world.Set(npc, "Pose", if pose == "" then nil else pose)
+	world.Set(npc, "Pose", npc.Hold or (if pose == "" then nil else pose))
 end
 
 function Brain.LeaveChat(world: World, npc: Npc)
@@ -444,7 +444,7 @@ local function wary(world: World, npc: Npc, viewer: Viewer?, distance: number, n
 end
 
 local function alerts(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
-	if not viewer then
+	if not viewer or not npc.Bystander then
 		return false
 	end
 	local at = npc.Rig.Root.Position
@@ -487,6 +487,9 @@ local function alerts(world: World, npc: Npc, viewer: Viewer?, distance: number,
 end
 
 local function stimuli(world: World, npc: Npc, now: number): boolean
+	if not npc.Bystander then
+		return false
+	end
 	local at = npc.Rig.Root.Position
 	for _, event in world.Stimuli do
 		local ready = event.At + npc.Delay <= now and now - event.At < NpcConfig.StimulusLife

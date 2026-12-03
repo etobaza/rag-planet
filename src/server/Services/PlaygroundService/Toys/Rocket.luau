@@ -78,7 +78,16 @@ local function rocketStandIn(model: Model)
 		Enum.Material.Metal,
 		false
 	)
-	Shape.Ball(model, "Window", 1.8, CFrame.new(0, 11, -2.3), colors.Glass, Enum.Material.Glass, false)
+	Shape.Ball(
+		model,
+		"Window",
+		1.8,
+		CFrame.new(0, 11, -2.3),
+		colors.Glass,
+		Enum.Material.SmoothPlastic,
+		false
+	).Transparency =
+		0.4
 	Shape.Marker(model, "Seat", CFrame.new(0, 8.5, -3.6))
 	Shape.Marker(model, "Strap", CFrame.new(3.6, 7.5, 0) * CFrame.Angles(0, -math.pi / 2, 0))
 	Shape.Marker(model, "Exhaust", CFrame.Angles(-math.pi / 2, 0, 0))
@@ -624,7 +633,7 @@ function Rocket.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			return
 		end
 		local offset = core.CFrame:ToObjectSpace(Shape.At(current, "Strap"))
-		local releaseStrap = Crowd.Strap(context, dummy, core, offset, true)
+		local releaseStrap = Crowd.Strap(context, dummy, core, offset, true, "Sit")
 		local freeBody = secureBody(dummy)
 		rider = {
 			Character = dummy,

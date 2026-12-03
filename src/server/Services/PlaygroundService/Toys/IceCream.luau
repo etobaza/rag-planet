@@ -54,9 +54,10 @@ local function truckStandIn(model: Model)
 		Vector3.new(6.8, 1.6, 0.2),
 		CFrame.new(0, 7.6, -8.85),
 		colors.Glass,
-		Enum.Material.Glass,
+		Enum.Material.SmoothPlastic,
 		false
-	)
+	).Transparency =
+		0.4
 	Shape.Part(
 		model,
 		"Counter",

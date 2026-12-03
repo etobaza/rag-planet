@@ -1,6 +1,5 @@
 --!strict
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
@@ -9,6 +8,7 @@ local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Button = require(script.Parent.Parent.Widgets.Button)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
 local Row = require(script.Parent.Parent.Widgets.Row)
@@ -20,28 +20,12 @@ local tint = ColorSequence.new(Color3.fromRGB(17, 117, 122), Color3.fromRGB(12, 
 
 local modes = {
 	{ "Spawn", "Summon", "Spawn 3 dummies" },
-	{ "Launch", "Launch", "Launch a dummy" },
+	{ "Launch", "Fling", "Launch a dummy" },
 	{ "Explode", "Explode", "Explode at a point" },
 	{ "Heal", "Heal", "Heal a dummy" },
 	{ "Delete", "Clear", "Delete a dummy" },
 	{ "Barrel", "Barrel", "Place barrels" },
 }
-
-local function usePasses(): () -> Ladder.Set
-	local player = Players.LocalPlayer
-	local passes = Vide.source({} :: Ladder.Set)
-	if player then
-		local function read()
-			local mask = player:GetAttribute("Passes")
-			passes(Ladder.Perks(Ladder.Unmask(if type(mask) == "number" then mask else 0)))
-		end
-		read()
-		Vide.cleanup(player:GetAttributeChangedSignal("Passes"):Connect(read))
-	end
-	return function()
-		return passes()
-	end
-end
 
 local Lab: Types.Screen = {
 	Layer = "Modal",
@@ -50,7 +34,7 @@ local Lab: Types.Screen = {
 		local sandbox = context.Controllers.SandboxController
 		local flight = context.Controllers.FlightController
 		local saved = context.Data({ "Settings" })
-		local perks = usePasses()
+		local passes = UsePasses()
 		local mode = Vide.source(0)
 		local slow = Vide.source(false)
 		local frozen = Vide.source(false)
@@ -66,8 +50,9 @@ local Lab: Types.Screen = {
 				task.defer(refresh)
 			end
 		end)
-		local function locked(): boolean
-			return perks().Lab ~= true
+		local function locked(name: string?): boolean
+			local perks = Ladder.Perks(passes())
+			return perks.Lab ~= true and not (name == "Barrel" and perks.Barrels == true)
 		end
 		local function slowScale(): number
 			local value = Requests.SettingValue(Vide.untrack(saved), "SlowSpeed")
@@ -89,7 +74,10 @@ local Lab: Types.Screen = {
 				LayoutOrder = order,
 				Detail = if gated
 					then function()
-						return if locked() then "Needs the Lab Controls pass" else ""
+						return if not locked(name)
+							then ""
+							elseif name == "Barrel" then "Needs the Lab Controls or Rocket Launcher pass"
+							else "Needs the Lab Controls pass"
 					end
 					else nil,
 				Children = {
@@ -99,13 +87,19 @@ local Lab: Types.Screen = {
 						TextSize = Theme.TextSize.Caption,
 						Sound = "Toggle",
 						Text = function()
-							return if gated and locked() then "Shop" elseif on() then "On" else "Off"
+							return if gated and locked(name) then "Shop" elseif on() then "On" else "Off"
 						end,
 						Style = function()
-							return if gated and locked() then "Robux" elseif on() then "Primary" else "Stop"
+							return if gated and locked(name)
+								then "Robux"
+								elseif on() then "Primary"
+								else "Stop"
 						end,
 						Activated = function()
-							if gated and Vide.untrack(locked) then
+							local shut = Vide.untrack(function(): boolean
+								return locked(name)
+							end)
+							if gated and shut then
 								context.Open("Shop")
 								return
 							end
@@ -175,7 +169,6 @@ local Lab: Types.Screen = {
 			)
 		end
 		local extras: { { any } } = {
-			{ "MoveSpeed", "Move speed", nil },
 			{ "Gravity", "Gravity", nil },
 			{ "Shake", "Camera shake", "%" },
 			{ "Fov", "Field of view", "°" },

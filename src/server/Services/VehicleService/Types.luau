@@ -34,7 +34,7 @@ export type Occupant = {
 	Model: Model,
 	Seat: BasePart,
 	Hold: WeldConstraint?,
-	Connection: RBXScriptConnection,
+	Connections: { RBXScriptConnection },
 	Mode: string,
 }
 
@@ -74,6 +74,7 @@ export type Vehicle = {
 	Strikes: number,
 	EmptySince: number,
 	Frozen: boolean,
+	Loose: number?,
 	Contacts: { [Model]: number },
 	Fired: number,
 	Yaw: number,

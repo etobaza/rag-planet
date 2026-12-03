@@ -6,6 +6,7 @@ local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Loadout = require(script.Parent.Loadout)
 local Session = require(script.Parent.Session)
+local Settings = require(script.Parent.Settings)
 local Types = require(script.Parent.Types)
 
 type Context = Types.Context
@@ -104,6 +105,7 @@ local function grantCosmetics(context: Context, player: Player, reward: Progress
 	local dataService = context.Services.DataService
 	if reward.Title then
 		dataService:Set(player, { "Cosmetics", "Titles", reward.Title }, true)
+		Settings.Earned(context, player, reward.Title)
 	end
 	if reward.Skin then
 		dataService:Set(player, { "Cosmetics", "Skins", reward.Skin }, true)

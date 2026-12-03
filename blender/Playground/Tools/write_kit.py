@@ -53,8 +53,9 @@ def marker(entry):
 
 def part(name, entry):
     r, g, b = entry["Color"]
+    material = "SmoothPlastic" if entry["Material"] == "Glass" else entry["Material"]
     fields = [
-        f"Material = Enum.Material.{entry['Material']}",
+        f"Material = Enum.Material.{material}",
         f"Color = Color3.fromRGB({r}, {g}, {b})",
         f'Collide = "{entry["Collide"]}"',
         f"Center = {vector(entry['Center'])}",

@@ -112,7 +112,7 @@ local Social: Types.Screen = {
 				Row({
 					Name = "Invite",
 					Text = "Play with friends",
-					Icon = "Social",
+					Icon = "Invite",
 					LayoutOrder = 2,
 					Children = {
 						Button({

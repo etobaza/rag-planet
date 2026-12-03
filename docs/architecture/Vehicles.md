@@ -2,46 +2,53 @@
 
 ## Owns
 
-- `src/shared/Config/Vehicles.luau`: one row per vehicle (speeds, mass, health, camera, steering, ram and crash numbers, geometry, seats, sounds, paints), the gun, pads, rider lanes, caps and timings.
+- `src/shared/Config/Vehicles.luau`: a row per vehicle (speeds, mass, health, camera, steering, ram/crash numbers, geometry, seats, sounds, paints), gun, pads, rider lanes, caps, timings.
 - `src/shared/Sandbox/Drive.luau`: binds a vehicle's wheel constraints and drives them; used by the driving client and by the server for riders and wheelchairs.
 - `src/server/Services/VehicleService`: builds and pools vehicles, pads, seating for players and dummies, driver validation, rams, crushes, dodges, crash damage, wreck stages, the tank gun, NPC riders and wheelchairs.
-- `src/client/Controllers/VehicleController`: local driving, chase camera and FOV, turret aim, touch pad, and presentation of nearby vehicles (engine and skid sounds, skid and track marks, smoke and fire, turret and fork joints, shell tracers).
+- `src/client/Controllers/VehicleController`: local driving (see [Driving](Driving.md)), touch pad; nearby vehicles' engine/skid sounds, marks, smoke, fire, turret and fork joints, tracers.
 - `blender/Vehicles`: the six vehicle models, built by `blender/Vehicles/Tools/build_all.py` with axle and panel checks and published as `Models.Vehicles.<Kind>`.
 
 ## Outside the code
 
 - Vehicle models load at runtime through `src/server/Utils/ModelLibrary.luau`; until they are synced, vehicles show their plain physics parts.
-- Sounds are read from `SoundService.Sfx.Vehicle` keys `CarEngine`, `TruckEngine`, `TankEngine`, `MopedEngine`, `Skid`, `Horn`, `Bell`, `Crash`, `Thud` and `Cannon`; a missing key is skipped.
+- Sounds come from `SoundService.Sfx.Vehicle` (engine loops `V8Idle`/`Low`/`Mid`/`High`/`Off`, `TankIdle`/`Drive`, `MopedLow`/`High`, `Pedal`; `Skid`, `Horn`, `Bell`, `Crash`, `Thud`, `Cannon`); a missing key is skipped. Engine loops carry `Rpm` (recorded RPM) and a loudness-evening `Volume`.
 - Vehicle model attributes (server-set): `Kind`, `Health`, `Stage` (0 to 3), `Wrecked`, `Driver` (UserId), `Yaw` and `Pitch` (tank turret, degrees), `Dressed`, `Full`.
 - NPC attributes set here: `Riding` (vehicle kind while seated), `Dodge` (server time a car side-step ends), `Task` (`Push` while helping with a wheelchair), `Wheelchair` (vehicle id fetching it).
 - Collision groups `VehicleBody`, `VehicleWheel` and `VehicleRider`; seated dummies use `VehicleRider` so their limbs never fight the chassis.
 
 ## Invariants
 
-- A wheel's hub local X axis follows the tire axle. Its cylindrical constraint slides along the chassis mount's suspension axis, and steering rotates the mount around that axis.
-- Suspension uses springs when enabled. The bicycle and scooter use a rigid fork, with the axle mount and fork joint sharing a raked steering axis through the hub. Bikes stay upright with an align constraint, and tracked vehicles turn with yaw torque.
-- The car and truck's optional `Steering` mesh is centered on the handwheel pivot. Nearby clients animate it from the front axle angle.
-- The sedan and monster truck seat two people side by side in the front cabin. The sedan's rear bench is cabin trim. Each other vehicle seats one.
-- Road door meshes carry their own `Frame` and `Glass` children. The fixed `Glass` mesh contains the front and rear windows.
+- A hub's local X follows the tire axle; its cylindrical constraint slides along the mount's suspension axis, and steering rotates the mount around it.
+- Suspension uses springs when enabled. Bicycle and scooter use a rigid fork whose axle mount and fork joint share a raked steering axis through the hub; bikes stay upright with an align constraint, tracked vehicles turn with yaw torque.
+- The car and truck's optional `Steering` mesh is centred on the handwheel pivot; nearby clients turn it from the front axle angle.
+- Sedan and monster truck seat two in front (the sedan's rear bench is trim); the rest seat one.
+- Road door meshes carry `Frame` and `Glass` children; the fixed `Glass` mesh holds the front and rear windows.
 - A detached panel stays welded and hidden on the server (it carries a `Chunk` index); clients fly a copy with its children through `SandboxRubble` (see [Breakables.md](Breakables.md)), and repair shows the original again.
-- Cockpit view uses the seated avatar's eye position and the standard camera controls, with the driver's body visible below the eye. Scope mode uses its own view above the tank hull.
-- Vehicle axle, seat and visual pivot positions agree with the [Blender fit](../../blender/Vehicles/References/Fit.json). The tank offsets its engine seat weld down to match the tested R15 crown height. Seated players and dummies use VehicleRider collision.
-- Clients pose R15 drivers' hands on the grips and seated players' feet on the pedals, floor or rests. Cycle forks and pedals, chair casters and tank rollers articulate locally. Nearby moving tanks circulate tread shoes over the authored path.
-- The driver's client owns the whole vehicle and simulates it; the server checks speed and jumps every 0.1 s, takes the vehicle back after repeated breaches, and re-asserts the driver's ownership.
-- Idle vehicles are server-owned and sleep; a vehicle abandoned outside the playground is anchored at once, because the server has no city collision there, and is removed after its timeout.
-- Rams, crushes, crash damage and wrecks are decided on the server from replicated motion; players are only knocked (`SandboxKnock`), dummies are hurt through `NpcService:Hit`.
-- Damage from any tool lands in the model's `Health` attribute (through `Hits.Prop`) and goes through the same wreck stages as crash damage.
-- A dummy dropped within 6 studs of a free seat is seated; a downed dummy rides as a welded ragdoll and sits up when it recovers.
+- Axle, seat and visual pivots agree with the [Blender fit](../../blender/Vehicles/References/Fit.json); the tank lowers its seat weld to the tested R15 crown height. Seated players and dummies use VehicleRider collision.
+- Clients pose R15 hands on grips and feet on pedals, floor or rests; forks, pedals, casters and tank rollers articulate locally, and moving tanks circulate tread shoes.
+- Engines are an RPM model (`Engine.Rpm`, `Engine.Mix`): row `Rpm` is idle to redline; loops are pitched by RPM over their recorded RPM and crossfaded by RPM and throttle; engines run only when manned or rolling.
+- Bikes and scooters turn by a yaw controller toward the bicycle-model rate from the front wheel's real heading, with grip on the rear axle's slide; tracked vehicles get grip at the centre. Lean stays under about 10° (more makes the wheels scrub).
+- Car and truck carry a non-colliding `Ballast` part low in the frame (row `Ballast` = share of body mass, height) so they do not roll over.
+- The chassis has `RootPriority` 10, so a seat weld moves the rider onto the seat; with the rider's root as assembly root it yanked a light vehicle to the standing rider, wheels off their axles.
+- Skid and track marks are trails on client markers raycast under the rear wheels, drawn only while a tyre touches the ground.
+- The driver's client owns and simulates the vehicle; the server checks speed and jumps every 0.1 s, takes it back after repeated breaches and re-asserts ownership.
+- Exits: the server picks a spot (`Seating.Exit`: seat side, other side, behind, front, 2 studs past the bounding box, on raycast ground with room for a character; else the roof), pivots there and cues the owner (`Exit`), whose client applies it once `SeatPart` is nil (else it snaps back).
+- `Drive.Park` zeroes yaw torque and grip after its last `Apply` (left set, they spin a parked vehicle); the driver's client parks on leaving too.
+- Idle vehicles are server-owned and sleep. One left without server ground under it (outside the playground, where the city is client-only) is anchored and removed after its timeout.
+- A pad refills only once its spawn box is empty.
+- The server decides rams, crushes, crash damage and wrecks from replicated motion; players are knocked (`SandboxKnock`), dummies hurt via `NpcService:Hit`.
+- Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.
+- A dummy dropped within 6 studs of a free seat is seated; a downed one rides as a welded ragdoll and sits up on recovery. A hit (`Hit` attribute) or death unseats a rider: upright ones step out at the exit spot, limp ones tumble from it. Rider collision is `Ragdoll.Ride`, which ragdolling keeps.
 
 ## Common changes
 
-- Retune live vehicles in the vehicles config. The [rework references](../../blender/Vehicles/References/Readme.md) describe the meshes and mounts. Rebuild with `python blender/Vehicles/Tools/build_all.py --save`, run `./scripts/qa-vehicles.ps1`, then stage with `./scripts/export-models.ps1 -Stage Vehicles`.
-- When changing the tank belt profile, keep the tread path in `src/client/Controllers/VehicleController/TankTreads.luau` aligned with the authored belt. The samples are the first ring of each shoe at 0.45 shoe of travel before the uniform tank scale in `special_rework.py`. The client scales the path and shoes by the physical wheel radius.
-- Move the pad row or rider lanes: call `VehicleService:Pad(kind, cframe)` or `VehicleService:Lane(points)` before or after start; the first `Pad` call replaces the default pads.
-- Other systems read `VehicleController:IsDriving()`, `:IsRiding()`, `:Kind()`, `:Scoped()` and `:Press(name)`, and server code calls `VehicleService:Eject(player)` before teleporting a player.
+- Retune in the vehicles config; meshes and mounts: [rework references](../../blender/Vehicles/References/Readme.md). Rebuild with `python blender/Vehicles/Tools/build_all.py --save`, run `./scripts/qa-vehicles.ps1`, stage with `./scripts/export-models.ps1 -Stage Vehicles`.
+- Changing the tank belt: keep the path in `VehicleController/TankTreads.luau` on the authored belt (first ring of each shoe at 0.45 shoe of travel, before the tank scale in `special_rework.py`); the client scales it by the wheel radius.
+- Pads and rider lanes: `VehicleService:Pad(kind, cframe)` / `:Lane(points)` before or after start; the first `Pad` call replaces the defaults.
+- Others read `VehicleController:IsDriving()`, `:IsRiding()`, `:Kind()`, `:Scoped()`, `:Press(name)`; server code calls `VehicleService:Eject(player)` before teleporting a player and `:Strike(dummy, kind, direction, speed, by)` to ram a dummy without a vehicle.
 
 ## Known limitations
 
-- Truck and tank are free; there are no vehicle passes.
-- Wheelchair helpers walk behind a self-propelled chair; they do not physically push it.
-- A dummy thrown out of a vehicle outside the playground has no server ground under it.
+- `Row.Pass` names the perk a driver needs: Truck `MonsterTruck`, Tank `Tank`. Without it the server refuses the driver seat and prompts the pass (a `Locked` notice while its id is 0), and the client relabels that Drive prompt `Unlock`. Passenger seats stay free.
+- Wheelchair helpers walk behind a self-propelled chair; they don't push it.
+- A dummy thrown from a vehicle outside the playground has no server ground.

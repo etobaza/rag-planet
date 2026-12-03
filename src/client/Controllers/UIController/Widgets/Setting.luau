@@ -3,9 +3,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Progress = require(ReplicatedStorage.Config.Progress)
+local Store = require(ReplicatedStorage.Config.Store)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Cue = require(script.Parent.Parent.Cue)
+local Icons = require(script.Parent.Parent.Icons)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Button = require(script.Parent.Button)
 local Label = require(script.Parent.Label)
 local Row = require(script.Parent.Row)
@@ -21,9 +25,11 @@ export type Props = {
 	Icon: string?,
 	LayoutOrder: number?,
 	Choices: { string }?,
+	ChoiceIcons: { string }?,
 	Swatches: { Color3 }?,
 	Format: ((value: number) -> string)?,
 	Locked: (() -> boolean)?,
+	Allowed: ((value: number) -> boolean)?,
 	Applied: ((value: number | boolean) -> ())?,
 }
 
@@ -31,13 +37,26 @@ local function pack(color: Color3): number
 	return math.round(color.R * 255) * 65536 + math.round(color.G * 255) * 256 + math.round(color.B * 255)
 end
 
+local function passFor(perk: string): string?
+	for _, pass in Store.Passes do
+		if table.find(pass.Perks, perk) then
+			return pass.Name
+		end
+	end
+	return nil
+end
+
 local function Setting(props: Props): GuiObject
 	local definition = Progress.SettingByName[props.Setting]
+	local perk = definition.Perk
+	local passes = if perk then UsePasses() else nil
+	local needs = if perk then passFor(perk) else nil
 	local function value(): number | boolean
 		return Requests.SettingValue(props.Saved(), props.Setting)
 	end
 	local function locked(): boolean
-		return props.Locked ~= nil and props.Locked()
+		return (props.Locked ~= nil and props.Locked())
+			or (passes ~= nil and perk ~= nil and Ladder.Perks(passes())[perk] ~= true)
 	end
 	local control: any
 	local width = 132
@@ -139,18 +158,42 @@ local function Setting(props: Props): GuiObject
 		control = swatches
 	else
 		local choices = props.Choices or {}
+		local choiceIcons = props.ChoiceIcons
 		control = Button({
 			Name = "Cycle",
 			Size = UDim2.fromScale(1, 1),
-			Style = "Secondary",
+			Icon = if choiceIcons
+				then function()
+					return if locked()
+						then "Lock"
+						else choiceIcons[(value() :: number) - definition.Min + 1] or "Lock"
+				end
+				else nil,
+			Style = function()
+				return if locked() then "Locked" else "Secondary"
+			end,
 			TextSize = Theme.TextSize.Caption,
 			Text = function()
 				local current = value() :: number
-				return choices[current - definition.Min + 1] or tostring(current)
+				return if locked()
+					then "Locked"
+					else choices[current - definition.Min + 1] or tostring(current)
 			end,
 			Activated = function()
-				local current = Vide.untrack(value) :: number
-				local next = if current >= definition.Max then definition.Min else current + 1
+				if Vide.untrack(locked) then
+					Cue.Play("Error")
+					return
+				end
+				local allowed = props.Allowed
+				local next = Vide.untrack(value) :: number
+				for _ = definition.Min, definition.Max do
+					next = if next >= definition.Max then definition.Min else next + 1
+					if not allowed or Vide.untrack(function()
+						return allowed(next)
+					end) then
+						break
+					end
+				end
 				Requests.Setting(props.Setting, next)
 			end,
 		})
@@ -159,7 +202,12 @@ local function Setting(props: Props): GuiObject
 	return Row({
 		Name = props.Name or props.Setting,
 		Text = props.Text,
-		Icon = props.Icon,
+		Icon = props.Icon or (if Icons.Has(props.Setting) then props.Setting else nil),
+		Detail = if needs
+			then function()
+				return if locked() then `Needs the {needs} pass` else ""
+			end
+			else nil,
 		LayoutOrder = props.LayoutOrder,
 		ControlWidth = width,
 		Children = if type(control) == "table" then control else { control },

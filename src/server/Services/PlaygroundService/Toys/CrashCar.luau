@@ -188,7 +188,7 @@ local function carStandIn(model: Model)
 			Vector3.new(7.4, 2.3, 0.2),
 			CFrame.new(0, 5.12, pane.Z) * CFrame.Angles(math.rad(pane.Tilt), 0, 0),
 			colors.Glass,
-			Enum.Material.Glass,
+			Enum.Material.SmoothPlastic,
 			false
 		)
 		glass.Transparency = 0.4
@@ -236,9 +236,17 @@ local function lay(context: Types.Context, place: CFrame, from: number, to: numb
 	local kit = context.Kit
 	if kit and kit.Has("CrashRail") then
 		local count = math.ceil((from - to) / tileLength)
+		local span = (from - to) / count
 		for index = 0, count - 1 do
-			local z = from - tileLength / 2 - index * tileLength
-			Shape.Spawn(context, "CrashRail", place * CFrame.new(0, 0, z), parent, railStandIn(tileLength))
+			local z = from - span / 2 - index * span
+			local tile = Shape.Spawn(
+				context,
+				"CrashRail",
+				place * CFrame.new(0, 0, z),
+				parent,
+				railStandIn(tileLength)
+			)
+			tile:ScaleTo(span / tileLength)
 		end
 	else
 		Shape.Spawn(
@@ -504,7 +512,8 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			dummy,
 			harness,
 			harness.CFrame:ToObjectSpace(core.CFrame * (seat.CFrame + Vector3.yAxis * 1.26)),
-			false
+			false,
+			"Sit"
 		)
 		local held = dummy:GetAttributeChangedSignal("Mode"):Connect(function()
 			if rider and rider.Model == dummy and dummy:GetAttribute("Mode") == "Held" then
@@ -534,8 +543,9 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local entry = approach.WorldCFrame
 		Crowd.Fetch(context, {
 			At = entry,
-			Walk = (entry - Vector3.yAxis * (guideHeight + 1.35)).Position,
-			Near = 6,
+			Walk = (core.CFrame * CFrame.new(0, 0, core.Size.Z / 2 + 3)).Position * Vector3.new(1, 0, 1)
+				+ Vector3.yAxis * (entry.Y - guideHeight - 1.35),
+			Near = 12,
 			Owner = car,
 			CanBoard = function(dummy: Model)
 				return Crowd.Calm(context, dummy)

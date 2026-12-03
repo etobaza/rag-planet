@@ -1,12 +1,14 @@
 --!strict
 
 export type Device = "Keys" | "Pad" | "Touch"
+export type Seat = "Driver" | "Gunner" | "Passenger" | ""
 export type Situation = {
 	Down: boolean,
 	Holding: boolean,
 	FreeCam: boolean,
 	Hands: boolean,
 	Walking: boolean,
+	Seat: Seat,
 }
 
 local Hints = {}
@@ -28,14 +30,26 @@ local lines: { [string]: { [Device]: string } } = {
 		Pad = "R2 grab · L2 shove",
 		Touch = "Grab · Push",
 	},
+	Driver = {
+		Keys = "WASD drive · Space brake · F view · H horn · E exit",
+		Pad = "Stick steer · R2 gas · L2 reverse · A brake · B exit",
+		Touch = "",
+	},
+	Gunner = {
+		Keys = "WASD drive · Click fire · Z sight · F view · E exit",
+		Pad = "Stick drive · R2 L2 gas · R1 fire · L1 sight · B exit",
+		Touch = "",
+	},
+	Passenger = { Keys = "E exit", Pad = "B exit", Touch = "" },
 }
 
 function Hints.For(device: Device, situation: Situation): string
 	if not situation.Walking then
 		return ""
 	end
-	local key = if situation.FreeCam
-		then "FreeCam"
+	local key = if situation.Seat ~= ""
+		then situation.Seat
+		elseif situation.FreeCam then "FreeCam"
 		elseif situation.Down then "Down"
 		elseif situation.Holding then "Holding"
 		elseif situation.Hands then "Hands"

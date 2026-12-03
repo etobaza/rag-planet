@@ -6,15 +6,12 @@ local Parts = require("../Parts")
 local module: Mesh.Module = {
 	Name = "CarBlack",
 	Socket = "Street",
-	Size = { 2, 0, 4.6 },
+	Size = { 2.7, 0, 5.8 },
 	Finish = {
 		Wall = { Color = { 34, 36, 40 }, Material = "SmoothPlastic" },
 		Glass = { Color = { 24, 28, 34 }, Material = "SmoothPlastic" },
 	},
-	Proxy = {
-		{ 0.06, 0.28, 0.1, 1.94, 0.94, 4.5, 34, 36, 40 },
-		{ 0.22, 0.94, 1.34, 1.78, 1.5, 3.36, 30, 36, 44 },
-	},
+	Shell = Parts.CarShell({ 34, 36, 40 }),
 	Build = Parts.Car,
 }
 

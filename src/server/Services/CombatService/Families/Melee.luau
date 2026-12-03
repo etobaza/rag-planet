@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Hits = require(script.Parent.Parent.Hits)
@@ -19,6 +20,7 @@ local digs: { [Types.Fighter]: Dig } = setmetatable({} :: any, { __mode = "k" })
 local nearby = OverlapParams.new()
 nearby.FilterType = Enum.RaycastFilterType.Include
 nearby.MaxParts = 64
+nearby.CollisionGroup = Ragdoll.HitGroup
 
 local function rootOf(fighter: Types.Fighter): BasePart?
 	local character = fighter.Player.Character

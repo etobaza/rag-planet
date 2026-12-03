@@ -82,11 +82,13 @@ local Theme = {
 	BlurSize = 10,
 	SafeAreaBleed = 200,
 	DisplayOrder = table.freeze({
+		World = -1,
 		Hud = 0,
 		Modal = 10,
 		Overlay = 20,
 	}),
 	Insets = table.freeze({
+		World = Enum.ScreenInsets.None,
 		Hud = Enum.ScreenInsets.CoreUISafeInsets,
 		Modal = Enum.ScreenInsets.DeviceSafeInsets,
 		Overlay = Enum.ScreenInsets.CoreUISafeInsets,

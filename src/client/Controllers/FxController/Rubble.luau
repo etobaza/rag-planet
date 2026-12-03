@@ -1,6 +1,9 @@
 --!strict
 
+local GeometryService = game:GetService("GeometryService")
 local PhysicsService = game:GetService("PhysicsService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Fracture = require(ReplicatedStorage.Sandbox.Fracture)
 local Pieces = require(script.Parent.Pieces)
 local Types = require(script.Parent.Types)
 
@@ -20,6 +23,8 @@ local settleSpeed, settleAfter, turnReach = 2.2, 0.5, 4
 local landAfter, landSpeed, landDrop = 0.25, 15, 0.55
 local debrisLife, shardLife, briefLife, fadeSeconds = 28, 9, 4, 0.6
 local groupName, fallbackGroup = "SandboxRubble", "SandboxDebris"
+local burstWait, splitLimit = 0.8, 2
+local supportGap = 1.2
 local vectorScale = 1 / 100
 local puffs: { [string]: string } = {
 	Wood = "Wood",
@@ -41,12 +46,22 @@ local puffs: { [string]: string } = {
 local random = Random.new()
 
 function Rubble.New(): Types.Rubble
+	local below = RaycastParams.new()
+	below.FilterType = Enum.RaycastFilterType.Exclude
+	below.RespectCanCollide = true
+	local around = OverlapParams.new()
+	around.FilterType = Enum.RaycastFilterType.Include
+	around.MaxParts = 24
 	return {
+		Lookup = setmetatable({}, { __mode = "k" }) :: any,
+		Below = below,
+		Around = around,
 		Chips = {},
 		Clumps = {},
 		Topples = {},
 		Sources = setmetatable({}, { __mode = "k" }) :: any,
 		Group = nil,
+		Splitting = 0,
 		Last = os.clock(),
 	}
 end
@@ -186,7 +201,7 @@ local function copy(original: BasePart, group: string, shadow: boolean, folder: 
 end
 
 local function track(rubble: Types.Rubble, part: BasePart, model: Instance, life: number, settled: boolean)
-	table.insert(rubble.Chips, {
+	local chip: Chip = {
 		Part = part,
 		Model = model,
 		Build = model:GetAttribute("Build"),
@@ -196,7 +211,36 @@ local function track(rubble: Types.Rubble, part: BasePart, model: Instance, life
 		Settled = settled,
 		Fade = 0,
 		Alpha = part.Transparency,
-	})
+	}
+	rubble.Lookup[part] = chip
+	table.insert(rubble.Chips, chip)
+end
+
+local function grounded(rubble: Types.Rubble, part: BasePart): boolean
+	local size = part.Size
+	local below = rubble.Below
+	below.FilterDescendantsInstances = { part }
+	local hit = workspace:Raycast(
+		part.Position,
+		Vector3.new(0, -(math.max(size.X, size.Y, size.Z) / 2 + supportGap), 0),
+		below
+	)
+	return hit ~= nil and hit.Instance.Anchored
+end
+
+local function release(context: Context, part: BasePart)
+	local rubble = context.Rubble
+	local around = rubble.Around
+	around.FilterDescendantsInstances = { context.Folder }
+	for _, other in workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.one * supportGap, around) do
+		local chip = rubble.Lookup[other]
+		if chip and chip.Settled and chip.Fade == 0 and chip.Life ~= math.huge and other ~= part then
+			if other.Position.Y > part.Position.Y - 0.2 then
+				chip.Settled, chip.Still = false, 0
+				other.Anchored = false
+			end
+		end
+	end
 end
 
 local function lifeOf(flags: number, volume: number): number
@@ -215,7 +259,7 @@ local function fly(
 	velocity: Vector3,
 	spin: Vector3,
 	flags: number
-)
+): BasePart
 	local rubble = context.Rubble
 	local group = groupFor(context)
 	local shadow = not context.Settings.Low
@@ -259,6 +303,93 @@ local function fly(
 			{ Root = anchor, Parts = roots, Welds = welds, Born = now, Speed = velocity.Magnitude }
 		)
 	end
+	return anchor
+end
+
+local function fragments(result: any): { BasePart }
+	local list: { BasePart } = {}
+	if type(result) ~= "table" then
+		return list
+	end
+	for _, entry in result do
+		local item = if typeof(entry) == "Instance" then entry else entry.Instance
+		if typeof(item) == "Instance" and item:IsA("BasePart") then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
+local function burst(
+	context: Context,
+	model: Instance,
+	original: BasePart,
+	velocity: Vector3,
+	spin: Vector3,
+	count: number,
+	flags: number
+)
+	local root = fly(context, model, { original }, velocity, spin, flags)
+	local rubble = context.Rubble
+	if count < 2 or rubble.Splitting >= splitLimit then
+		return
+	end
+	rubble.Splitting += 1
+	local home = original.CFrame
+	local size = original.Size
+	local aim = if velocity.Magnitude > 0.05 then velocity.Unit else Vector3.yAxis
+	local hit = home:VectorToObjectSpace(-aim) * size * 0.5
+	local sites = Fracture.Sites(Fracture.Seed(original.Name, count, hit), size, hit, count)
+	local world: { Vector3 } = {}
+	for index, site in sites do
+		world[index] = home:PointToWorldSpace(site)
+	end
+	local alpha = original:GetAttribute("Alpha")
+	local template = original:Clone()
+	template:ClearAllChildren()
+	template.Transparency = if type(alpha) == "number" then alpha else 0
+	local started = os.clock()
+	task.spawn(function()
+		local ok, result = pcall(
+			GeometryService.FragmentAsync,
+			GeometryService,
+			template,
+			world,
+			{ SplitApart = false, CollisionFidelity = Enum.CollisionFidelity.Box }
+		)
+		template:Destroy()
+		rubble.Splitting -= 1
+		local pieces = fragments(if ok then result else nil)
+		if
+			#pieces < 2
+			or root.Parent == nil
+			or os.clock() - started > burstWait
+			or not room(context, #pieces - 1, false)
+		then
+			for _, piece in pieces do
+				piece:Destroy()
+			end
+			return
+		end
+		local shift = root.CFrame * home:Inverse()
+		local linear, angular = root.AssemblyLinearVelocity, root.AssemblyAngularVelocity
+		local spread = math.max(3, linear.Magnitude * 0.25)
+		local group = groupFor(context)
+		local shadow = not context.Settings.Low
+		for _, piece in pieces do
+			prepare(piece, group, shadow)
+			piece.Transparency = template.Transparency
+			piece.CFrame = shift * piece.CFrame
+			piece.Parent = context.Folder
+			local away = piece.Position - root.Position
+			local push = if away.Magnitude > 0.01 then away.Unit else jitter(1).Unit
+			piece.AssemblyLinearVelocity = linear + push * spread * random:NextNumber(0.5, 1)
+			piece.AssemblyAngularVelocity = angular + jitter(5)
+			local extent = piece.Size
+			track(rubble, piece, model, lifeOf(flags, extent.X * extent.Y * extent.Z), false)
+		end
+		root:Destroy()
+	end)
 end
 
 local function shatter(
@@ -281,7 +412,7 @@ local function shatter(
 	for _ = 1, total do
 		local turn = jitter(1)
 		local shard = Instance.new("WedgePart")
-		shard.Size = (size * random:NextNumber(0.21, 0.44)):Max(Vector3.one * 0.08):Min(Vector3.one * 2.8)
+		shard.Size = (size * random:NextNumber(0.21, 0.44)):Max(Vector3.one * 0.2):Min(Vector3.one * 2.8)
 		shard.CFrame = original.CFrame
 			* CFrame.new(jitter(0.36) * size)
 			* CFrame.Angles(turn.X, turn.Y, turn.Z)
@@ -313,13 +444,13 @@ function Rubble.Spawn(context: Context, model: Instance, groups: buffer)
 	local at = 0
 	while at + 2 <= size do
 		local flags = buffer.readu8(groups, at)
-		local stop = at + 2 + buffer.readu8(groups, at + 1)
+		local stop = at + 2 + buffer.readu8(groups, at + 1) * 2
 		if stop + 12 > size then
 			return
 		end
 		local list: { BasePart } = {}
-		for offset = at + 2, stop - 1 do
-			local part = source(rubble, model, buffer.readu8(groups, offset))
+		for offset = at + 2, stop - 1, 2 do
+			local part = source(rubble, model, buffer.readu16(groups, offset))
 			if part then
 				table.insert(list, part)
 			end
@@ -332,7 +463,11 @@ function Rubble.Spawn(context: Context, model: Instance, groups: buffer)
 		if level == 0 then
 			continue
 		elseif full and bit32.band(flags, shatterFlag) ~= 0 then
-			shatter(context, model, list[1], velocity, flags // 16)
+			if context.Settings.Low or not room(context, 1, false) then
+				shatter(context, model, list[1], velocity, flags // 16)
+			else
+				burst(context, model, list[1], velocity, spin, flags // 16, flags)
+			end
 		elseif full and room(context, #list, bit32.band(flags, stickyFlag) ~= 0) then
 			fly(context, model, list, velocity, spin, flags)
 		else
@@ -344,8 +479,8 @@ end
 function Rubble.Anchored(context: Context, model: Instance, indices: buffer): { BasePart }
 	local rubble = context.Rubble
 	local list: { BasePart } = {}
-	for offset = 0, buffer.len(indices) - 1 do
-		local part = source(rubble, model, buffer.readu8(indices, offset))
+	for offset = 0, buffer.len(indices) - 2, 2 do
+		local part = source(rubble, model, buffer.readu16(indices, offset))
 		if part then
 			table.insert(list, part)
 		end
@@ -409,7 +544,8 @@ local function stepClumps(rubble: Types.Rubble, now: number)
 	end
 end
 
-local function stepChips(rubble: Types.Rubble, now: number, dt: number)
+local function stepChips(context: Context, now: number, dt: number)
+	local rubble = context.Rubble
 	local chips = rubble.Chips
 	local floor = workspace.FallenPartsDestroyHeight + 20
 	for index = #chips, 1, -1 do
@@ -429,7 +565,7 @@ local function stepChips(rubble: Types.Rubble, now: number, dt: number)
 					chip.Settled = true
 				elseif motion(part) < settleSpeed then
 					chip.Still += dt
-					if chip.Still >= settleAfter then
+					if chip.Still >= settleAfter and grounded(rubble, part) then
 						chip.Settled = true
 						part.Anchored = true
 					end
@@ -447,6 +583,9 @@ local function stepChips(rubble: Types.Rubble, now: number, dt: number)
 			end
 		end
 		if gone then
+			if chip.Settled and part.Parent then
+				release(context, part)
+			end
 			part:Destroy()
 			chips[index] = chips[#chips]
 			chips[#chips] = nil
@@ -465,7 +604,7 @@ function Rubble.Step(context: Context)
 	local dt = now - rubble.Last
 	if dt >= tickSeconds then
 		rubble.Last = now
-		stepChips(rubble, now, math.min(dt, 0.5))
+		stepChips(context, now, math.min(dt, 0.5))
 	end
 end
 

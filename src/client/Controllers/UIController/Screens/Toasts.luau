@@ -5,6 +5,7 @@ local Vide = require(ReplicatedStorage.Packages.Vide)
 local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local Icon = require(script.Parent.Parent.Widgets.Icon)
 local Label = require(script.Parent.Parent.Widgets.Label)
 
 local create = Vide.create
@@ -41,8 +42,28 @@ local function toastView(toast: () -> Types.Toast, order: number): GuiObject
 				PaddingLeft = UDim.new(0, 56),
 				PaddingRight = UDim.new(0, 56),
 			}),
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			Icon({
+				Icon = function()
+					return toast().Icon
+				end,
+				Size = UDim2.fromOffset(24, 24),
+				LayoutOrder = 1,
+				Color = function()
+					return tones[toast().Tone]
+				end,
+				Transparency = function()
+					return 1 - shown()
+				end,
+			}),
 			Label({
 				Name = "Text",
+				LayoutOrder = 2,
 				Text = function()
 					return toast().Text
 				end,

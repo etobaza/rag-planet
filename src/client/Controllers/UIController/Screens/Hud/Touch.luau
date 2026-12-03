@@ -111,7 +111,7 @@ function Touch.Cluster(state: State.State): GuiObject
 				state.Sandbox:Use(down)
 			end,
 			Icon = function()
-				return if hands() then "Grab" else "Fire"
+				return State.UseIcon(state.Tool())
 			end,
 			Text = function()
 				return if hands() then "Grab" elseif gun() then "Fire" else "Use"
@@ -141,7 +141,7 @@ function Touch.Cluster(state: State.State): GuiObject
 				state.Sandbox:Alt(down)
 			end,
 			Icon = function()
-				return if hands() then "Push" else "Aim"
+				return State.AltIcon(state.Tool())
 			end,
 			Text = altText,
 			Small = { -64, -143, 62 },
@@ -176,30 +176,10 @@ function Touch.Cluster(state: State.State): GuiObject
 				state.Sandbox:Fall()
 			end,
 			Icon = function()
-				return "Fall"
+				return if state.Ragdolled() then "GetUp" else "Fall"
 			end,
 			Text = function()
 				return if state.Ragdolled() then "Up" else "Fall"
-			end,
-			Small = { 0, -133, 60 },
-			Large = { 0, -177, 80 },
-			Shown = function()
-				return true
-			end,
-		},
-		{
-			Name = "View",
-			Activated = function()
-				state.Sandbox:View()
-			end,
-			Active = function()
-				return state.Sandbox:IsFirstPerson()
-			end,
-			Icon = function()
-				return "View"
-			end,
-			Text = function()
-				return "View"
 			end,
 			Small = { 0, -69, 60 },
 			Large = { 0, -92, 74 },
@@ -218,7 +198,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			Text = function()
 				return "Near"
 			end,
-			Small = { -127, -27, 60 },
+			Small = { -143, -75, 60 },
 			Large = { -169, -36, 74 },
 			Shown = state.Holding,
 		},
@@ -233,7 +213,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			Text = function()
 				return "Far"
 			end,
-			Small = { -139, -90, 60 },
+			Small = { -143, -143, 60 },
 			Large = { -185, -120, 74 },
 			Shown = state.Holding,
 		},
@@ -276,6 +256,7 @@ end
 
 function Touch.Row(state: State.State, layoutOrder: number): GuiObject
 	local sandbox = state.Sandbox
+	local slowButton = state.Context.Data({ "Settings", "SlowButton" })
 	local entries: { { any } } = {
 		{
 			"Revive",
@@ -309,6 +290,30 @@ function Touch.Row(state: State.State, layoutOrder: number): GuiObject
 				sandbox:Summon()
 			end,
 		},
+		{
+			"Slow",
+			"Slow",
+			"Slow",
+			function()
+				local gadgets = state.Context.Controllers.GadgetController
+				gadgets:SetSlow(not gadgets:GetTime(), nil)
+			end,
+			function()
+				return slowButton() ~= false
+			end,
+		},
+		{
+			"View",
+			"View",
+			"View",
+			function()
+				sandbox:View()
+			end,
+			nil,
+			function()
+				return sandbox:IsFirstPerson()
+			end,
+		},
 	}
 	local children: { any } = {
 		create("UIListLayout")({
@@ -325,6 +330,8 @@ function Touch.Row(state: State.State, layoutOrder: number): GuiObject
 				Icon = entry[2],
 				Text = entry[3],
 				Activated = entry[4],
+				Visible = entry[5],
+				Active = entry[6],
 				Diameter = 62,
 				AnchorPoint = Vector2.new(0, 0),
 				LayoutOrder = index,

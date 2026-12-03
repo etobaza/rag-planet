@@ -28,6 +28,18 @@ local Travel: Types.Screen = {
 			local _, _, target, active = readout()
 			return active and target == name
 		end
+		local function after(ready: () -> boolean, run: () -> ())
+			task.spawn(function()
+				task.wait(0.3)
+				local deadline = os.clock() + 3
+				while not ready() and os.clock() < deadline do
+					task.wait(0.1)
+				end
+				if ready() then
+					run()
+				end
+			end)
+		end
 		local function go(id: number)
 			local _, _, target, active = readout()
 			flight:Select(id)
@@ -35,9 +47,19 @@ local Travel: Types.Screen = {
 			if active and target == Flight.Name(id) then
 				return
 			end
-			if active then
+			if flight:IsWalking() then
+				flight:Switch()
+				after(function()
+					return not flight:IsWalking()
+				end, function()
+					flight:Route()
+				end)
+			elseif active then
 				flight:Route()
-				task.delay(0.3, function()
+				after(function()
+					local _, _, _, routed = readout()
+					return not routed
+				end, function()
 					flight:Route()
 				end)
 			else
@@ -60,24 +82,30 @@ local Travel: Types.Screen = {
 					Icon = if id == Flight.OrbitId then "Launch" else "Waypoint",
 					Height = 60,
 					Detail = function()
-						return if heading(name) then "On course" else ""
+						return if heading(name)
+							then "On course"
+							elseif flight:IsHere(id) then "You are here"
+							else ""
 					end,
 					LayoutOrder = id,
 					Children = {
 						Button({
 							Name = "Go",
 							Text = function()
-								return if heading(name) then "Cancel" else "Fly"
+								return if heading(name)
+									then "Cancel"
+									elseif flight:IsHere(id) then "Here"
+									else "Fly"
 							end,
 							Style = function()
-								return if heading(name) then "Secondary" else "Primary"
+								return if heading(name) or flight:IsHere(id) then "Secondary" else "Primary"
 							end,
 							Size = UDim2.fromScale(1, 1),
 							TextSize = Theme.TextSize.Caption,
 							Activated = function()
 								if heading(name) then
 									flight:Route()
-								else
+								elseif not flight:IsHere(id) then
 									go(id)
 								end
 							end,
@@ -141,6 +169,9 @@ local Travel: Types.Screen = {
 									Size = UDim2.new(0.5, -4, 1, 0),
 									TextSize = Theme.TextSize.Caption,
 									LayoutOrder = 1,
+									Disabled = function()
+										return not flight:IsWalking()
+									end,
 									Activated = function()
 										sandbox:Revive()
 									end,
@@ -153,6 +184,9 @@ local Travel: Types.Screen = {
 									Size = UDim2.new(0.5, -4, 1, 0),
 									TextSize = Theme.TextSize.Caption,
 									LayoutOrder = 2,
+									Disabled = function()
+										return not flight:IsWalking()
+									end,
 									Activated = function()
 										context.Close(context.Name)
 										sandbox:Home()

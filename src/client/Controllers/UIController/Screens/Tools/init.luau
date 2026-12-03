@@ -4,10 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local Progress = require(ReplicatedStorage.Config.Progress)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Input = require(script.Parent.Parent.Input)
 local Requests = require(script.Parent.Parent.Requests)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
 local Tabs = require(script.Parent.Parent.Widgets.Tabs)
 local Card = require(script.Card)
@@ -16,6 +18,14 @@ local Theme = require(script.Parent.Parent.Theme)
 local create = Vide.create
 
 local tabs = { "Melee", "Guns", "Throw", "Power", "Medic", "Paid" }
+local tabIcons = {
+	Melee = "TabMelee",
+	Guns = "TabGuns",
+	Throw = "TabThrow",
+	Power = "TabPower",
+	Medic = "TabMedic",
+	Paid = "TabPaid",
+}
 local labels = { Paid = "Robux" }
 local tint = ColorSequence.new(Color3.fromRGB(179, 32, 58), Color3.fromRGB(142, 21, 41))
 
@@ -32,6 +42,7 @@ local ToolsScreen: Types.Screen = {
 		local owned = context.Data({ "Tools", "Owned" })
 		local trials = context.Data({ "Tools", "Trials" })
 		local allTrial = context.Data({ "Tools", "AllTrial" })
+		local passes = UsePasses()
 		local scroller: ScrollingFrame? = nil
 
 		Vide.effect(function()
@@ -55,6 +66,10 @@ local ToolsScreen: Types.Screen = {
 			end
 			local trialMap = trials()
 			if type(trialMap) == "table" and (trialMap[key] or 0) > 0 then
+				return true
+			end
+			local tool = Tools.ByKey[key]
+			if tool and Ladder.PassTool(passes(), key, tool.Family) then
 				return true
 			end
 			if Progress.RobuxOnly[key] ~= nil then
@@ -269,6 +284,7 @@ local ToolsScreen: Types.Screen = {
 				Tabs({
 					Tabs = tabs,
 					Labels = labels,
+					Icons = tabIcons,
 					Selected = function()
 						return tab()
 					end,

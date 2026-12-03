@@ -13,6 +13,7 @@ local Build = {}
 
 Build.BodyGroup = "VehicleBody"
 Build.WheelGroup = "VehicleWheel"
+Build.RootPriority = 10
 
 local glassColor = Color3.fromRGB(196, 222, 238)
 local glowColor = Color3.fromRGB(255, 238, 196)
@@ -90,7 +91,7 @@ local function visual(item: BasePart, painted: boolean, paint: Color3, name: str
 	local glass = string.sub(name, -5) == "Glass"
 	item.CastShadow = not glass and not shadowless[name] and not templates[name]
 	if glass then
-		item.Material = Enum.Material.Glass
+		item.Material = Enum.Material.SmoothPlastic
 		item.Transparency = 0.45
 		item.Color = glassColor
 	elseif name == "Glow" then
@@ -547,13 +548,35 @@ local function chassisPart(row: Vehicles.Row, origin: CFrame, paint: Color3, mod
 	for _ in row.Wheels do
 		wheelMass += math.pi * row.Radius * row.Radius * row.Width * row.WheelDensity
 	end
+	local body = row.Mass - wheelMass
+	local ballast = row.Ballast
+	local share = if ballast then ballast[1] else 0
 	local volume = size.X * size.Y * size.Z
-	local density = math.clamp((row.Mass - wheelMass) / volume, 0.05, 100)
+	local density = math.clamp(body * (1 - share) / volume, 0.05, 100)
 	local chassis =
 		part("Chassis", Enum.PartType.Block, size, origin * CFrame.new(0, row.Chassis[4], 0), model)
 	chassis.Color = paint
 	chassis.CollisionGroup = Build.BodyGroup
+	chassis.RootPriority = Build.RootPriority
 	chassis.CustomPhysicalProperties = PhysicalProperties.new(density, 0.35, 0, 1, 1)
+	if ballast then
+		local weightSize = Vector3.new(size.X * 0.6, 0.6, size.Z * 0.6)
+		local weight =
+			part("Ballast", Enum.PartType.Block, weightSize, origin * CFrame.new(0, ballast[2], 0), model)
+		weight.Transparency = 1
+		weight.CanCollide = false
+		weight.CanQuery = false
+		weight.CastShadow = false
+		local mass = body * share
+		weight.CustomPhysicalProperties = PhysicalProperties.new(
+			math.clamp(mass / (weightSize.X * weightSize.Y * weightSize.Z), 0.05, 100),
+			0,
+			0,
+			1,
+			1
+		)
+		weld(chassis, weight)
+	end
 	return chassis
 end
 
@@ -577,7 +600,7 @@ local function extras(vehicle: Vehicle, origin: CFrame)
 		align.Responsiveness = 30
 		align.Parent = chassis
 	end
-	if row.Tracked then
+	if row.Tracked or row.Upright then
 		local center = attach(chassis, "Center", chassis.CFrame)
 		local turn = Instance.new("Torque")
 		turn.Name = "Turn"
@@ -585,6 +608,15 @@ local function extras(vehicle: Vehicle, origin: CFrame)
 		turn.RelativeTo = Enum.ActuatorRelativeTo.World
 		turn.Torque = Vector3.zero
 		turn.Parent = chassis
+		do
+			local grip = Instance.new("VectorForce")
+			grip.Name = "Grip"
+			grip.Attachment0 = center
+			grip.RelativeTo = Enum.ActuatorRelativeTo.World
+			grip.ApplyAtCenterOfMass = true
+			grip.Force = Vector3.zero
+			grip.Parent = chassis
+		end
 	end
 	local size = chassis.Size
 	local reach = math.max(size.X, size.Z) / 2 + 6
@@ -610,12 +642,17 @@ function Build.Create(
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local chassis = chassisPart(row, origin, paint, model)
 	model.PrimaryPart = chassis
+	local physical: { BasePart } = { chassis }
+	local weight = model:FindFirstChild("Ballast")
+	if weight and weight:IsA("BasePart") then
+		table.insert(physical, weight)
+	end
 	local vehicle: Vehicle = {
 		Id = id,
 		Row = row,
 		Model = model,
 		Chassis = chassis,
-		Physical = { chassis },
+		Physical = physical,
 		Rest = {},
 		DriverSeat = nil :: any,
 		Seats = {},

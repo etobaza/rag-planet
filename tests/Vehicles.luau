@@ -124,11 +124,29 @@ local gear, fraction = Engine.Gear(0, 135, 5)
 assert(gear == 1 and fraction == 0, "check 67")
 gear = Engine.Gear(134, 135, 5)
 assert(gear == 5, "top speed is the last gear")
-assert(Engine.Pitch(0, 135, 5, 0.6, 1.45, 0) == 0.6, "idle pitch")
+assert(Engine.Rpm(0, 135, 5, 800, 6400, 0) == 800, "idle rpm")
+assert(Engine.Rpm(26.9, 135, 5, 800, 6400, 0) > Engine.Rpm(28, 135, 5, 800, 6400, 0), "rpm drops on upshift")
+assert(Engine.Rpm(40, 40, 0, 2800, 7600, 1) <= 7600, "single speed stays under the redline")
+local v8: { Engine.Layer } = {
+	{ Rpm = 750, Role = "Idle" },
+	{ Rpm = 2212, Role = "On" },
+	{ Rpm = 3402, Role = "On" },
+	{ Rpm = 5800, Role = "On" },
+	{ Rpm = 3020, Role = "Off" },
+}
+local idleMix = Engine.Mix(800, 0, v8)
+assert(idleMix[1] == 1 and idleMix[2] == 0 and idleMix[5] == 0, "idle plays alone at idle")
+local pulling = Engine.Mix(3402, 1, v8)
 assert(
-	Engine.Pitch(26.9, 135, 5, 0.6, 1.45, 0) > Engine.Pitch(28, 135, 5, 0.6, 1.45, 0),
-	"pitch drops on upshift"
+	near(pulling[3], 1) and pulling[2] == 0 and pulling[4] == 0 and pulling[5] == 0,
+	"full throttle on the matching sample"
 )
+local between = Engine.Mix(4601, 1, v8)
+assert(near(between[3] + between[4], 1, 1e-6), "on samples crossfade")
+local coasting = Engine.Mix(3402, 0, v8)
+assert(near(coasting[5], 1) and coasting[3] == 0, "lifting off plays the overrun sample")
+local tank = Engine.Mix(1700, 0, { { Rpm = 600, Role = "Idle" }, { Rpm = 1700, Role = "On" } })
+assert(tank[2] > 0.5, "an engine with no overrun sample still sounds while rolling")
 local yaw, pitch = Engine.Aim(0, 0, -10, -10, 22)
 assert(near(yaw, 0) and near(pitch, 0), "straight ahead")
 yaw = Engine.Aim(-10, 0, 0, -10, 22)

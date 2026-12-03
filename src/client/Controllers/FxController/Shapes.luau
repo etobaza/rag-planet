@@ -178,7 +178,7 @@ local specs: { [string]: Spec } = {
 				Vector3.one * 0.8,
 				CFrame.identity,
 				Color3.fromRGB(240, 150, 50),
-				Enum.Material.Glass,
+				Enum.Material.SmoothPlastic,
 				0.2,
 			},
 			{

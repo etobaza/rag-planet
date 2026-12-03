@@ -106,9 +106,10 @@ local function trainStandIn(model: Model)
 		Vector3.new(8, 2.4, 0.3),
 		CFrame.new(0, 10.4, -15.6),
 		colors.Glass,
-		Enum.Material.Glass,
+		Enum.Material.SmoothPlastic,
 		false
-	)
+	).Transparency =
+		0.4
 	Shape.Wedge(model, "Plow", Vector3.new(10, 3, 2.5), CFrame.new(0, 1.9, -16.4), colors.Dark, metal)
 	Shape.Neon(
 		Shape.Part(
@@ -207,7 +208,7 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local horn = Shape.Follow(train, "Horn", core)
 	core:SetAttribute("Axis", Vector3.new(0, 0, -1))
 	local group = Motion.Group(train, present(train, parts))
-	Motion.RollWheels(group, 1.4)
+	Motion.RollWheels(group)
 	local rig = GlideRig.Group(group, false)
 	local noseOffset = nose.CFrame
 	local run = restZ - (-zone.D / 2 + trainLength / 2 + 2)

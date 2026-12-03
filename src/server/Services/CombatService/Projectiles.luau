@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ballistics = require(ReplicatedStorage.Sandbox.Ballistics)
 local Body = require(ReplicatedStorage.Sandbox.Body)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Hits = require(script.Parent.Hits)
@@ -73,6 +74,7 @@ function Projectiles.Launch(
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = true
 	params.FilterDescendantsInstances = exclusions(owner)
+	params.CollisionGroup = Ragdoll.HitGroup
 	local shot: Live = {
 		Tool = tool,
 		Owner = owner,

@@ -14,6 +14,8 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 ## Outside the code
 
 - Sounds are `SoundService.Sfx.<Category>.<Key>`: a Sound, or a holder whose child Sounds are variants. Optional attributes on the key: `Tier` (Close, Mid, Far, Huge), `Limit`, `Gap`, `Vary`. Missing keys are skipped.
+- Clips made for this game live in `assets/sounds/<Category>/<Key><n>.ogg`; after `sync-assets.ps1`, put the id from `src/shared/Assets/Sounds.luau` on the matching `Sfx` variant. Variant `Volume` evens out loudness within a key.
+- A store clip with leading silence plays from `PlaybackRegion` (`PlaybackRegionsEnabled`) so it lands on its cue.
 - `AudioController:Play` takes `"Category/Key", at, volume, pitch` or the older `category, key, at, options`.
 - Gibs and debris use the `SandboxDebris` collision group when the server has registered it.
 - Status effects read the NPC attributes `Burning`, `Frozen`, `Shocked`, `Zombie`, `Poison` and `Scald` on models in `workspace.Sandbox.Npcs`.
@@ -30,6 +32,7 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 - `Wire.Shot` carries the tool id as its amount; `Wire.Break` carries a `Wire.Debris` material plus 16 times a size step.
 - Replays follow the server's flight: a boomerang's velocity is its heading times its loop distance (drawn with `Combat.Boomerang`), and Rocket and Fireworks gain 160 studs/s² up to 180 studs/s.
 - The `Wire.Unstick` mark removes stuck items from a part for everyone: a zero offset pulls all of them, otherwise the one nearest that local point.
+- A burst head is hidden by the server (`Transparency` 1) in the same step as its `Shards`, which find it by its `Burst` attribute (it no longer answers queries) for the shard colour and drop its marks and stuck items.
 - Goo is never red: `SetColor` rejects red, brown and wine hues; gore off turns goo grey and fluids clear and replaces gibs with a puff.
 - The camera owner listens to `FxController.Jolted(trauma, fov)` for blast shake and punch.
 - `Wire.Shake` is a camera shake: amount is trauma × 100, attenuated from the camera by `GoreRules.Rumble`, and played through `Jolted`.

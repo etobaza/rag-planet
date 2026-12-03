@@ -15,6 +15,7 @@ local Hits = {}
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Include
 overlap.MaxParts = 400
+overlap.CollisionGroup = Ragdoll.HitGroup
 local blockers = RaycastParams.new()
 blockers.FilterType = Enum.RaycastFilterType.Exclude
 local ignored = { "Npcs", "Stuck", "Charges", "Zones" }
@@ -102,7 +103,8 @@ function Hits.Prop(
 	impulse: Vector3,
 	amount: number,
 	by: Player?,
-	kind: number?
+	kind: number?,
+	weight: number?
 )
 	local function credit(target: Instance)
 		target:SetAttribute("HitBy", if by then by.UserId else nil)
@@ -113,7 +115,7 @@ function Hits.Prop(
 		if
 			amount > 0
 			and playground
-			and playground:Damage(part, kind or Body.Blunt, amount, point, impulse, by)
+			and playground:Damage(part, kind or Body.Blunt, amount, point, impulse, by, weight)
 		then
 			return
 		end
@@ -202,7 +204,7 @@ function Hits.Apply(
 		return Hits.Player(context, victim, part, kind, amount, point, push, by)
 	end
 	if part:IsDescendantOf(workspace) then
-		Hits.Prop(context, part, point, push, amount, by, kind)
+		Hits.Prop(context, part, point, push, amount, by, kind, if tool then tool.Weight else nil)
 		if amount > 0 then
 			services.FxService:Emit(
 				if kind == Body.Bullet then Wire.Spark else Wire.Dust,
@@ -325,6 +327,10 @@ function Hits.Explode(
 	local playground = services.PlaygroundService
 	if playground then
 		playground:Blast(center, radius, damage, kind, by)
+	end
+	local street = services.StreetPropService
+	if street then
+		street:Blast(center, radius, by)
 	end
 	for _, group in grouped(context, center, radius) do
 		local shade = if blocked(center, group) then 0.3 else 1

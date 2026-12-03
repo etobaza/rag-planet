@@ -16,7 +16,7 @@ local Shredder = {}
 
 local runSeconds = 30
 local drag = 26
-local chew = 0.6
+local chew = 0.35
 local rollerSpeed = 10
 local intakeAbove = 2.7
 local intakeBelow = 3
@@ -193,8 +193,8 @@ function Shredder.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		token += 1
 		Jobs.Stop(job)
 		job = nil
-		GlideRig.Snap(rollerA, 0)
-		GlideRig.Snap(rollerB, 0)
+		GlideRig.Spin(rollerA, 0, 14)
+		GlideRig.Spin(rollerB, 0, 14)
 		Sfx.Loop(context, root, "World", "GrindLoop", false)
 		table.clear(chewing)
 		table.clear(knocked)

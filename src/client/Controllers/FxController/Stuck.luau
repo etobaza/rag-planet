@@ -94,6 +94,17 @@ function Stuck.Unstick(context: Context, part: BasePart, near: Vector3?): number
 	return removed
 end
 
+function Stuck.Drop(context: Context, part: BasePart)
+	local hosts = context.Stuck.Hosts
+	for _, live in context.Stuck.Live do
+		for index = #live, 1, -1 do
+			if hosts[live[index]] == part then
+				release(context, table.remove(live, index) :: Shape)
+			end
+		end
+	end
+end
+
 function Stuck.Restore(context: Context, model: Model)
 	local hosts = context.Stuck.Hosts
 	for _, live in context.Stuck.Live do

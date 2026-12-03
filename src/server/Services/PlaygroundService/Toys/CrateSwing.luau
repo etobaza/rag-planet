@@ -156,12 +156,21 @@ function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local pendulum = GlideRig.Joint(joint, Vector3.xAxis, true)
 	local hang = joint.C1:Inverse() * swing.Primary.CFrame:ToObjectSpace(crate.CFrame)
 	local firstSwing = 1.17
+	local halfSwing = 0.92
 	local motion: { Glide.Segment } = {}
-	local previousAngle = 0
-	for index, angle in { -1, 0.84, -0.64, 0.46, -0.31, 0.18, -0.07, 0 } do
-		local seconds = if index == 1 then firstSwing else 0.92
-		table.insert(motion, Glide.Ease("SineInOut", seconds, previousAngle, angle * range))
-		previousAngle = angle * range
+	local apexes: { { Time: number, Size: number } } = {}
+	do
+		local previousAngle, elapsed, size, sign = 0, 0, 1, -1
+		while size > 0.035 do
+			local seconds = if #motion == 0 then firstSwing else halfSwing
+			table.insert(motion, Glide.Ease("SineInOut", seconds, previousAngle, sign * size * range))
+			elapsed += seconds
+			table.insert(apexes, { Time = elapsed, Size = size })
+			previousAngle = sign * size * range
+			sign = -sign
+			size *= if #motion == 1 then 0.84 else 0.88
+		end
+		table.insert(motion, Glide.Ease("SineInOut", halfSwing, previousAngle, 0))
 	end
 	local function crateAt(): CFrame
 		return root.CFrame * GlideRig.Pose(pendulum, GlideRig.Value(pendulum)) * hang
@@ -211,6 +220,15 @@ function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 			return true
 		end)
 		local length = GlideRig.Play(pendulum, motion)
+		for _, apex in apexes do
+			if apex.Size > 0.15 then
+				task.delay(apex.Time, function()
+					if run == token then
+						Sfx.Play(context, crate, "Gadget", "RopeCreak", 0.6 * apex.Size, 0.75)
+					end
+				end)
+			end
+		end
 		task.wait(firstSwing)
 		if run ~= token then
 			return

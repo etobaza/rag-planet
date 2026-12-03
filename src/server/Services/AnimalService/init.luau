@@ -73,7 +73,7 @@ local function anchorFor(kind: string, spec: Animals.Kind, pen: Pen): Part
 	part.Size = if collider then collider * spec.Scale else Vector3.one
 	part.Transparency = 1
 	part.Anchored = true
-	part.CanCollide = collider ~= nil
+	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
@@ -266,6 +266,7 @@ local function setup()
 	local quiet = 0
 	local settled = false
 	while alive and os.clock() < deadline do
+		Hold.Groups()
 		local added = discover()
 		quiet = if added > 0 then 0 else quiet + 1
 		if not settled and (quiet >= 15 or os.clock() > deadline - 120) then
@@ -287,7 +288,7 @@ local function refreshPrey()
 				continue
 			end
 			local busy = model:GetAttribute("Busy")
-			if busy and not context.Held[model] then
+			if busy and busy ~= "Hazard" and not context.Held[model] then
 				continue
 			end
 			local torso = torsos[model]
@@ -497,6 +498,11 @@ end
 local function step(dt: number)
 	clock += dt
 	if clock < Animals.Tick then
+		for _, animal in context.Animals do
+			if animal.Hold and animal.Speed ~= 0 then
+				Hold.Place(animal, clock)
+			end
+		end
 		return
 	end
 	local elapsed = math.min(clock, 0.25)

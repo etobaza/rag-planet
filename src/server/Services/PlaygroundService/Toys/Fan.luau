@@ -111,7 +111,8 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		bladeRadius = Vector2.new(span.X, span.Y).Magnitude
 		bladeDepth = math.abs(span.Z)
 	end
-	local bladeSize = Vector3.new(bladeRadius, bladeRadius, bladeDepth) * 2
+	local grilleDepth = bladeDepth + 4.6
+	local bladeSize = Vector3.new(bladeRadius, bladeRadius, grilleDepth) * 2
 	local intake = CFrame.lookAlong(Shape.At(model, "Intake").Position, -axis, outlet.UpVector)
 	local intakeLength = 23
 	local intakeVolume = intake * CFrame.new(0, 0, -intakeLength / 2)
@@ -127,6 +128,7 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local blown: { [Model]: boolean } = {}
 	local cut: { [Model]: number } = {}
 	local rearm: { [Player]: number } = {}
+	local windy: { [Player]: boolean } = {}
 	local used: { [number]: boolean } = {}
 	local control: Controls.Control
 
@@ -155,12 +157,31 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
-	local function blowPlayer(player: Player, strength: number, now: number)
+	local function gust(player: Player, wind: Vector3?)
+		local character = player.Character
+		if character and character:GetAttribute("Wind") ~= wind then
+			character:SetAttribute("Wind", wind)
+		end
+		if wind then
+			windy[player] = true
+		else
+			windy[player] = nil
+		end
+	end
+
+	local function blowPlayer(player: Player, strength: number, now: number, felt: { [Player]: boolean })
 		local rootPart = Crowd.Root(player)
-		if not rootPart or (rearm[player] or 0) > now then
+		if not rootPart then
 			return
 		end
 		local wind = 64 * pressure(outlet, rootPart.Position, length, cone) * strength
+		if wind > 6 then
+			felt[player] = true
+			gust(player, axis * Vector3.new(1, 0, 1) * math.floor(math.min(wind, 42) * 0.6))
+		end
+		if (rearm[player] or 0) > now then
+			return
+		end
 		if wind > 42 and Crowd.Knock(context, player, push * (wind + 30) + Vector3.yAxis * 14, "Fan") then
 			rearm[player] = now + 5
 		end
@@ -194,6 +215,11 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
+	local function grille(point: Vector3): boolean
+		local depth = blades:PointToObjectSpace(point).Z
+		return inRotor(point, blades, bladeRadius, if depth > 0 then grilleDepth else bladeDepth)
+	end
+
 	local function slice(strength: number, now: number)
 		if strength < 0.3 then
 			return
@@ -201,15 +227,18 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		local models, people = Crowd.Query(context, blades, bladeSize, true)
 		for _, body in models do
 			local torso = Crowd.Torso(body)
-			if
-				torso
-				and (cut[body] or 0) <= now
-				and inRotor(torso.Position, blades, bladeRadius, bladeDepth)
-			then
+			if torso and (cut[body] or 0) <= now and grille(torso.Position) then
 				cut[body] = now + 0.5
 				local at = torso.Position
+				local behind = blades:PointToObjectSpace(at).Z > 0
 				Crowd.Hurt(context, body, nil, Body.Sharp, 22 * strength, Vector3.zero, operator)
-				Crowd.Launch(context, body, push * 60 * strength, operator, "Fan")
+				Crowd.Launch(
+					context,
+					body,
+					if behind then (Vector3.yAxis * 34 - axis * 22) * strength else push * 60 * strength,
+					operator,
+					"Fan"
+				)
 				Crowd.Fx(context, Wire.Goo, at, axis, 8)
 				Crowd.Fx(context, Wire.Gush, at, -axis, 3)
 				Crowd.Shake(context, at, 0.3)
@@ -222,8 +251,15 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			if
 				rootPart
 				and (rearm[player] or 0) <= now
-				and inRotor(rootPart.Position, blades, bladeRadius, bladeDepth)
-				and Crowd.Knock(context, player, push * 40 + Vector3.yAxis * 10, "Blade")
+				and grille(rootPart.Position)
+				and Crowd.Knock(
+					context,
+					player,
+					if blades:PointToObjectSpace(rootPart.Position).Z > 0
+						then Vector3.yAxis * 14 - axis * 24
+						else push * 40 + Vector3.yAxis * 10,
+					"Blade"
+				)
 			then
 				rearm[player] = now + 5
 			end
@@ -254,6 +290,9 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		table.clear(blown)
 		table.clear(cut)
 		table.clear(rearm)
+		for person in windy do
+			gust(person, nil)
+		end
 		control.Enable(true)
 	end
 
@@ -306,8 +345,14 @@ function Fan.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 					blowBody(body, torso, strength, dt)
 				end
 			end
+			local felt: { [Player]: boolean } = {}
 			for _, person in people do
-				blowPlayer(person, strength, now)
+				blowPlayer(person, strength, now, felt)
+			end
+			for person in windy do
+				if not felt[person] then
+					gust(person, nil)
+				end
 			end
 			if ticks % 2 == 0 then
 				blowProps(strength, dt * 2)

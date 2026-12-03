@@ -5,18 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Config = require(ReplicatedStorage.Config.CityFolk)
 local Layout = require(ReplicatedStorage.World.CityLayout)
-local Geometry = require(script.Parent.Geometry)
+local Packets = require(ReplicatedStorage.Packets)
 local Footpaths = require(script.Parent.Footpaths)
 local Pace = require(script.Parent.Pace)
 
-local colors = {
-	Color3.fromRGB(215, 167, 73),
-	Color3.fromRGB(53, 89, 111),
-	Color3.fromRGB(185, 80, 68),
-	Color3.fromRGB(201, 205, 196),
-	Color3.fromRGB(88, 115, 100),
-}
-type Car = { Parts: { BasePart }, Offset: number, Lane: number, Axis: boolean }
 type Body = { Parts: { BasePart }, Offsets: { CFrame }, Pivots: { Vector3 }, Lift: number }
 type Walker = {
 	Parts: { BasePart },
@@ -35,19 +27,22 @@ type Walker = {
 	Position: Vector3,
 	Heading: Vector3,
 	Parked: boolean,
+	Leaving: boolean,
+	Asked: number,
 }
 type Traffic = {
-	Cars: { Car },
 	Walkers: { Walker },
 	Parent: Instance,
 	Body: Body?,
 	Book: Footpaths.Book,
 	Wanted: { Vector2 },
 	Hides: { Vector3 },
+	Home: Vector3?,
+	Ahead: Vector3,
+	Gone: { [Instance]: boolean },
+	Asking: boolean,
 	Parts: { BasePart },
 	Frames: { CFrame },
-	Cursor: number,
-	Owed: number,
 	Walking: number,
 	Owing: number,
 	Seek: number,
@@ -56,10 +51,8 @@ type Traffic = {
 }
 
 local Streets = {}
-local rate = 24
 local s = Planet.SurfaceScale
 local cell = Planet.Cell
-local floor = Vector3.yAxis * Planet.RenderHeight
 local hidden = CFrame.new(0, -300, 0)
 local limbs = {
 	LeftArm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
@@ -104,7 +97,11 @@ local function body(rig: Model): Body?
 		end
 		lowest = math.min(lowest, low.Y)
 		local copy = first:Clone()
-		copy:ClearAllChildren()
+		for _, child in copy:GetChildren() do
+			if not (child:IsA("SurfaceAppearance") or child:IsA("Decal") or child:IsA("DataModelMesh")) then
+				child:Destroy()
+			end
+		end
 		copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch = true, false, false, false
 		copy.CastShadow = false
 		if limbs[name] then
@@ -122,31 +119,9 @@ local function body(rig: Model): Body?
 	return made
 end
 
-local function car(parent: Instance, index: number): Car
-	local parts: { BasePart } = {}
-	local function piece(name: string, size: Vector3, col: Color3, material: Enum.Material?)
-		table.insert(parts, Geometry.Part(parent, name, size * s, col, hidden, material))
-	end
-	piece("Vehicle", Vector3.new(2.1, 0.84, 4.8), colors[(index % #colors) + 1])
-	piece("Glass", Vector3.new(1.8, 0.68, 2.55), Color3.fromRGB(44, 66, 76))
-	piece("Headlights", Vector3.new(1.75, 0.16, 0.16), Color3.fromRGB(255, 228, 178), Enum.Material.Neon)
-	piece("Taillights", Vector3.new(1.8, 0.15, 0.13), Color3.fromRGB(239, 83, 74), Enum.Material.Neon)
-	return {
-		Parts = parts,
-		Offset = Layout.Hash(index, 12, 45),
-		Lane = (index % 5) - 2,
-		Axis = index % 2 == 0,
-	}
-end
-
 function Streets.Create(parent: Instance): Traffic
-	local cars = {}
-	for index = 1, 22 do
-		table.insert(cars, car(parent, index))
-	end
 	local seed = Planet.Cities[1].Seed
 	return {
-		Cars = cars,
 		Walkers = {},
 		Parent = parent,
 		Body = nil,
@@ -155,47 +130,18 @@ function Streets.Create(parent: Instance): Traffic
 		end, false, 96),
 		Wanted = {},
 		Hides = {},
+		Home = nil,
+		Ahead = Vector3.zero,
+		Gone = {},
+		Asking = false,
 		Parts = {},
 		Frames = {},
-		Cursor = 0,
-		Owed = 0,
 		Walking = 0,
 		Owing = 0,
 		Seek = 0,
 		City = 1,
 		Random = Random.new(),
 	}
-end
-
-local function drive(traffic: Traffic, actor: Car, east: number, south: number, city: number, now: number)
-	local axis = actor.Axis
-	local cross = if axis then south else east
-	local along = if axis then east else south
-	local lane = math.floor(cross / cell) + actor.Lane
-	local sign = if lane % 2 == 0 then 1 else -1
-	local phase = now + actor.Offset * 95
-	local t = math.floor(phase / 10) * 7.5 + math.min(phase % 10, 7.5)
-	local cycle = cell * 5
-	local track = along + (t * 13.5 * sign + actor.Offset * cycle - along + cycle / 2) % cycle - cycle / 2
-	local seed = Planet.Cities[city].Seed
-	local step = math.round(track / cell)
-	local class = if axis
-		then Layout.Parallel(step, lane, seed, Planet.CityRadius)
-		else Layout.Meridian(lane, step, seed, Planet.CityRadius)
-	local side = (lane + 0.5) * cell + sign * 3.1
-	local x, z = if axis then track else side, if axis then side else track
-	local here = floor + Vector3.new(x, -0.15, z) * s
-	if class < Layout.Street then
-		here -= Vector3.yAxis * 1000
-	end
-	local cf = CFrame.new(here)
-		* CFrame.Angles(0, if axis then -sign * math.pi / 2 else (if sign > 0 then math.pi else 0), 0)
-	local moved, frames = traffic.Parts, traffic.Frames
-	table.move(actor.Parts, 1, 4, #moved + 1, moved)
-	table.insert(frames, cf * CFrame.new(0, 0.72 * s, 0))
-	table.insert(frames, cf * CFrame.new(0, 1.40 * s, 0.18 * s))
-	table.insert(frames, cf * CFrame.new(0, 0.8 * s, -2.43 * s))
-	table.insert(frames, cf * CFrame.new(0, 0.78 * s, 2.43 * s))
 end
 
 local function world(paths: Footpaths.Paths, x: number, y: number, z: number): Vector3
@@ -230,6 +176,15 @@ local function route(traffic: Traffic, walker: Walker, paths: Footpaths.Paths, f
 end
 
 local function hiddenAt(traffic: Traffic, position: Vector3): boolean
+	local home = traffic.Home
+	if home then
+		local ahead = traffic.Ahead
+		local dx, dz = position.X - home.X, position.Z - home.Z
+		local along = math.clamp((dx * ahead.X + dz * ahead.Z) / math.max(ahead:Dot(ahead), 1e-3), 0, 1)
+		if (dx - ahead.X * along) ^ 2 + (dz - ahead.Z * along) ^ 2 < Config.WalkerClose ^ 2 then
+			return true
+		end
+	end
 	for _, centre in traffic.Hides do
 		if (centre.X - position.X) ^ 2 + (centre.Z - position.Z) ^ 2 < Config.WalkerHide ^ 2 then
 			return true
@@ -238,11 +193,34 @@ local function hiddenAt(traffic: Traffic, position: Vector3): boolean
 	return false
 end
 
+local function unseen(position: Vector3): boolean
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return true
+	end
+	local offset = position - camera.CFrame.Position
+	local gap = offset.Magnitude
+	return gap > Config.WalkerOpen or offset:Dot(camera.CFrame.LookVector) < gap * 0.4
+end
+
+local function begin(traffic: Traffic, walker: Walker, paths: Footpaths.Paths, start: Footpaths.Node): boolean
+	local random = traffic.Random
+	walker.Came = nil
+	if not route(traffic, walker, paths, start) then
+		return false
+	end
+	local first = walker.Points[1]
+	walker.Along = random:NextNumber(0, math.max(0, (walker.Points[2] - first).Magnitude - 1))
+	walker.Speed = random:NextNumber(Config.WalkerSpeed[1], Config.WalkerSpeed[2])
+	walker.Phase = random:NextNumber(0, math.pi * 2)
+	walker.Position, walker.Shown, walker.Parked, walker.Leaving = first, 1, false, false
+	return true
+end
+
 local function place(traffic: Traffic, walker: Walker, focus: Vector3): boolean
 	local random = traffic.Random
 	local angle = random:NextNumber(0, math.pi * 2)
-	local reach = Config.WalkerHide * 0.9
-		+ (Config.WalkerReach - Config.WalkerHide * 0.9) * random:NextNumber()
+	local reach = Config.WalkerNear + (Config.WalkerReach - Config.WalkerNear) * random:NextNumber()
 	local guess = focus + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach
 	local east, south = guess.X / s, guess.Z / s
 	local x, z = math.round(east / cell), math.round(south / cell)
@@ -259,19 +237,11 @@ local function place(traffic: Traffic, walker: Walker, focus: Vector3): boolean
 	if start.Kind == Footpaths.Seat or #start.Links == 0 then
 		return false
 	end
-	walker.Came = nil
-	if not route(traffic, walker, paths, start) then
+	local spot = world(paths, start.X, start.Y, start.Z)
+	if hiddenAt(traffic, spot) or not unseen(spot) then
 		return false
 	end
-	local first = walker.Points[1]
-	if hiddenAt(traffic, first) then
-		return false
-	end
-	walker.Along = random:NextNumber(0, math.max(0, (walker.Points[2] - first).Magnitude - 1))
-	walker.Speed = random:NextNumber(Config.WalkerSpeed[1], Config.WalkerSpeed[2])
-	walker.Phase = random:NextNumber(0, math.pi * 2)
-	walker.Position, walker.Shown, walker.Parked = first, 1, false
-	return true
+	return begin(traffic, walker, paths, start)
 end
 
 local function shade(walker: Walker, value: number)
@@ -337,10 +307,13 @@ local function stride(traffic: Traffic, walker: Walker, dt: number, panic: boole
 	end
 	walker.Position = from + direction * (walker.Along / math.max(direction.Magnitude, 1e-3))
 	walker.Phase += dt * speed * 1.9
-	local target = if hiddenAt(traffic, walker.Position) then 1 else 0
+	local target = if walker.Leaving or hiddenAt(traffic, walker.Position) then 1 else 0
 	walker.Shown += math.clamp(target - walker.Shown, -dt / Config.Fade, dt / Config.Fade)
 	shade(walker, walker.Shown)
 	if walker.Shown >= 1 then
+		if walker.Leaving then
+			park(traffic, walker)
+		end
 		return
 	end
 	local frame = traffic.Body :: Body
@@ -391,22 +364,109 @@ local function crowd(traffic: Traffic, desired: number)
 			Position = Vector3.zero,
 			Heading = Vector3.zAxis,
 			Parked = true,
+			Leaving = false,
+			Asked = 0,
 		})
+	end
+end
+
+function Streets.Appear(traffic: Traffic, at: Vector3)
+	local east, south = at.X / s, at.Z / s
+	local x, z = math.round(east / cell), math.round(south / cell)
+	local paths = Footpaths.Peek(traffic.Book, x, z)
+	local start = if paths then Footpaths.Nearest(paths, east - x * cell, south - z * cell) else nil
+	if not paths or not start then
+		return
+	end
+	for _, walker in traffic.Walkers do
+		if not walker.Paths then
+			begin(traffic, walker, paths, start)
+			return
+		end
 	end
 end
 
 local function hides(traffic: Traffic)
 	table.clear(traffic.Hides)
+	traffic.Home = nil
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character.PrimaryPart
 		if root and player:GetAttribute("Walking") == true then
-			table.insert(traffic.Hides, root.Position)
+			if player == Players.LocalPlayer then
+				traffic.Home = root.Position
+			else
+				table.insert(traffic.Hides, root.Position)
+			end
+		end
+	end
+	local sandbox = workspace:FindFirstChild("Sandbox")
+	local npcs = sandbox and sandbox:FindFirstChild("Npcs")
+	local gone = traffic.Gone
+	for model in gone do
+		if not model.Parent then
+			gone[model] = nil
+		end
+	end
+	if not npcs then
+		return
+	end
+	for _, model in npcs:GetChildren() do
+		if
+			model:GetAttribute("Despawn") == true
+			and model:GetAttribute("City") == true
+			and not gone[model]
+		then
+			gone[model] = true
+			local root = if model:IsA("Model") then model.PrimaryPart else nil
+			if root then
+				Streets.Appear(traffic, root.Position - Vector3.yAxis * root.Size.Y * 1.5)
+			end
 		end
 	end
 end
 
-local function people(traffic: Traffic, east: number, south: number, now: number, panic: boolean, dt: number)
+local function promote(traffic: Traffic, now: number)
+	local home = traffic.Home
+	if not home or traffic.Asking then
+		return
+	end
+	local best: Walker? = nil
+	local gap = Config.Promote
+	for _, walker in traffic.Walkers do
+		if walker.Paths and not walker.Leaving and walker.Shown <= 0 and now - walker.Asked > 5 then
+			local far = (walker.Position - home).Magnitude
+			if far < gap then
+				best, gap = walker, far
+			end
+		end
+	end
+	local chosen = best
+	if not chosen then
+		return
+	end
+	chosen.Asked = now
+	traffic.Asking = true
+	task.spawn(function()
+		local ok, granted = pcall(function()
+			return Packets.FolkPromote:Fire(chosen.Position)
+		end)
+		traffic.Asking = false
+		if ok and granted ~= nil and chosen.Paths then
+			chosen.Leaving = true
+		end
+	end)
+end
+
+local function people(
+	traffic: Traffic,
+	east: number,
+	south: number,
+	now: number,
+	panic: boolean,
+	dt: number,
+	drift: Vector3
+)
 	if not traffic.Body then
 		traffic.Seek -= dt
 		if traffic.Seek > 0 then
@@ -425,6 +485,7 @@ local function people(traffic: Traffic, east: number, south: number, now: number
 	if traffic.Seek <= 0 then
 		traffic.Seek = 0.5
 		hides(traffic)
+		promote(traffic, now)
 	end
 	local wanted = table.remove(traffic.Wanted, 1)
 	if wanted then
@@ -432,6 +493,14 @@ local function people(traffic: Traffic, east: number, south: number, now: number
 		Footpaths.Cell(traffic.Book, wanted.X, wanted.Y)
 	end
 	local focus = Vector3.new(east * s, Planet.RenderHeight, south * s)
+	if traffic.Home then
+		traffic.Home, traffic.Ahead = focus, drift * Vector3.new(s, 0, s)
+	end
+	local ahead = drift * Vector3.new(s, 0, s) * Config.WalkerLead
+	if ahead.Magnitude > Config.WalkerReach * 0.6 then
+		ahead = ahead.Unit * Config.WalkerReach * 0.6
+	end
+	local centre = focus + ahead
 	local walkers = traffic.Walkers
 	local placed = 0
 	traffic.Owing = math.min(#walkers, traffic.Owing + #walkers * Config.WalkerRate * dt)
@@ -444,7 +513,7 @@ local function people(traffic: Traffic, east: number, south: number, now: number
 			park(traffic, walker)
 		end
 		if not walker.Paths then
-			if placed >= 2 or not place(traffic, walker, focus) then
+			if placed >= 2 or not place(traffic, walker, centre) then
 				park(traffic, walker)
 				continue
 			end
@@ -465,23 +534,15 @@ function Streets.Update(
 	traffic: Traffic,
 	east: number,
 	south: number,
-	city: number,
 	now: number,
 	panic: boolean,
-	dt: number
+	dt: number,
+	drift: Vector3
 )
 	debug.profilebegin("Sandbox Streets update")
-	local cars = traffic.Cars
 	table.clear(traffic.Parts)
 	table.clear(traffic.Frames)
-	traffic.Owed = math.min(#cars, traffic.Owed + #cars * rate * dt)
-	local due = math.floor(traffic.Owed)
-	traffic.Owed -= due
-	for _ = 1, due do
-		traffic.Cursor = traffic.Cursor % #cars + 1
-		drive(traffic, cars[traffic.Cursor], east, south, city, now)
-	end
-	people(traffic, east, south, now, panic, dt)
+	people(traffic, east, south, now, panic, dt, drift)
 	if #traffic.Parts > 0 then
 		workspace:BulkMoveTo(traffic.Parts, traffic.Frames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
