@@ -7,9 +7,10 @@ local Config = require(ReplicatedStorage.Config.CityFolk)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Packets = require(ReplicatedStorage.Packets)
 local Footpaths = require(script.Parent.Footpaths)
+local Mannequin = require(script.Parent.Mannequin)
 local Pace = require(script.Parent.Pace)
 
-type Body = { Parts: { BasePart }, Offsets: { CFrame }, Pivots: { Vector3 }, Lift: number }
+type Body = Mannequin.Body
 type Walker = {
 	Parts: { BasePart },
 	Paths: Footpaths.Paths?,
@@ -54,70 +55,7 @@ local Streets = {}
 local s = Planet.SurfaceScale
 local cell = Planet.Cell
 local hidden = CFrame.new(0, -300, 0)
-local limbs = {
-	LeftArm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
-	RightArm = { "RightUpperArm", "RightLowerArm", "RightHand" },
-	LeftLeg = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" },
-	RightLeg = { "RightUpperLeg", "RightLowerLeg", "RightFoot" },
-}
-local pieces = { "Head", "UpperTorso", "LowerTorso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
 local swings = { 0, 0, 0, 1, -1, -1, 1 }
-
-local function corners(base: CFrame, part: BasePart, visit: (point: Vector3) -> ())
-	local half = part.Size / 2
-	for _, sign in
-		{ Vector3.new(1, 1, 1), Vector3.new(-1, -1, -1), Vector3.new(1, -1, 1), Vector3.new(-1, 1, -1) }
-	do
-		visit(base:PointToObjectSpace((part.CFrame * CFrame.new(half * sign)).Position))
-	end
-end
-
-local function body(rig: Model): Body?
-	local root = rig:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then
-		return nil
-	end
-	local base = root.CFrame
-	local made: Body = { Parts = {}, Offsets = {}, Pivots = {}, Lift = 0 }
-	local lowest = 0
-	for _, name in pieces do
-		local chain = limbs[name] or { name }
-		local first = rig:FindFirstChild(chain[1])
-		if not first or not first:IsA("BasePart") then
-			return nil
-		end
-		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
-		for _, member in chain do
-			local part = rig:FindFirstChild(member)
-			if part and part:IsA("BasePart") then
-				corners(base, part, function(point)
-					low, high = low:Min(point), high:Max(point)
-				end)
-			end
-		end
-		lowest = math.min(lowest, low.Y)
-		local copy = first:Clone()
-		for _, child in copy:GetChildren() do
-			if not (child:IsA("SurfaceAppearance") or child:IsA("Decal") or child:IsA("DataModelMesh")) then
-				child:Destroy()
-			end
-		end
-		copy.Anchored, copy.CanCollide, copy.CanQuery, copy.CanTouch = true, false, false, false
-		copy.CastShadow = false
-		if limbs[name] then
-			local middle = (low + high) / 2
-			copy.Size = Vector3.new(first.Size.X, high.Y - low.Y, first.Size.Z)
-			table.insert(made.Offsets, CFrame.new(middle))
-			table.insert(made.Pivots, Vector3.new(middle.X, high.Y - first.Size.X * 0.4, middle.Z))
-		else
-			table.insert(made.Offsets, base:ToObjectSpace(first.CFrame))
-			table.insert(made.Pivots, Vector3.zero)
-		end
-		table.insert(made.Parts, copy)
-	end
-	made.Lift = -lowest
-	return made
-end
 
 function Streets.Create(parent: Instance): Traffic
 	local seed = Planet.Cities[1].Seed
@@ -475,7 +413,7 @@ local function people(
 		traffic.Seek = 1
 		local rigs = ReplicatedStorage:FindFirstChild("Rigs")
 		local rig = rigs and rigs:FindFirstChild("Dummy")
-		traffic.Body = if rig and rig:IsA("Model") then body(rig) else nil
+		traffic.Body = if rig and rig:IsA("Model") then Mannequin.Build(rig) else nil
 		if not traffic.Body then
 			return
 		end

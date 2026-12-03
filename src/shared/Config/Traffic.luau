@@ -237,7 +237,7 @@ local Traffic = {
 	Take = table.freeze({ Reach = 16, Hold = 0.25, Cooldown = 1.5, Slack = 12, Drift = 350, Lane = 14 }),
 	Parked = table.freeze({ Reach = 14, Seconds = 180 }),
 	Real = table.freeze({ Limit = 10, PerPlayer = 3 }),
-	Driver = table.freeze({ Flee = 6, Linger = 40 }),
+	Driver = table.freeze({ Flee = 6, Linger = 40, Ready = 0.3 }),
 }
 
 return table.freeze(Traffic)

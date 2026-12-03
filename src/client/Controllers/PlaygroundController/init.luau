@@ -3,6 +3,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local Captions = require(script.Captions)
+local Far = require(script.Far)
 local Readouts = require(script.Readouts)
 local Smoulder = require(script.Smoulder)
 
@@ -155,6 +156,7 @@ function PlaygroundController.Start(_self: any)
 		local playground = sandbox:WaitForChild("Playground")
 		if alive then
 			follow(playground)
+			Far.Start(playground)
 		end
 	end)
 end
@@ -171,9 +173,14 @@ function PlaygroundController.Destroy(_self: any)
 	for model in watched do
 		unwatch(model)
 	end
+	Far.Destroy()
 	Captions.Destroy()
 	Readouts.Clear()
 	Smoulder.Clear()
+end
+
+function PlaygroundController.FarStats(_self: any): { [string]: number }
+	return Far.Stats()
 end
 
 return PlaygroundController

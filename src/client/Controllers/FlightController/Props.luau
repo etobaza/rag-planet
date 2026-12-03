@@ -40,6 +40,7 @@ type Held = {
 	South: number,
 	Until: number,
 }
+type Wave = { City: number, East: number, South: number, At: Vector3, Until: number }
 export type State = {
 	Root: Folder,
 	Dressing: Dressing.State,
@@ -59,6 +60,7 @@ export type State = {
 	Stored: number,
 	Pieces: { Piece },
 	Held: { Held },
+	Waves: { Wave },
 	Idle: { Rig },
 	Predicted: { [number]: number },
 	Queued: { [number]: boolean },
@@ -120,6 +122,7 @@ function Props.Create(
 		Stored = 0,
 		Pieces = {},
 		Held = {},
+		Waves = {},
 		Idle = {},
 		Predicted = {},
 		Queued = {},
@@ -171,9 +174,10 @@ local function stale(state: State, east: number, south: number, shown: boolean)
 	if #dirty == 0 then
 		state.FlushBy = state.Clock + Config.RebakeMax
 	end
-	state.FlushAt = if shown
-		then state.Clock
-		else math.min(state.FlushBy, state.Clock + Config.Rebake[Pace.Tier()])
+	if shown then
+		state.FlushBy = state.Clock
+	end
+	state.FlushAt = math.min(state.FlushBy, state.Clock + Config.Rebake[Pace.Tier()])
 	table.insert(dirty, east)
 	table.insert(dirty, south)
 end
@@ -434,6 +438,14 @@ local function release(state: State)
 		if state.Clock >= item.Until or state.Settled(item.East, item.South) then
 			table.remove(held, index)
 			throw(state, item.Field, item.Id, item.Index, item.Parts, item.Velocity)
+		end
+	end
+	local waves = state.Waves
+	for index = #waves, 1, -1 do
+		local wave = waves[index]
+		if state.Clock >= wave.Until or state.Settled(wave.East, wave.South) then
+			table.remove(waves, index)
+			Dressing.Shock(state.Dressing, wave.City, wave.East, wave.South, 0, wave.At)
 		end
 	end
 end
@@ -751,7 +763,7 @@ function Props.Step(state: State, dt: number, afoot: boolean, hero: Vector3, dri
 		end
 		table.clear(dirty)
 	end
-	if #state.Held > 0 then
+	if #state.Held > 0 or #state.Waves > 0 then
 		release(state)
 	end
 	if state.Wet or #state.Gushes > 0 then
@@ -759,6 +771,20 @@ function Props.Step(state: State, dt: number, afoot: boolean, hero: Vector3, dri
 		state.Wet = #state.Gushes > 0
 	end
 	debug.profileend()
+end
+
+function Props.Shock(state: State, city: number, east: number, south: number, radius: number, at: Vector3)
+	for x = math.floor((east - radius) / cell + 0.5), math.floor((east + radius) / cell + 0.5) do
+		for z = math.floor((south - radius) / cell + 0.5), math.floor((south + radius) / cell + 0.5) do
+			table.insert(state.Waves, {
+				City = city,
+				East = x * cell,
+				South = z * cell,
+				At = at,
+				Until = state.Clock + Config.ShockWait,
+			})
+		end
+	end
 end
 
 function Props.Count(state: State): (number, number)

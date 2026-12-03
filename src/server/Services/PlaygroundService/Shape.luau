@@ -55,7 +55,7 @@ end
 function Shape.Model(name: string, cframe: CFrame): Model
 	local model = Instance.new("Model")
 	model.Name = name
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local root = Instance.new("Part")
 	root.Name = "Root"
 	root.Size = Vector3.one

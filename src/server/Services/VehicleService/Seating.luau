@@ -14,6 +14,7 @@ type Occupant = Types.Occupant
 local Seating = {}
 
 Seating.RiderGroup = "VehicleRider"
+Seating.ClearGroup = "VehicleClear"
 
 local downModes = { Down = true, Dead = true }
 local fall = { Side = 4, Lift = 2, Clear = 0.5 }
@@ -265,6 +266,7 @@ function Seating.Release(context: Context, vehicle: Vehicle, model: Model, launc
 		model:PivotTo(spot)
 	end
 	if launch and root then
+		npcs:Ride(model, Seating.ClearGroup)
 		npcs:Ragdoll(model)
 		npcs:Push(model, root, launch * Ragdoll.Mass(model), vehicle.Driver)
 		task.delay(fall.Clear, function()

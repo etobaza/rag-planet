@@ -36,12 +36,12 @@
 - The tower slide and the dive tower use climb markers and fitted TrussParts along the visible ladder. A slide launch requires motion in the direction of the chute and a body inside the lip. The dive board uses bounded flex and projects the launch into the nearest reachable pool along its facing.
 - The elevator keeps cabin collision active through its full stroke. Cabin parts weld to the car root and door leaves slide on welds to it. Riders weld to an invisible `Harness` part with its own rig replaying the car's track, never to the visible floor, so a displaced rider cannot drag the cabin floor. Its paired doors close before ascent and reopen at ground level. Cable cuts start from the current height and velocity, and a rider's stand height is measured from their rig before harnessing.
 - Zones never overlap and stay 8 studs inside the rim. `Layout.Sunken()` defines the cuts for the server lawn, walking slabs and far pit lining. Both city ground meshes stop at the playground boundary so the persistent playground lawn renders alone. A hole's `Depth` must match its pit floor.
-- The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and shown only once it streams out. `tests/Pits.luau` checks cuts, slabs and lining.
+- The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and seen only where that is not drawn. `tests/Pits.luau` checks cuts, slabs and lining.
 - Toys damage breakables by lowering a model's `Health` attribute or through `Props.Damage`; kit `Collision` boxes carry the `Breakable` watch too, since hits land on them.
 - Car wash dummies ride a `WashSled` Glide track through its stations; the `Mouth` sensor boards thrown-in dummies and starts the belt for players and vehicles.
 - Each explosive barrel carries its lid and four shell fragments as hidden welded `Chunk` parts; detonating it flies client copies as brief rubble (see [Breakables.md](Breakables.md)). The intact prop respawns after one second.
 - Rocket wreckage is `Wire.Wreckage` (amount = piece count): client `Hull` pieces, never server parts.
-- Client playground presentation is event-driven: tags, attribute signals and one-shot timers; the only loops are `Smoulder`'s 1 Hz distance check while a plume exists and the machine-motion pose step while a track runs.
+- Client playground presentation is event-driven: tags, attribute signals and one-shot timers; the only loops are `Smoulder`'s 1 Hz distance check while a plume exists, the machine-motion pose step while a track runs and the far form's paced step ([PlaygroundKit.md](PlaygroundKit.md)).
 
 ## Common changes
 

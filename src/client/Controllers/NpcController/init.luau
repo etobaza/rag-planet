@@ -153,6 +153,7 @@ local function applyMode(npc: Npc, now: number)
 	end
 	if ragdolled then
 		npc.Ragdolled = true
+		Ragdoll.Collide(npc.Model, npc.PartList)
 		npc.Rise = 0
 		npc.LoopTrack = nil
 		npc.PelvisWorld = nil
@@ -645,6 +646,9 @@ local function prime(npc: Npc, now: number)
 	local mode = attribute(model, "Mode")
 	npc.Mode = if type(mode) == "string" then mode else "Idle"
 	npc.Ragdolled = ragdollModes[npc.Mode] == true and not npc.Status.Frozen
+	if npc.Ragdolled then
+		Ragdoll.Collide(model, npc.PartList)
+	end
 	local pose = attribute(model, "Pose")
 	npc.PoseName = if type(pose) == "string" then pose else ""
 	Weapon.Refresh(npc)

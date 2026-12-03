@@ -440,6 +440,21 @@ function Ragdoll.CanRestore(rig: Rig): boolean
 	return true
 end
 
+function Ragdoll.Collide(model: Model, parts: { BasePart })
+	for _, part in parts do
+		if
+			not part.CanCollide
+			and part.Parent == model
+			and part.Name ~= "HumanoidRootPart"
+			and not part:GetAttribute("Dissolved")
+			and not part:GetAttribute("Burst")
+			and not part:GetAttribute("Consumed")
+		then
+			part.CanCollide = true
+		end
+	end
+end
+
 local function placeBranch(rig: Rig, part: BasePart, offset: CFrame, scale: number)
 	part.Anchored = false
 	part.CFrame = offset * part.CFrame

@@ -14,7 +14,7 @@
 - Sounds come from `SoundService.Sfx.Vehicle` (engine loops `V8Idle`/`Low`/`Mid`/`High`/`Off`, `TankIdle`/`Drive`, `MopedLow`/`High`, `Pedal`; `Skid`, `Horn`, `Bell`, `Crash`, `Thud`, `Cannon`); a missing key is skipped. Engine loops carry `Rpm` (recorded RPM) and a loudness-evening `Volume`.
 - Vehicle model attributes (server-set): `Kind`, `Health`, `Stage` (0 to 3), `Wrecked`, `Driver` (UserId), `Yaw` and `Pitch` (tank turret, degrees), `Dressed`, `Full`.
 - NPC attributes set here: `Riding` (vehicle kind while seated), `Dodge` (server time a car side-step ends), `Task` (`Push` while helping with a wheelchair), `Wheelchair` (vehicle id fetching it).
-- Collision groups `VehicleBody`, `VehicleWheel` and `VehicleRider`; seated dummies use `VehicleRider` so their limbs never fight the chassis.
+- Collision groups `VehicleBody`, `VehicleWheel`, `VehicleRider` and `VehicleClear`; seated dummies use `VehicleRider` so their limbs never fight the chassis.
 
 ## Invariants
 
@@ -39,6 +39,7 @@
 - The server decides rams, crushes, crash damage and wrecks from replicated motion; players are knocked (`SandboxKnock`), dummies hurt via `NpcService:Hit`.
 - Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.
 - A dummy dropped within 6 studs of a free seat is seated; a downed one rides as a welded ragdoll and sits up on recovery. A hit (`Hit` attribute) or death unseats a rider: upright ones step out at the exit spot, limp ones tumble from it. Rider collision is `Ragdoll.Ride`, which ragdolling keeps.
+- A thrown or tumbling rider spends its short clear window in `VehicleClear`, which ignores vehicles but not floors; `VehicleRider` ignores the server city floor, so a server-simulated body in it falls through the street.
 
 ## Common changes
 

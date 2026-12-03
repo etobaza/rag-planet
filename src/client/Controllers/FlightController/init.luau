@@ -22,6 +22,7 @@ local Walker = require(script.Walker)
 local Pressure = require(script.Pressure)
 local Celestials = require(script.Celestials)
 local Wingmates = require(script.Wingmates)
+local Standins = require(script.Standins)
 local Atlas = require(script.Atlas)
 local Pace = require(script.Pace)
 local EarthDisc = require(script.EarthDisc)
@@ -258,6 +259,7 @@ function FlightController.Start(_self: any)
 	local sky, prepareBodies = Celestials.Create(cleanup)
 	local stars, prepareStars = Celestials.Stars(orbital)
 	local wing: Wingmates.Group = {}
+	local standins = Standins.Create(root)
 	local seabed = Seabed.Create(root, cleanup)
 	local kit = Foundry.Create(cleanup)
 	foundry = kit
@@ -337,6 +339,9 @@ function FlightController.Start(_self: any)
 			end
 		)
 	)
+	cleanup:Add(Packets.SandboxStandins.OnClientEvent:Connect(function(bytes: buffer)
+		Standins.Receive(standins, bytes)
+	end))
 	cleanup:Add(Packets.DistrictSync.OnClientEvent:Connect(function(id: number)
 		if id ~= 0 then
 			Impact.Forget(id)
@@ -370,8 +375,8 @@ function FlightController.Start(_self: any)
 		local reach = math.sqrt(math.max(0, radius ^ 2 - pos.Y ^ 2)) * 0.8
 		if reach > 8 then
 			Blasts.Add(pos.X, pos.Z, reach, workspace:GetServerTimeNow() + Planet.RebuildSeconds)
-			Dressing.Shock(dressing, city, pos.X, pos.Z, reach, center)
 			CityScene.Blast(scene, pos.X, pos.Z, reach)
+			Props.Shock(props, city, pos.X, pos.Z, reach, center)
 		end
 	end))
 	cleanup:Add(Packets.FlightState.OnClientEvent:Connect(snapshot))
@@ -557,6 +562,7 @@ function FlightController.Start(_self: any)
 		harbor(alt)
 		plunge = ripple(debris, not afoot and wet(east, south), anchor, plunge)
 		Wingmates.Update(wing, root, visual, anchor, dt)
+		Standins.Step(standins)
 		scene.Ground.LocalTransparencyModifier = if inSpace then 1 else 0
 		orbital.Parent = if alt > 65000 then root else nil
 		if orbital.Parent then

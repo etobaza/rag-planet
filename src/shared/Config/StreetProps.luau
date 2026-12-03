@@ -107,6 +107,7 @@ local StreetProps = {
 	Rebake = table.freeze({ 0.4, 0.2, 0.05 }),
 	RebakeMax = 0.6,
 	RebakeWait = 0.3,
+	ShockWait = 1,
 	BlastPower = 420,
 	ShotPower = 2,
 	ShotLimit = 60,

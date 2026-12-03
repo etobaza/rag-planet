@@ -6,7 +6,7 @@
 - `src/server/Services/NpcService/City.luau`: the city extension of `NpcService`: `NpcService:Home(model, home)` supplies sidewalk legs, escape points and physics ownership; `NpcService:Remove(model)` removes one silently.
 - `src/client/Controllers/FlightController/Footpaths.luau`: the walk network of a cell (sidewalk lanes, corners, crossings, park and plaza paths, bench seats), built from the street plan and furniture placements. Tested by `tests/Footpaths.luau`.
 - `src/client/Controllers/FlightController/Solids.luau`: the collision boxes of a cell (slabs, tower, works, furniture), shared by the player's colliders and the server floor.
-- `src/client/Controllers/FlightController/Streets.luau`: far walkers (instanced copies of the dummy rig's meshes); cars are in [Traffic](Traffic.md).
+- `src/client/Controllers/FlightController/Streets.luau`: far walkers (instanced copies of the dummy rig's meshes, built by `Mannequin.luau`); cars are in [Traffic](Traffic.md).
 - `src/client/Controllers/CityFolkController.luau`: draws bodies in flight from their arc attributes.
 - `src/shared/Sandbox/Toss.luau`: the arc formula and its attributes; `src/shared/Config/CityFolk.luau`: budgets and numbers.
 
@@ -33,6 +33,7 @@
 - A body leaving the park, stranded over unbuilt cells, or faster than `ArcSpeed` becomes an arc: anchored on the server, traced once against towers, works, the park, slabs and the sea, and drawn by clients from five attributes. It is released into physics just before it lands, inside a pocket built there.
 - A facade hit under `SplatSpeed` splats, slides down, bounces off the awning height and lands; a faster one smashes in, thuds three times and comes out of the lobby door. A sea landing splashes and removes the body.
 - Far walkers are client-only. They stay visible around the local player and are hidden only within `WalkerHide` of other walking players. They keep the rig's face, start ahead of the pilot's velocity, outside the camera's view or beyond `WalkerOpen`, and follow the same walk network, so they never enter towers.
+- A far walker's head is a plain Part carrying the rig head's mesh and face texture, never a copy of the skinned MeshPart: moving or fading a skinned part rebuilds its render cluster, which cost several milliseconds a frame when walkers recycle at boost speed.
 
 ## Common changes
 

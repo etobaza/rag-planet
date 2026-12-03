@@ -15,7 +15,7 @@ Read this index, then only the docs of the areas you change. [The guide](docs/ag
 - [Ragdoll sandbox](docs/architecture/Sandbox.md) covers the park playground, its NPCs, tools, toys, gore and sandbox HUD.
 - [City folk](docs/architecture/CityFolk.md) covers real dummies around walking players in the city, their server floor, long throws and the far walkers.
 - [Dummies](docs/architecture/Dummies.md) and [settings](docs/architecture/DummySettings.md) cover bodies, brains, care, zombies, fights, talk, medic tools and graves.
-- [Ring bouts](docs/architecture/RingBouts.md) covers dummy boxing in the fight ring; written but auto bouts are off until dummies can reach the mat.
+- [Ring bouts](docs/architecture/RingBouts.md) covers dummy boxing in the fight ring; auto bouts are off until dummies can reach the mat.
 - [NPC presentation](docs/architecture/NpcPresentation.md) covers how clients animate, voice and show sandbox dummies, and the scan data.
 - [Sandbox effects and sound](docs/architecture/SandboxFx.md) covers client gore, particles, marks, projectiles in flight and the sound engine.
 - [Sandbox gadgets and Lab](docs/architecture/SandboxGadgets.md) covers beam and gadget tools, darts, Lab click modes and local time controls.
@@ -24,7 +24,7 @@ Read this index, then only the docs of the areas you change. [The guide](docs/ag
 - [Playground](docs/architecture/Playground.md) covers the park layout, its machines, hazard beds, pools, pits, props and the helpers they share.
 - [Machine motion](docs/architecture/MachineMotion.md) covers server-timed motion clients play for machines, benches and peels.
 - [Breakables](docs/architecture/Breakables.md) covers the chunked buildings and walls, legacy breakable props, debris and rebuilds.
-- [Playground kit](docs/architecture/PlaygroundKit.md) covers the procedural Blender kit of playground toys, structures, hazards and props, its generated data and the server spawner.
+- [Playground kit](docs/architecture/PlaygroundKit.md) covers the Blender kit of playground toys, structures, hazards and props, its generated data, the server spawner and the client far form.
 - [Progression and economy](docs/architecture/Progress.md) covers KOs and unlocks, milestones, daily tests, calendar, gifts, stunts and stickers, saved data, leaderboards, passes and products.
 - [World events](docs/architecture/Events.md) covers one-tap park events, weather and time-of-day grades, and server headlines.
 - [Interface](docs/architecture/Interface.md) covers every screen, the HUD per device, windows, toasts, icon atlases and the PvP opt-in.

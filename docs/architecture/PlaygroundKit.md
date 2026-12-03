@@ -7,6 +7,7 @@
 - `tools/blender/propkit.py`: shared primitives, Manifold union and cut, mesh cleanup, the QA hook and batch previews.
 - `src/shared/Sandbox/PlaygroundKit.luau`: generated per-model data (part material, colour, collide mode, centre, pivot, axis, range, markers, collision boxes, hole, depth, breakable), checked by `tests/PlaygroundKit.luau`.
 - `src/server/Services/PlaygroundService/Kit.luau`: `Spawn`, `Has`, `Info` and `Preload` for kit models.
+- `src/client/Controllers/PlaygroundController/Far.luau`: the far form. Settled playground MeshParts are merged on the client into a few baked meshes per texture and material, drawn in place of the real parts once the camera leaves the park. Distances and budgets are `Far` in `src/shared/Config/Sandbox.luau`.
 
 ## Outside the code
 
@@ -24,6 +25,10 @@
 - Every batch builds with zero defects from `scripts/qa-models.ps1` checks before it is merged.
 - Sunken models declare `Hole` and `Depth`; the lawn and the client ground must be open over that rectangle.
 - Chunked breakables (`blender/Playground/Tools/fracture.py`): `<Name>` holds one mesh per section (`Collide = Boxes`), `<Name>Chunks` one `Mesh`-collide part per chunk named `Section_KindN`; both come from the same chunk list, chunks shrink 0.002 so they touch without merging, and per-chunk tints are vertex paint. `tests/PlaygroundKit.luau` checks the naming.
+- Kit models, stand-ins and the base are `Persistent`: the playground itself never streams, so crossing the park at speed loads nothing of it. Dummies, vehicles and animals still stream.
+- The far form bakes only parts that are opaque, rooted in an anchored assembly and free of decals and SurfaceAppearance; every other part stays real at any distance. A baked part that moves, resizes, turns transparent, is unanchored or removed breaks its batch back into real parts (transparency, anchoring and removal the same frame), and is baked again once it rests.
+- The far form hides real parts with `LocalTransparencyModifier`, never `Transparency`, and swaps a few batches per frame, so replicated state is untouched and the swap never lands in one frame.
+- Baked meshes keep every triangle, tint and texture of their sources. The far form saves draw calls, not triangles, and must stay indistinguishable from the real parts.
 
 ## Common changes
 
@@ -34,3 +39,5 @@
 
 - The Open Cloud FBX import is assumed to bake node transforms into the meshes; only a cube was measured.
 - Changing a model's geometry uploads it again and changes its asset id.
+- The far form is baked in paced steps over about 40 s after joining; until then the real parts draw at every distance. `PlaygroundController:FarStats()` reports its batches, faces and breaks.
+- A mesh over the far form's face or point cap, or one the client may not open as an EditableMesh, is never baked.

@@ -16,6 +16,40 @@ type Entry = {
 }
 local Types = require(script.Parent.Types)
 local Neighbors = {}
+local shown: { [Player]: { [Model]: boolean } } = {}
+local stamp = false
+
+local function show(reader: Player, peer: Player)
+	local character = peer.Character
+	if not character or character.ModelStreamingMode ~= Enum.ModelStreamingMode.PersistentPerPlayer then
+		return
+	end
+	local set = shown[reader]
+	if not set then
+		set = {}
+		shown[reader] = set
+	end
+	if set[character] == nil then
+		character:AddPersistentPlayer(reader)
+	end
+	set[character] = stamp
+end
+
+local function sweep()
+	for reader, set in shown do
+		for character, mark in set do
+			if mark ~= stamp then
+				set[character] = nil
+				if character.Parent and reader.Parent then
+					character:RemovePersistentPlayer(reader)
+				end
+			end
+		end
+		if next(set) == nil then
+			shown[reader] = nil
+		end
+	end
+end
 
 local function position(state: Flight.State): (number, number, number)
 	local r = Planet.Radius + state.Altitude
@@ -37,6 +71,7 @@ local function visit(reader: Entry, bucket: { Entry }, count: number): number
 			continue
 		end
 		local s = entry.State
+		show(reader.Player, entry.Player)
 		Packets.NearbyPilot:FireClient(
 			reader.Player,
 			entry.Player.UserId,
@@ -51,7 +86,12 @@ local function visit(reader: Entry, bucket: { Entry }, count: number): number
 	return count
 end
 
+function Neighbors.Forget(player: Player)
+	shown[player] = nil
+end
+
 function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
+	stamp = not stamp
 	local grid: { [string]: { Entry } } = {}
 	local entries: { Entry } = {}
 	for player, pilot in pilots do
@@ -74,6 +114,7 @@ function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
 		table.insert(entries, entry)
 	end
 	if #entries < 2 then
+		sweep()
 		return
 	end
 	for _, reader in entries do
@@ -94,6 +135,7 @@ function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
 			end
 		end
 	end
+	sweep()
 end
 
 return Neighbors

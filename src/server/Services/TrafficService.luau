@@ -228,6 +228,29 @@ local function wound(player: Player, npc: Model, rider: boolean)
 	)
 end
 
+local function react(
+	player: Player,
+	npc: Model,
+	velocity: Vector3,
+	thrown: boolean,
+	hurt: boolean,
+	rider: boolean
+)
+	local torso = npc:FindFirstChild("UpperTorso")
+	if not npc.Parent or not torso or not torso:IsA("BasePart") then
+		return
+	end
+	if thrown then
+		local npcs = services.NpcService
+		npcs:Throw(npc, 3)
+		npcs:Ragdoll(npc, 3)
+		npcs:Push(npc, torso, (velocity * 0.5 + Vector3.yAxis * 14) * 14, player)
+	end
+	if hurt and player.Parent then
+		wound(player, npc, rider)
+	end
+end
+
 local function crash(player: Player, id: any, position: any, yaw: any, velocity: any, token: any, harm: any)
 	if
 		not limits.Crash:Allow(player)
@@ -282,20 +305,14 @@ local function crash(player: Player, id: any, position: any, yaw: any, velocity:
 	model:SetAttribute("Traffic", token)
 	vehicles:Lend(model, player, Config.Ram.Lend)
 	local npc = services.CityFolkService:Adopt((frame * CFrame.new(-7.5, 0.4, 0)).Position)
-	local torso = npc and npc:FindFirstChild("UpperTorso")
 	if npc then
-		local npcs = services.NpcService
-		npcs:Say(npc, "Crash", true)
+		services.NpcService:Say(npc, "Crash", true)
 		local thrown = if harm > 0 then harm == 3 else velocity.Magnitude > Config.Ram.Eject
-		if thrown and torso and torso:IsA("BasePart") then
-			npcs:Throw(npc, 3)
-			npcs:Ragdoll(npc, 3)
-			npcs:Push(npc, torso, (velocity * 0.5 + Vector3.yAxis * 14) * 14, player)
-		else
-			npcs:Scare(npc, frame.Position, Config.Driver.Flee)
+		if not thrown then
+			services.NpcService:Scare(npc, frame.Position, Config.Driver.Flee)
 		end
-		if harm >= 2 then
-			wound(player, npc, row.Rider)
+		if thrown or harm >= 2 then
+			task.delay(Config.Driver.Ready, react, player, npc, velocity, thrown, harm >= 2, row.Rider)
 		end
 	end
 	wrecked += 1

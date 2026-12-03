@@ -1,6 +1,7 @@
 --!strict
 
 local Flight = require(game:GetService("ReplicatedStorage").World.Flight)
+local Focus = require(script.Parent.Focus)
 
 export type Pilot = {
 	State: Flight.State,
@@ -14,6 +15,7 @@ export type Pilot = {
 	Ready: boolean,
 	ShockAt: number,
 	Walking: boolean,
+	Focus: Focus.State,
 }
 
 return {}

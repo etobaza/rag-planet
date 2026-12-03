@@ -114,7 +114,7 @@ end
 local function prepare(name: string, info: Entry, source: Model): Model
 	local model = Instance.new("Model")
 	model.Name = name
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local root = makeRoot()
 	root.Parent = model
 	model.PrimaryPart = root

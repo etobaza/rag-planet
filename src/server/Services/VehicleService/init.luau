@@ -9,6 +9,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Site = require(ReplicatedStorage.Sandbox.Site)
@@ -814,14 +815,17 @@ local function playerRemoving(player: Player)
 end
 
 local function registerGroups()
-	for _, name in { Build.BodyGroup, Build.WheelGroup, Seating.RiderGroup } do
+	for _, name in { Build.BodyGroup, Build.WheelGroup, Seating.RiderGroup, Seating.ClearGroup } do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end
+		PhysicsService:CollisionGroupSetCollidable(name, Ragdoll.CrawlGroup, false)
 	end
 	PhysicsService:CollisionGroupSetCollidable(Build.BodyGroup, Build.WheelGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(Seating.RiderGroup, Build.BodyGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(Seating.RiderGroup, Build.WheelGroup, false)
+	for _, name in { Seating.RiderGroup, Seating.ClearGroup } do
+		PhysicsService:CollisionGroupSetCollidable(name, Build.BodyGroup, false)
+		PhysicsService:CollisionGroupSetCollidable(name, Build.WheelGroup, false)
+	end
 end
 
 local function npcAdded(model: Instance)

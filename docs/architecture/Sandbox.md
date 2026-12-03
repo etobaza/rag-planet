@@ -36,7 +36,7 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 
 ## Invariants
 
-- The playground is real server geometry (Persistent base model under `workspace.Sandbox`) on the cleared cells `CityLayout.Clearing`; the client city draws plain lawn and no furniture there.
+- The playground is real server geometry (Persistent models under `workspace.Sandbox`) on the cleared cells `CityLayout.Clearing`; the client city draws plain lawn and no furniture there.
 - Outside the park, bodies stand on the city floor and fly long throws as arcs; dummies near walking players and `CityFolkService:Launch` are in [City folk](CityFolk.md).
 - Players spawn and respawn walking on the spawn deck.
 - The server decides damage, death and treatment. NPC physics uses automatic network ownership; the server routes impulses to the owner (`SandboxPush`). A grab leases ownership to the grabber until the body rests; a hit that wakes a sleeping, still unowned body gives it to a hitter within `OwnerReach` for `OwnershipSeconds`.

@@ -10,8 +10,10 @@ local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local Focus = require(script.Focus)
 local Impacts = require(script.Impacts)
 local Neighbors = require(script.Neighbors)
+local Standins = require(script.Standins)
 local Types = require(script.Types)
 
 type Pilot = Types.Pilot
@@ -100,6 +102,7 @@ local function dressed(player: Player, character: Model)
 		group(item)
 	end
 	character.DescendantAdded:Connect(group)
+	character.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -127,12 +130,19 @@ local function loaded(player: Player)
 		Ready = false,
 		ShockAt = 0,
 		Walking = true,
+		Focus = Focus.New(),
 	}
 	player:SetAttribute("Walking", true)
 end
 
 local function releasing(player: Player)
 	Impacts.Leave(ruins, player)
+	local pilot = pilots[player]
+	if pilot then
+		Focus.Release(player, pilot.Focus)
+	end
+	Neighbors.Forget(player)
+	Standins.Forget(player)
 	pilots[player] = nil
 	inputLimit:Remove(player)
 	actionLimit:Remove(player)
@@ -355,6 +365,21 @@ function FlightService.Start(_self: any)
 					step(player, pilot, Planet.PhysicsStep)
 				end
 			end
+			if pilot.Ready then
+				local _, at = render(pilot.State)
+				Focus.Step(
+					player,
+					pilot.Focus,
+					at,
+					pilot.State.Velocity,
+					pilot.Walking,
+					dt,
+					Standins.Content,
+					Standins.Pending(player)
+				)
+			else
+				Focus.Follow(player, pilot.Focus)
+			end
 			if pilot.Ready and publish >= Planet.SnapshotStep then
 				local s = pilot.State
 				Impacts.Subscribe(ruins, player, s)
@@ -372,6 +397,7 @@ function FlightService.Start(_self: any)
 			end
 		end
 		Impacts.Flush(ruins)
+		Standins.Step(dt, pilots)
 		if peers >= Planet.PeerInterval then
 			peers %= Planet.PeerInterval
 			Neighbors.Publish(pilots)

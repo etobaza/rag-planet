@@ -84,6 +84,8 @@ export type District = {
 	Sections: { Section },
 	Scrap: { MeshPart },
 	Running: boolean,
+	Rush: boolean,
+	Mender: thread?,
 	Meshes: boolean,
 	EyeX: number,
 	EyeZ: number,
@@ -100,16 +102,29 @@ for index, name in Ground.Materials do
 	materials[index] = (Enum.Material :: any)[name]
 end
 
-local function rest()
+local function mending(district: District): boolean
+	local mender = district.Mender
+	return mender ~= nil and coroutine.status(mender) ~= "dead"
+end
+
+local function rest(district: District)
+	while mending(district) and district.Mender ~= coroutine.running() do
+		task.wait()
+	end
 	Pace.Pause(Planet.SkylineBudget)
 end
 
-local function breathe()
+local function breathe(district: District)
 	if Pace.Rush > 0 then
-		rest()
+		rest(district)
 	else
 		task.wait()
 	end
+end
+
+local function pace(district: District, rush: boolean)
+	district.Rush = rush
+	Pace.Rush = if rush or mending(district) then Planet.SkylineFill else 0
 end
 
 local function survey(district: District, chunk: Chunk): { Plot }
@@ -182,7 +197,7 @@ local function boxes(district: District, plots: { Plot })
 				)
 			end
 			plot.Parts = created
-			rest()
+			rest(district)
 			if not district.Active then
 				return
 			end
@@ -206,7 +221,7 @@ local function terrain(district: District, chunk: Chunk, distant: boolean): { Ci
 			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
 			local pos = Vector3.new(x * cell, 0, z * cell) - chunk.Origin
 			CityMesh.Ground(sheets, pos, site, distant)
-			rest()
+			rest(district)
 			if not district.Active then
 				return nil
 			end
@@ -320,7 +335,7 @@ local function far(district: District, chunk: Chunk)
 		else
 			CityMesh.Far(batch, pos, plot.W, plot.H, plot.D, plot.N, plot.Plan, district.Atlas)
 		end
-		rest()
+		rest(district)
 		if not district.Active then
 			batch.Mesh:Destroy()
 			return
@@ -401,7 +416,7 @@ local function gather(district: District, chunk: Chunk, layer: number, batch: Ci
 		end
 		local sheet, ruin, fresh = sheets(plot)
 		if fresh then
-			rest()
+			rest(district)
 		end
 		CityMesh.Append(
 			batch,
@@ -611,7 +626,7 @@ local function stock(district: District, chunk: Chunk, stand: Stand, column: num
 			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
 			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
 			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, cleared)
-			rest()
+			rest(district)
 			if not district.Active then
 				return false
 			end
@@ -719,7 +734,7 @@ local function erect(district: District, chunk: Chunk, distant: boolean)
 			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
 			local pos = Vector3.new(x * cell, 0, z * cell) - chunk.Origin
 			CityMesh.Works(layers, pos, site, distant, keeper(district, x, z))
-			rest()
+			rest(district)
 			if not district.Active then
 				return
 			end
@@ -785,7 +800,7 @@ function fell(district: District, section: Section, site: Works.Site)
 		end
 		local owner = if site.Kind == Works.Landmark then 0 else (at + 1) // 2
 		local lot = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
-		rest()
+		rest(district)
 		if not district.Active then
 			batch.Mesh:Destroy()
 			section.Done(nil)
@@ -845,11 +860,51 @@ local function job(district: District, chunk: Chunk): number
 		if chunk.Paved < #materials then
 			return ruinLayer + 1 + chunk.Paved
 		end
-		if chunk.PropStamp ~= chunk.PropWant then
+		if chunk.PropStamp < 0 then
 			return propLayer
 		end
 	end
 	return if chunk.FarStamp ~= chunk.Damage then 0 else -1
+end
+
+local function mend(district: District)
+	Pace.Rush = Planet.SkylineFill
+	while district.Active and district.Meshes do
+		local best: Chunk?, slot, range = nil, 0, math.huge
+		for _, chunk in district.Chunks do
+			if chunk.PropStamp < 0 or chunk.PropStamp == chunk.PropWant then
+				continue
+			end
+			local settled = true
+			for index, stand in chunk.Props do
+				if stand.Stamp ~= stand.Want then
+					settled = false
+					local x = chunk.X - width / 2 + ((index - 1) % stands + 0.5) * patch
+					local z = chunk.Z - width / 2 + ((index - 1) // stands + 0.5) * patch
+					local distance = (x - district.EyeX) ^ 2 + (z - district.EyeZ) ^ 2
+					if distance < range then
+						best, slot, range = chunk, index, distance
+					end
+				end
+			end
+			if settled then
+				chunk.PropStamp = chunk.PropWant
+			end
+		end
+		if not best then
+			break
+		end
+		stock(district, best, best.Props[slot], (slot - 1) % stands, (slot - 1) // stands)
+		Pace.Pause(Planet.SkylineBudget)
+	end
+	district.Mender = nil
+	Pace.Rush = if district.Rush then Planet.SkylineFill else 0
+end
+
+local function tend(district: District)
+	if district.Active and not mending(district) then
+		district.Mender = task.defer(mend, district)
+	end
 end
 
 local function work(district: District)
@@ -860,15 +915,15 @@ local function work(district: District)
 		end
 		local section = table.remove(district.Sections, 1)
 		if section then
-			Pace.Rush = Planet.SkylineFill
+			pace(district, true)
 			carve(district, section)
-			rest()
+			rest(district)
 			continue
 		end
 		local spent = table.remove(district.Scrap)
 		if spent then
 			spent:Destroy()
-			rest()
+			rest(district)
 			continue
 		end
 		local best: Chunk?, kind, range, urgent = nil, -1, math.huge, false
@@ -889,35 +944,35 @@ local function work(district: District)
 				then true
 				elseif wanted == worksFar then chunk.WorksStamp >= 0
 				elseif wanted == worksNear then chunk.BuiltStamp >= 0
-				elseif wanted == propLayer then chunk.PropStamp >= 0
 				else chunk.Complete and wanted <= ruinLayer
 			if (repair and not urgent) or (repair == urgent and distance < range) then
 				best, kind, range, urgent = chunk, wanted, distance, repair
 			end
 		end
-		Pace.Rush = if urgent or bare then Planet.SkylineFill else 0
+		pace(district, urgent or bare ~= nil)
 		if bare and not urgent then
 			far(district, bare)
-			rest()
+			rest(district)
 		elseif not best then
 			break
 		elseif kind == 0 then
 			far(district, best)
-			breathe()
+			breathe(district)
 		elseif kind == worksFar or kind == worksNear then
 			erect(district, best, kind == worksFar)
-			breathe()
+			breathe(district)
 		elseif kind == propLayer then
 			scatter(district, best)
-			breathe()
+			tend(district)
+			breathe(district)
 		elseif kind > ruinLayer then
 			pave(district, best, kind - ruinLayer)
-			breathe()
+			breathe(district)
 		elseif near(district, best, kind) then
-			breathe()
+			breathe(district)
 		end
 	end
-	Pace.Rush = 0
+	pace(district, false)
 	district.Running = false
 end
 
@@ -994,7 +1049,7 @@ function Skyline.Blast(district: District, x: number, z: number, radius: number)
 			chunk.PropWant += 1
 		end
 	end
-	kick(district)
+	tend(district)
 end
 
 function Skyline.Settled(district: District, x: number, z: number): boolean
@@ -1072,7 +1127,7 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 	local placements: { { X: number, Z: number, W: number, H: number, D: number, Plan: Recipes.Plan } } = {}
 	for z = -Planet.CityRadius, Planet.CityRadius, width do
 		for x = -Planet.CityRadius, Planet.CityRadius, width do
-			rest()
+			Pace.Pause(Planet.SkylineBudget)
 			if not lifetime.Active then
 				if batch then
 					batch.Mesh:Destroy()
@@ -1121,7 +1176,7 @@ function Skyline.Landmarks(parent: Model, city: number, lifetime: { Active: bool
 			CityMesh.Wall(plot.Plan),
 			CFrame.new(Vector3.new(plot.X, plot.H / 2, plot.Z) * mini)
 		)
-		rest()
+		Pace.Pause(Planet.SkylineBudget)
 	end
 end
 
@@ -1144,6 +1199,8 @@ function Skyline.Create(
 		Sections = {},
 		Scrap = {},
 		Running = false,
+		Rush = false,
+		Mender = nil,
 		Meshes = true,
 		EyeX = east / cell,
 		EyeZ = south / cell,
