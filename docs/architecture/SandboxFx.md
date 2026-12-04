@@ -27,14 +27,15 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 
 ## Invariants
 
-- Everything here is client-only, pooled and capped (pools 60, splats 30, world holes 40, ground marks 8, body marks 180, gore pieces 60, debris 40, casings 24, stuck items 40/30 nails/16 stars, flights 24, tracers 32, bolt segments 64, live particles 450); low-effects mode halves them.
+- Everything here is client-only, pooled and capped (pools 30, splats 30, world holes 40, ground marks 8, body marks 180, gore pieces 60, debris 40, casings 24, stuck items 40/30 nails/16 stars, flights 24, tracers 32, bolt segments 64, live particles 450); low-effects mode halves them.
 - A showcase glow has at most four emitters or beams and runs only within `Sandbox.Showcase.Reach` of the camera; one shared 2 Hz check toggles every glow and stops when none exist.
 - Gore surfaces are tinted primitives sharing one material, never decals, so they instance; no FX casts shadows.
 - Tint marks (`Bruise` to `Infect` in `Wire.luau`) carry their level in the offset's X; bruise is per part, the rest are body-wide.
 - `Wire.Shot` carries the tool id as its amount; `Wire.Break` carries a `Wire.Debris` material plus 16 times a size step.
 - Replays follow the server's flight: a boomerang's velocity is its heading times its loop distance (drawn with `Combat.Boomerang`), and Rocket and Fireworks gain 160 studs/s² up to 180 studs/s.
 - The `Wire.Unstick` mark removes stuck items from a part for everyone: a zero offset pulls all of them, otherwise the one nearest that local point.
-- A burst head is hidden by the server (`Transparency` 1) in the same step as its `Shards`, which find it by its `Burst` attribute (it no longer answers queries) for the shard colour and drop its marks and stuck items.
+- A head-destroying hit severs the head (it stays as a loose part) and sends `Shards` at its position: small chips at 0.4 of the nearest head's size, in its colour. No part is hidden or removed.
+- A stump (`Wire.Stump`) is one black disc on the cut face; gore colour changes leave it black.
 - Goo is never red: `SetColor` rejects red, brown and wine hues; gore off turns goo grey and fluids clear and replaces gibs with a puff.
 - The camera owner listens to `FxController.Jolted(trauma, fov)` for blast shake and punch.
 - `Wire.Shake` is a camera shake: amount is trauma × 100, attenuated from the camera by `GoreRules.Rumble`, and played through `Jolted`.

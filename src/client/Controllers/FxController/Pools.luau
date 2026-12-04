@@ -89,7 +89,7 @@ function Pools.Add(context: Context, position: Vector3, normal: Vector3, radius:
 		end
 	end
 	crowd(context, position)
-	local cap = if context.Settings.Low then 30 else 60
+	local cap = if context.Settings.Low then 15 else 30
 	while #state.List >= cap do
 		remove(context, 1, GoreRules.FadeSeconds)
 	end

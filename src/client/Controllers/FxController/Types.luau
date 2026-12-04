@@ -270,7 +270,6 @@ export type Settings = {
 	Low: boolean,
 	Gore: boolean,
 	Goo: Color3,
-	Dark: Color3,
 	Hole: Color3,
 	Slash: Color3,
 	Fluid: Color3,

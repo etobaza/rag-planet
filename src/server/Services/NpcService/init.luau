@@ -129,7 +129,7 @@ local function wake(npc: Npc): boolean
 	end
 	npc.Asleep, npc.Still = false, 0
 	for _, part in npc.Rig.Model:GetChildren() do
-		if part:IsA("BasePart") and not part:GetAttribute("Dissolved") and not part:GetAttribute("Burst") then
+		if part:IsA("BasePart") and not part:GetAttribute("Dissolved") then
 			part.Anchored = false
 		end
 	end
@@ -519,29 +519,16 @@ local function sever(npc: Npc, partName: string, impulse: Vector3)
 	end
 end
 
-local function shatter(npc: Npc, partName: string, impulse: Vector3)
-	local part, parent, _, inner = Ragdoll.Sever(npc.Rig, partName)
-	if not part then
+local function crack(npc: Npc, partName: string, impulse: Vector3)
+	local part = npc.Rig.Model:FindFirstChild(partName)
+	if not part or not part:IsA("BasePart") then
 		return
 	end
-	local fxService = fx()
+	local at = part.Position
+	local pop = Vector3.new(random:NextNumber(-1, 1), 1.5, random:NextNumber(-1, 1)) * NpcConfig.HeadPop
+	sever(npc, partName, pop)
 	local direction = if impulse.Magnitude > 0 then impulse.Unit else Vector3.yAxis
-	fxService:Emit(Wire.Shards, part.Position, direction, math.clamp(impulse.Magnitude / 40, 4, 60))
-	fxService:Emit(Wire.Gibs, part.Position, direction, 12)
-	if parent then
-		fxService:Mark(parent, Wire.Stump, inner)
-	end
-	part:SetAttribute("Severed", true)
-	part:SetAttribute("Burst", true)
-	part.Transparency = 1
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	task.delay(NpcConfig.BurstHide, function()
-		if part.Parent then
-			part:Destroy()
-		end
-	end)
+	fx():Emit(Wire.Shards, at, direction, math.clamp(impulse.Magnitude / 40, 4, 60))
 end
 
 local function gib(npc: Npc, point: Vector3)
@@ -568,7 +555,7 @@ local function react(npc: Npc, outcome: Body.Outcome, point: Vector3, impulse: V
 	for _, partName in outcome.Severs do
 		local fling = Vector3.new(random:NextNumber(-1, 1), 1, random:NextNumber(-1, 1)) * 300
 		if outcome.Burst and partName == "Head" then
-			shatter(npc, partName, impulse + fling)
+			crack(npc, partName, impulse + fling)
 		else
 			sever(npc, partName, impulse + fling)
 		end
@@ -2094,6 +2081,7 @@ function NpcService.Hit(
 	local woke = wake(npc)
 	npc.TouchedAt = now
 	local wrapped = model:GetAttribute("Wrapped") ~= nil
+	local outcome: Body.Outcome? = nil
 	if by then
 		blame(npc, by)
 		npc.Threat = by
@@ -2106,7 +2094,7 @@ function NpcService.Hit(
 		hitMarks(npc, part, amount, impulse, by)
 		local scaled = if npc.Role == "Brute" then amount * 0.5 else amount
 		local before = if by then statuses(npc.Body) else nil
-		local outcome = damage(npc, part, kind, scaled, point, impulse, now, detail)
+		outcome = damage(npc, part, kind, scaled, point, impulse, now, detail)
 		local root = by and by.Character and by.Character.PrimaryPart
 		if by and root and npc.Body.Alive and npc.Body.Conscious and not physical[npc.Mode] then
 			Fight.Provoke(world, npc, by, now)
@@ -2125,13 +2113,17 @@ function NpcService.Hit(
 		ragdoll(npc, now)
 	end
 	if speed > 0 then
-		NpcService:Push(
-			model,
-			part,
-			impulse * Sandbox.ImpulseScale * Ragdoll.Mass(model),
-			by,
-			predicted and not woke
-		)
+		local quiet = predicted and not woke
+		local push = impulse * Sandbox.ImpulseScale
+		local body = if npc.Rig.Loose[part] then Ragdoll.Torso(npc.Rig) else part
+		NpcService:Push(model, body, push * Ragdoll.Mass(model), by, quiet)
+		local severs: { string } = if outcome then outcome.Severs else {}
+		for _, name in severs do
+			local cut = npc.Rig.Parts[name]
+			if cut and npc.Rig.Loose[cut] and not cut.Anchored then
+				NpcService:Push(model, cut, push * cut.AssemblyMass, by, quiet)
+			end
+		end
 	end
 	summary(npc)
 	return true

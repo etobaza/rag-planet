@@ -431,7 +431,6 @@ function Ragdoll.CanRestore(rig: Rig): boolean
 		if
 			not part:IsDescendantOf(rig.Model)
 			or part:GetAttribute("Dissolved")
-			or part:GetAttribute("Burst")
 			or part:GetAttribute("Consumed")
 		then
 			return false
@@ -447,7 +446,6 @@ function Ragdoll.Collide(model: Model, parts: { BasePart })
 			and part.Parent == model
 			and part.Name ~= "HumanoidRootPart"
 			and not part:GetAttribute("Dissolved")
-			and not part:GetAttribute("Burst")
 			and not part:GetAttribute("Consumed")
 		then
 			part.CanCollide = true

@@ -20,6 +20,7 @@ local bruiseColor = Color3.fromRGB(122, 77, 224)
 local pink = Color3.fromRGB(226, 200, 188)
 local brown = Color3.fromRGB(92, 60, 42)
 local char = Color3.fromRGB(24, 22, 22)
+local stumpColor = Color3.fromRGB(8, 8, 8)
 local frost = Color3.fromRGB(176, 214, 238)
 local olive = Color3.fromRGB(96, 122, 78)
 local hotPink = Color3.fromRGB(236, 150, 176)
@@ -154,16 +155,8 @@ local function stump(context: Context, part: BasePart, offset: Vector3)
 		else math.min(size.X, size.Y)
 	local width = section * 0.96
 	local frame = CFrame.fromMatrix(offset - axis * 0.05, axis, across(axis))
-	local cap = weld(context, "Disc", part, frame, Vector3.new(0.16, width, width), context.Settings.Goo)
-	local core = weld(
-		context,
-		"Disc",
-		part,
-		frame * CFrame.new(0.012, 0, 0),
-		Vector3.new(0.16, width * 0.55, width * 0.55),
-		context.Settings.Dark
-	)
-	add(context, part, Wire.Stump, { cap, core })
+	local cap = weld(context, "Disc", part, frame, Vector3.new(0.16, width, width), stumpColor)
+	add(context, part, Wire.Stump, { cap })
 	drip(context, part, offset)
 end
 
@@ -416,10 +409,7 @@ end
 
 function Marks.Recolor(context: Context)
 	for _, mark in context.Marks.Live do
-		if mark.Kind == Wire.Stump then
-			mark.Parts[1].Color = context.Settings.Goo
-			mark.Parts[2].Color = context.Settings.Dark
-		elseif mark.Kind == Wire.Wound or mark.Kind == Wire.Exit or mark.Kind == Wire.Slash then
+		if mark.Kind == Wire.Wound or mark.Kind == Wire.Exit or mark.Kind == Wire.Slash then
 			Flats.Tint(context.Flats, mark.Parts[1], context.Settings.Goo)
 		end
 	end

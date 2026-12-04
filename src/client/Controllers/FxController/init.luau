@@ -66,7 +66,6 @@ local function settle(state: Context)
 	local goo = if gore then chosen else grey
 	settings.Gore = gore
 	settings.Goo = goo
-	settings.Dark = goo:Lerp(Color3.new(0, 0, 0), 0.45)
 	settings.Hole = goo:Lerp(shadow, 0.6)
 	settings.Slash = goo:Lerp(shadow, 0.45)
 	settings.Fluid = water
@@ -400,7 +399,6 @@ function FxController.Start(_self: any)
 			Low = false,
 			Gore = gore,
 			Goo = chosen,
-			Dark = chosen,
 			Hole = chosen,
 			Slash = chosen,
 			Fluid = water,

@@ -2,10 +2,10 @@
 
 local GoreRules = {}
 
-GoreRules.PoolMax = 5.5
+GoreRules.PoolMax = 3.5
 GoreRules.PoolGrowSeconds = 2.6
 GoreRules.PoolStart = 0.25
-GoreRules.PoolEvery = 1.8
+GoreRules.PoolEvery = 3
 GoreRules.FadeSeconds = 0.45
 GoreRules.ShrinkSeconds = 0.35
 GoreRules.Bruises = table.freeze({ 20, 50, 90, 140, 200, 270, 350 })
@@ -18,7 +18,7 @@ function GoreRules.Ease(t: number): number
 end
 
 function GoreRules.PoolRadius(bleed: number): number
-	return math.min(0.4 + 0.08 * math.max(bleed, 0), 1)
+	return math.min(0.3 + 0.06 * math.max(bleed, 0), 0.75)
 end
 
 function GoreRules.Merge(a: number, b: number): number
