@@ -1,8 +1,28 @@
 import math
 
-from propkit import beam, box, cyl, extrude_path, ladder, lathe, model, prism, railing, ring, rod, sphere, sweep, torus
+import numpy as np
+
+import tripo_albedo
+from propkit import beam, box, cyl, extrude_path, grid, ladder, lathe, model, prism, railing, rod, sphere, sweep, torus
 from kennel_finish import build as build_kennel
 from stair_tower import build as build_stair_tower
+
+BOARD_SCALE = 22.8
+BOARD_PILLAR = .2632
+BOARD_OVERHANG = .6
+BOARD_FLOOR = .4896
+BOARD_PANEL = (.0032 * BOARD_SCALE, .0107 * BOARD_SCALE)
+BOARD_SCREEN = (10.0, 15.6)
+BOARD_SCREEN_Y = (BOARD_FLOOR - .0545) * BOARD_SCALE
+
+STAND_SCALE = 7.76
+STAND_BASE = -.1514
+STAND_PROFILE = [
+    (0, -.2549), (.48, -.2549), (.4895, -.2429), (.484, -.1922), (.4805, -.1762), (.4735, -.175),
+    (.472, STAND_BASE), (.4564, -.1367), (.418, -.136), (.422, -.129), (.422, -.0134), (.404, -.002),
+    (.404, .034), (.4228, .0467), (.422, .1819), (.406, .196), (.406, .203), (.4293, .2035),
+    (.4366, .2111), (.4368, .2462), (.4279, .2545), (.4, .2545), (0, .2545),
+]
 
 
 def flight_z(steps, x, y0, z0, y1, z1, width):
@@ -369,36 +389,50 @@ def Bleachers(m):
     m.marker("Aisle", (0, 0, -7.92), look=(0, 0, 1))
 
 
+def board_space(points):
+    width = points[:, 1]
+    width = np.where(np.abs(width) > BOARD_PILLAR, np.sign(width) * (BOARD_PILLAR + (np.abs(width) - BOARD_PILLAR) * BOARD_OVERHANG), width)
+    return np.stack((-width, points[:, 2] + BOARD_FLOOR, -points[:, 0]), axis=1) * BOARD_SCALE
+
+
 @model
 def Leaderboard(m):
-    frame = m.part("Frame", "SteelDark")
-    for sx in (-1, 1):
-        frame.add(box((sx * 6.0, 7.0, 0.4), (0.9, 14.0, 0.9)))
-        frame.add(box((sx * 6.0, 0.25, 0.4), (2.0, 0.5, 2.4), bevel=0.1))
-    frame.add(box((0, 13.5, 0.2), (16.0, 11.0, 1.4), bevel=0.15))
-    frame.cut(box((0, 13.0, -0.6), (14.4, 9.0, 1.0)))
-    screen = m.part("Screen", "Screen", collide="None", shadow=False)
-    screen.add(box((0, 13.0, -0.25), (14.6, 9.2, 0.5)))
-    header = m.part("Header", "Blue", color=(32, 96, 180), shadow=False)
-    header.add(box((0, 18.6, 0.2), (16.6, 1.4, 1.9), bevel=0.15))
-    m.collide("Frame", (0, 13.5, 0.2), (16, 11, 1.4))
-    m.collide("Frame", (-6, 4, 0.4), (0.9, 8, 0.9))
-    m.collide("Frame", (6, 4, 0.4), (0.9, 8, 0.9))
-    m.marker("Screen", (0, 13.0, -0.55))
+    source = tripo_albedo.Source("Leaderboard", board_space)
+    panel = (BOARD_PANEL[0] - .03, BOARD_PANEL[1] + .03)
+    front = BOARD_PANEL[0] - .27
+    plugs = [box((side * 5.3, y, .165), (.5, .5, .67), split=False) for side in (-1, 1) for y in (1.62, 18.12)]
+    shell = tripo_albedo.union(source.reduce(4200),
+                               box((0, BOARD_SCREEN_Y, sum(panel) / 2), (10.6, 16.1, panel[1] - panel[0])), *plugs)
+    clear = front + .13
+    shell = tripo_albedo.cut(shell, box((0, BOARD_SCREEN_Y, (clear - 3) / 2), (*BOARD_SCREEN, clear + 3), split=False))
+    frame, albedo = source.bake(grid(shell), "LeaderboardAlbedo")
+    m.part("Frame", "SteelDark", material="SmoothPlastic", texture=albedo, sharp=50).add(frame)
+    screen = m.part("Screen", "Screen", color=(12, 16, 26), collide="None", shadow=False)
+    screen.add(box((0, BOARD_SCREEN_Y, front + .15), (*BOARD_SCREEN, .3), split=False))
+    m.collide("Frame", (0, .65, .17), (12.7, 1.3, 2.35))
+    m.collide("Frame", (0, 9.75, .31), (12.1, 16.9, .96))
+    for side in (-1, 1):
+        m.collide("Frame", (side * 5.55, 9.75, .17), (1.02, 16.9, 1.24))
+    m.collide("Frame", (0, 18.8, .17), (12.2, 1.2, 1.24))
+    m.collide("Frame", (0, 20.85, .2), (4.8, 2.9, 1.3))
+    m.marker("Screen", (0, BOARD_SCREEN_Y, front - .03))
 
 
 @model
 def DisplayStand(m):
-    plinth = m.part("Plinth", "White", material="Marble", color=(226, 224, 218))
-    plinth.add(lathe([(0, 0), (3.8, 0), (3.8, 0.5), (3.3, 0.7), (3.0, 0.7), (3.0, 2.6), (3.6, 2.8), (3.6, 3.2), (0, 3.2)], seg=32))
-    plinth.cut(cyl((0, 3.3, 0), 3.2, 0.6, seg=32))
-    top = m.part("Top", "SteelDark", collide="Boxes", motion="Spin", axis=(0, 1, 0), pivot=(0, 3.1, 0), shadow=False)
-    top.add(cyl((0, 3.15, 0), 3.0, 0.4, seg=32))
-    glow = m.part("Glow", "Neon", material="Neon", color=(255, 210, 120), collide="None", shadow=False)
-    glow.add(ring((0, 1.6, 0), 3.15, 2.9, 0.3, seg=32))
-    m.collide("Plinth", (0, 1.5, 0), (6.4, 3.0, 6.4))
-    m.collide("Top", (0, 3.15, 0), (5.6, 0.4, 5.6))
-    m.marker("Item", (0, 3.4, 0))
+    source = tripo_albedo.Source("DisplayStand", lambda points: np.stack(
+        (points[:, 0], points[:, 2] - STAND_PROFILE[0][1], -points[:, 1]), axis=1) * STAND_SCALE)
+    profile = [(r * STAND_SCALE, (z - STAND_PROFILE[0][1]) * STAND_SCALE) for r, z in STAND_PROFILE]
+    body, albedo = source.bake(lathe(profile, seg=48), "DisplayStandAlbedo", reach=.3)
+    m.part("Plinth", "SteelDark", material="SmoothPlastic", texture=albedo, sharp=50).add(body)
+    top = profile[-1][1]
+    base = (STAND_BASE - STAND_PROFILE[0][1]) * STAND_SCALE
+    flat = math.tan(math.pi / 8)
+    for rot in (None, (0, 45, 0)):
+        for width, height in ((7.3, base), (6.6, top)):
+            m.collide("Plinth", (0, height / 2, 0), (width, height, width * flat), rot=rot)
+            m.collide("Plinth", (0, height / 2, 0), (width * flat, height, width), rot=rot)
+    m.marker("Item", (0, top, 0))
 
 
 @model
@@ -474,38 +508,11 @@ def SpawnPlaza(m):
         kerb.add(box((sx * 29.4, 0.65, 0), (1.2, 1.3, 41.6)))
     for sz in (-1, 1):
         kerb.add(box((0, 0.3, sz * 22.6), (24.0, 0.6, 1.4)))
-    planters = m.part("Planters", "Concrete")
-    shrubs = m.part("Shrubs", "Leaves", collide="None")
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            cx, cz = sx * 24.5, sz * 16.5
-            planters.add(box((cx, 2.2, cz), (6.0, 2.0, 6.0), bevel=0.15))
-            planters.cut(box((cx, 3.0, cz), (5.0, 1.0, 5.0)))
-            for k in range(5):
-                angle = k * 72 + 18
-                rx = cx + math.sin(math.radians(angle)) * 1.3
-                rz = cz + math.cos(math.radians(angle)) * 1.3
-                shrubs.add(sphere((rx, 3.6, rz), 1.3, subdiv=1, scale=(1.0, 0.8, 1.0)))
-            shrubs.add(sphere((cx, 4.2, cz), 1.5, subdiv=1, scale=(1.0, 0.9, 1.0)))
-    poles = m.part("Flagpoles", "Chrome", shadow=False)
-    for sx in (-1, 1):
-        poles.add(cyl((sx * 12.0, 1.4, -19.0), 0.8, 0.6, seg=12))
-        poles.add(lathe([(0.25, 1.2), (0.24, 4.0), (0.22, 7.0), (0.21, 10.0), (0.19, 13.0), (0.18, 16.0), (0.16, 20.1), (0, 20.1)], center=(sx * 12.0, 0, -19.0), seg=10))
-        poles.add(sphere((sx * 12.0, 20.35, -19.0), 0.42, subdiv=2))
-    sign = m.part("SignFrame", "SteelDark")
-    for sx in (-1, 1):
-        sign.add(box((sx * 8.0, 4.6, -19.6), (0.8, 7.0, 0.8)))
-    sign.add(box((0, 6.6, -19.6), (17.0, 5.0, 0.8), bevel=0.12))
-    face = m.part("SignFace", "Screen", collide="None", shadow=False)
-    face.add(box((0, 6.6, -19.35), (15.8, 4.2, 0.6)))
     m.collide("Deck", (0, 0.65, 0), (60, 1.3, 44))
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            m.collide("Planters", (sx * 24.5, 2.2, sz * 16.5), (6, 2.0, 6))
-    m.collide("SignFrame", (0, 5.0, -19.6), (17, 8.6, 0.8))
     for index, (x, z) in enumerate(((-8, -4), (8, -4), (-8, 8), (8, 8))):
         m.marker(f"Spawn{index + 1}", (x, 1.3, z), look=(0, 0, 1))
-    m.marker("Sign", (0, 6.6, -19.0), look=(0, 0, 1))
+    for index, (x, z) in enumerate(((-24.5, -16.5), (24.5, -16.5), (-24.5, 16.5), (24.5, 16.5))):
+        m.marker(f"Stand{index + 1}", (x, 1.3, z), look=(0, 0, 1))
 
 
 @model

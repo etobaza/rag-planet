@@ -316,6 +316,36 @@ function AudioController.Loop(_self: any, key: string, at: Place?, volume: numbe
 	end
 end
 
+function AudioController.Bed(_self: any, key: string, volume: number): Sound?
+	local entry = resolve(key)
+	local voice = entry and start(entry, nil, volume, 1, true)
+	return voice and voice.Sound
+end
+
+function AudioController.SetLevel(_self: any, sound: Sound, volume: number)
+	local voice = voiceOf[sound]
+	if not voice then
+		return
+	end
+	voice.Gain = voice.Entry.Variants[voice.Variant].Volume * volume
+	sound.Volume = voice.Gain * busVolume[voice.Entry.Bus] * master
+end
+
+function AudioController.Drone(_self: any, key: string, at: Place, volume: number, pitch: number): Sound?
+	local entry = resolve(key)
+	local voice = entry and start(entry, at, volume, pitch, true)
+	return voice and voice.Sound
+end
+
+function AudioController.SetPitch(_self: any, sound: Sound, pitch: number)
+	local voice = voiceOf[sound]
+	if not voice then
+		return
+	end
+	voice.Speed = voice.Entry.Variants[voice.Variant].PlaybackSpeed * pitch
+	sound.PlaybackSpeed = voice.Speed * scaled(voice.Entry)
+end
+
 function AudioController.Voice(
 	_self: any,
 	head: BasePart,
@@ -345,6 +375,12 @@ function AudioController.Stop(_self: any, sound: Sound)
 	if voice then
 		finish(voice)
 	end
+end
+
+function AudioController.Reach(_self: any, key: string): number?
+	local entry = resolve(key)
+	local tier = entry and entry.Tier
+	return tier and tier.Max
 end
 
 function AudioController.SetVolume(_self: any, bus: Mix.Bus, value: number)

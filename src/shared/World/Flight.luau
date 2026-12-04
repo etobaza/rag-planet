@@ -17,6 +17,9 @@ local Flight = {
 	OrbitId = orbitId,
 	Destinations = orbitId,
 	WalkCourse = 255,
+	AirCourse = 254,
+	Mach = 343,
+	SlamAction = 251,
 	FlyAction = 252,
 	WalkAction = 253,
 	TumbleAction = 254,
@@ -81,7 +84,8 @@ local function contain(state: State, sinking: boolean)
 	if distance <= reach then
 		return
 	end
-	local keep = if sinking or state.Altitude > Planet.WrapCeiling
+	local keep = if state.Altitude > Planet.WrapCeiling
+			or (sinking and state.Altitude > Planet.WalkCeiling)
 		then reach
 		else -math.max(reach / 2, 2 * reach - distance)
 	state.Latitude, state.Longitude = Geodesy.Offset(
@@ -123,13 +127,55 @@ function Flight.Speed(altitude: number, boost: boolean): number
 	return base + math.max(0, altitude) * (if boost then 0.95 else 0.17)
 end
 
-function Flight.ManualSpeed(state: State, boost: boolean, held: number): number
-	local charge = if boost then 1 - math.exp(-held / Planet.BoostRampSeconds) else 0
-	return Flight.Speed(state.Altitude, boost) * (1 + (Planet.BoostMaxMultiplier - 1) * charge ^ 1.5)
+function Flight.DashTop(altitude: number): number
+	local ceiling = Planet.DashLowTop + math.max(0, altitude - Planet.WalkCeiling) * Planet.DashTopClimb
+	return math.min(Flight.Speed(altitude, true) * Planet.BoostMaxMultiplier, ceiling)
 end
 
-function Flight.Thrust(state: State, direction: Vector3, boost: boolean, held: number, dt: number): Vector3
-	return state.Velocity:Lerp(direction * Flight.ManualSpeed(state, boost, held), 1 - math.exp(-5 * dt))
+function Flight.DashSpeed(altitude: number, power: number): number
+	local cruise = Flight.Speed(altitude, false)
+	local top = Flight.DashTop(altitude)
+	return cruise + (top - cruise) * math.clamp(power, 0, 1) ^ Planet.DashCurve
+end
+
+function Flight.PowerAt(altitude: number, speed: number): number
+	local cruise = Flight.Speed(altitude, false)
+	local top = Flight.DashTop(altitude)
+	return math.clamp((speed - cruise) / (top - cruise), 0, 1) ^ (1 / Planet.DashCurve)
+end
+
+function Flight.Charge(power: number, held: boolean, dt: number, limit: number?): number
+	local top = if held then limit or 1 else 0
+	if power < top then
+		return math.min(top, power + dt / Planet.DashChargeSeconds)
+	end
+	return math.max(top, power - dt / Planet.DashFadeSeconds)
+end
+
+function Flight.Height(altitude: number): number
+	if altitude < 850 then
+		return altitude * Planet.SurfaceScale
+	end
+	local rise = math.clamp((altitude - 65000) * 0.35, 0, 16000)
+	return 850 * Planet.SurfaceScale + math.log(1 + (altitude - 850) / 950) * 800 + rise
+end
+
+function Flight.Anchor(east: number, south: number, distance: number, altitude: number): Vector3
+	local orbit = math.clamp((altitude - 95000) / 35000, 0, 1)
+	local scale = Planet.SurfaceScale * math.min(1, Planet.FrameRadius / math.max(1, distance)) * (1 - orbit)
+	return Vector3.new(east * scale, Planet.RenderHeight + Flight.Height(altitude), south * scale)
+end
+
+function Flight.Thrust(state: State, direction: Vector3, power: number, dt: number): Vector3
+	local rate = if power > 0 then 3 + 4 * power else 5
+	local speed = Flight.DashSpeed(state.Altitude, power)
+	local moving = state.Velocity.Magnitude
+	local goal = direction * speed
+	if power > 0 and direction.Magnitude < 0.05 and moving > 1 then
+		local coast = math.min(moving, speed - Flight.Speed(state.Altitude, false))
+		goal = state.Velocity * (coast / moving)
+	end
+	return state.Velocity:Lerp(goal, 1 - math.exp(-rate * dt))
 end
 
 local landLat, landLon =

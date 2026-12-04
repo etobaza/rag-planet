@@ -40,6 +40,7 @@ type Pad = {
 local VehicleService = {
 	Name = "VehicleService",
 	Stunt = Signal.new(),
+	Removed = Signal.new(),
 	Actions = table.freeze({ Leave = 1, Horn = 2, Aim = 3, Fire = 4 }),
 }
 
@@ -376,6 +377,7 @@ despawn = function(vehicle: Vehicle)
 	if vehicle.Frozen then
 		Build.Freeze(vehicle, false)
 	end
+	VehicleService.Removed:Fire(vehicle.Model)
 	local stock = pool[vehicle.Row.Name]
 	if not stock then
 		stock = {}

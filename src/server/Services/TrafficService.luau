@@ -60,6 +60,25 @@ local function walker(player: Player): BasePart?
 	return rootOf(player)
 end
 
+local function forget(real: Real)
+	local index = table.find(reals, real)
+	if index then
+		table.remove(reals, index)
+	end
+end
+
+local function removed(model: Model)
+	for _, real in reals do
+		if real.Model == model then
+			forget(real)
+			break
+		end
+	end
+	model:SetAttribute("TrafficId", nil)
+	model:SetAttribute("TrafficOwner", nil)
+	model:SetAttribute("Traffic", nil)
+end
+
 local function room(player: Player): boolean
 	local mine = 0
 	for index = #reals, 1, -1 do
@@ -78,7 +97,7 @@ local function room(player: Player): boolean
 		if full or real.Owner == player then
 			services.VehicleService:Remove(real.Model)
 			if not real.Model.Parent then
-				table.remove(reals, table.find(reals, real) :: number)
+				forget(real)
 				mine -= if real.Owner == player then 1 else 0
 			end
 		end
@@ -88,7 +107,7 @@ end
 
 local function driver(frame: CFrame, mind: number)
 	local temper = minds[mind] or minds[1]
-	local door = (frame * CFrame.new(-7.5, 0.4, 0)).Position
+	local door = (frame * CFrame.new(-Config.Driver.Door, 0.4, 0)).Position
 	local model = services.CityFolkService:Adopt(door)
 	if not model then
 		return
@@ -304,7 +323,8 @@ local function crash(player: Player, id: any, position: any, yaw: any, velocity:
 	model:SetAttribute("TrafficOwner", player.UserId)
 	model:SetAttribute("Traffic", token)
 	vehicles:Lend(model, player, Config.Ram.Lend)
-	local npc = services.CityFolkService:Adopt((frame * CFrame.new(-7.5, 0.4, 0)).Position)
+	local side = if row.Rider then Config.Driver.Dismount else Config.Driver.Door
+	local npc = services.CityFolkService:Adopt((frame * CFrame.new(-side, 0.4, 0)).Position)
 	if npc then
 		services.NpcService:Say(npc, "Crash", true)
 		local thrown = if harm > 0 then harm == 3 else velocity.Magnitude > Config.Ram.Eject
@@ -477,6 +497,7 @@ function TrafficService.Start(_self: any)
 	Packets.TrafficPark.OnServerInvoke = park
 	table.insert(connections, Packets.TrafficCrash.OnServerEvent:Connect(crash))
 	table.insert(connections, Packets.TrafficHit.OnServerEvent:Connect(hit))
+	table.insert(connections, services.VehicleService.Removed:Connect(removed))
 	sweeper = task.spawn(sweep)
 	table.insert(
 		connections,

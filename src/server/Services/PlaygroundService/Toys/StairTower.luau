@@ -221,12 +221,12 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		marker.Name = "PushPrompt"
 		marker.Parent = root
 		marker.WorldCFrame = edge * CFrame.new(0, 3, 2)
-		Shape.Prompt(marker, "Push off", "Stair tower", 0.3, 10, function(player: Player)
+		Shape.Prompt(marker, "Push off", "Stair tumble", 0.3, 10, function(player: Player)
 			pushOff(player, edge)
 		end)
 	end
 	local baseMarker = Shape.Attachment(model, "Base") or root
-	Shape.Prompt(baseMarker, "Send a dummy up", "Stair tower", 0.3, 14, function(player: Player)
+	Shape.Prompt(baseMarker, "Send a dummy up", "Stair tumble", 0.3, 14, function(player: Player)
 		stunt(player)
 		if edges[south] then
 			fetch(edges[south], player)

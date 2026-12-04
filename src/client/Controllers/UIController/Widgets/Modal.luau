@@ -93,6 +93,9 @@ local function Modal(props: Props): GuiObject
 	local docked = props.Docked == true
 	local tint = props.Tint or defaultTint
 	local barColor = tint.Keypoints[1].Value
+	local bottom = tint.Keypoints[#tint.Keypoints].Value
+	local squareTint =
+		ColorSequence.new(barColor:Lerp(bottom, 1 - Theme.Radius.Large / Theme.HeaderHeight), bottom)
 
 	local function close()
 		context.Close(context.Name)
@@ -164,8 +167,11 @@ local function Modal(props: Props): GuiObject
 						AnchorPoint = Vector2.new(0, 1),
 						Position = UDim2.fromScale(0, 1),
 						Size = UDim2.new(1, 0, 0, Theme.Radius.Large),
-						BackgroundColor3 = tint.Keypoints[#tint.Keypoints].Value,
+						BackgroundColor3 = Theme.Colors.Text,
 						BorderSizePixel = 0,
+						[1] = {
+							create("UIGradient")({ Color = squareTint, Rotation = 90 }),
+						},
 					}),
 					create("Frame")({
 						Name = "Heading",

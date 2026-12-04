@@ -71,7 +71,7 @@ local function productItem(product: Store.Product): Item?
 			"Starter pack", "Rocket launcher, bow and event charges", "One time", "Starter"
 	elseif product.Offer == "Comeback" then
 		item.Name, item.Pitch, item.Term, item.Icon =
-			"Welcome back", "KOs and big event charges", "One time", "Comeback"
+			"Comeback bundle", "KOs and big event charges", "One time", "Comeback"
 	elseif name == "FirstEvent" then
 		item.Name, item.Pitch, item.Term, item.Icon =
 			"First event", "Start any event once", "One time", "FirstEvent"
@@ -125,7 +125,7 @@ local passIcons: { [string]: string } = {
 }
 
 local passPitches: { [string]: string } = {
-	Rocket = "Rocket launcher and lab barrels",
+	Rocket = "Rocket launcher and sandbox barrels",
 	Wardrobe = "Any colour for goo and outfits",
 	Throwables = "Every throwable",
 	Medic = "Every medic tool",
@@ -135,8 +135,8 @@ local passPitches: { [string]: string } = {
 	Guns = "Every gun",
 	DoubleKos = "Earn twice the KOs",
 	Powers = "Every power",
-	Zombie = "Zombie dart and unlimited outbreaks",
-	Vip = "All tools, gold tools, Lab, chat tag",
+	Zombie = "Undead dart and unlimited uprisings",
+	Vip = "All tools, gold tools, Admin Panel, chat tag",
 	MonsterTruck = "Drive the monster truck",
 	UnlimitedEvents = "Start events without charges",
 	Tank = "Drive the battle tank",

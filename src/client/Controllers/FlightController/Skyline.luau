@@ -29,6 +29,7 @@ type Plot = {
 	Plan: Recipes.Plan,
 	Wreck: Wrecks.Wreck?,
 	Alive: number,
+	Room: { number }?,
 	Chunk: Chunk,
 	Sheet: CityMesh.Sheet?,
 	Ruin: CityMesh.Sheet?,
@@ -151,6 +152,7 @@ local function survey(district: District, chunk: Chunk): { Plot }
 				Plan = plan,
 				Wreck = wreck,
 				Alive = if wreck then wreck.Alive else -1,
+				Room = nil,
 				Chunk = chunk,
 				Sheet = nil,
 				Ruin = nil,
@@ -166,6 +168,12 @@ local function survey(district: District, chunk: Chunk): { Plot }
 	end
 	chunk.Plots = plots
 	return plots
+end
+
+local function room(district: District, plot: Plot): { number }
+	local found = plot.Room or Lots.Room(district.City, plot.X, plot.Z)
+	plot.Room = found
+	return found
 end
 
 local function boxes(district: District, plots: { Plot })
@@ -331,7 +339,7 @@ local function far(district: District, chunk: Chunk)
 		local pos = Vector3.new(plot.East, 0, plot.South) - chunk.Origin
 		local wreck = plot.Wreck
 		if wreck then
-			CityMesh.Ruin(batch, pos, plot.N, plot.Plan, district.Atlas, wreck)
+			CityMesh.Ruin(batch, pos, plot.N, plot.Plan, district.Atlas, wreck, room(district, plot))
 		else
 			CityMesh.Far(batch, pos, plot.W, plot.H, plot.D, plot.N, plot.Plan, district.Atlas)
 		end
@@ -371,7 +379,7 @@ local function far(district: District, chunk: Chunk)
 	end
 end
 
-local function tower(plot: Plot): Sheath.Tower
+local function tower(district: District, plot: Plot): Sheath.Tower
 	local wreck = plot.Wreck
 	local nx, ny, nz = Layout.Cells(plot.W, plot.H, plot.D)
 	local alive: ((i: number, j: number, k: number) -> boolean)? = nil
@@ -392,15 +400,16 @@ local function tower(plot: Plot): Sheath.Tower
 		NY = ny,
 		NZ = nz,
 		Alive = alive,
+		Room = if wreck then room(district, plot) else nil,
 	}
 end
 
-local function sheets(plot: Plot): (CityMesh.Sheet, CityMesh.Sheet, boolean)
+local function sheets(district: District, plot: Plot): (CityMesh.Sheet, CityMesh.Sheet, boolean)
 	local sheet, ruin = plot.Sheet, plot.Ruin
 	if sheet and ruin and plot.Drawn == plot.Revision then
 		return sheet, ruin, false
 	end
-	local built, wreckage = CityMesh.Sheath(tower(plot), false)
+	local built, wreckage = CityMesh.Sheath(tower(district, plot), false)
 	if not plot.Wreck then
 		CityMesh.Crest(built, Vector3.zero, plot.W, plot.H, plot.D, plot.N, plot.Plan, CityMesh.Plain())
 	end
@@ -414,7 +423,7 @@ local function gather(district: District, chunk: Chunk, layer: number, batch: Ci
 		if if layer == ruinLayer then plot.Alive < 0 else plot.Plan.Tone ~= layer then
 			continue
 		end
-		local sheet, ruin, fresh = sheets(plot)
+		local sheet, ruin, fresh = sheets(district, plot)
 		if fresh then
 			rest(district)
 		end
@@ -545,7 +554,7 @@ local function carve(district: District, section: Section)
 		section.Done(nil)
 		return
 	end
-	local shape = tower(plot)
+	local shape = tower(district, plot)
 	local fallen = section.Fallen
 	shape.Alive = nil
 	if fallen then

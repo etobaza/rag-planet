@@ -1,7 +1,6 @@
 --!strict
 
 local Players = game:GetService("Players")
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Trove = require(ReplicatedStorage.Packages.Trove)
@@ -10,10 +9,10 @@ local Pilot = require(script.Parent.Pilot)
 export type Body = { Rig: Pilot.Rig?, Humanoid: Humanoid?, Walking: boolean }
 local Walker = {}
 local s = Planet.SurfaceScale
+local head, rise = 1.5, 2.5
 
 local function apply(body: Body)
 	local rig, humanoid = body.Rig, body.Humanoid
-	GuiService.TouchControlsEnabled = body.Walking
 	if not rig or not humanoid then
 		return
 	end
@@ -58,6 +57,7 @@ function Walker.Create(cleanup: typeof(Trove.new())): Body
 		local rig = body.Rig
 		body.Walking = true
 		apply(body)
+		Walker.Raise(body, 0)
 		if rig then
 			for _, plume in rig.Trails do
 				plume:Destroy()
@@ -96,6 +96,21 @@ function Walker.Sprint(body: Body, fast: boolean)
 		* (if type(tool) == "number" then tool else 1)
 	if humanoid and humanoid.WalkSpeed ~= speed then
 		humanoid.WalkSpeed = speed
+	end
+end
+
+function Walker.Raise(body: Body, weight: number)
+	local rig, humanoid = body.Rig, body.Humanoid
+	if not rig or not humanoid then
+		return
+	end
+	local offset = Vector3.zero
+	if weight > 1e-3 then
+		local up = rig.Root.CFrame:VectorToObjectSpace(Vector3.yAxis)
+		offset = (up * (head + rise) - Vector3.yAxis * head) * weight
+	end
+	if humanoid.CameraOffset ~= offset then
+		humanoid.CameraOffset = offset
 	end
 end
 

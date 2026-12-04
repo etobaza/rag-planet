@@ -39,7 +39,7 @@ local function add(
 end
 
 add("Calm", "Calm", "🙂", "Chatter", false, {
-	"Nice day for it.",
+	"Lovely day for it.",
 	"Hm hm hmm, la la.",
 	"Not a single hero in the sky. Suspicious.",
 	"I should really water my fern.",
@@ -94,7 +94,7 @@ add("Greet", "Calm", "👋", "Chatter", false, {
 	"Oh hey, I've seen you on the news.",
 	"Hi! Your boots are very shiny.",
 	"Good day to you!",
-	"Well, hello there.",
+	"Well, hi there.",
 	"Hi! Nice of you to walk. Most people fly.",
 })
 
@@ -360,7 +360,7 @@ add("Thanks", "Calm", "😊", "Chatter", false, {
 	"Much better.",
 	"You're a lifesaver.",
 	"Thanks a million!",
-	"I owe you one.",
+	"I owe you big.",
 	"Oh, how kind!",
 	"Bless your cape.",
 	"Thanks, friend!",
@@ -400,7 +400,7 @@ add("Hero", "Party", "🤩", "Laugh", false, {
 })
 
 add("Revived", "Calm", "😌", "Surprise", false, {
-	"What happened?",
+	"What just happened?",
 	"I saw a light... it was a lamp post.",
 	"Back again!",
 	"Did I miss anything?",
@@ -555,7 +555,7 @@ add("Repair", "Calm", "😐", "Chatter", false, {
 	"Third time this week.",
 	"Yep. That's broken.",
 	"I'll just fix it again. Sure.",
-	"Who keeps doing this?",
+	"Who keeps doing that?",
 	"Lovely. Another crater.",
 	"Hand me the big wrench.",
 	"Fixed it. Give it an hour.",
@@ -633,10 +633,10 @@ add("WalkHome", "Angry", "😠", "Effort", false, {
 })
 
 add("Scared", "Alarm", "😨", "Scared", false, {
-	"Whoa, easy!",
+	"Whoa, steady!",
 	"Put that down!",
-	"Not again!",
-	"Stay back!",
+	"Not this again!",
+	"Keep back!",
 	"Please, no!",
 	"Eek!",
 	"What are you doing?!",
@@ -653,23 +653,23 @@ add("Scared", "Alarm", "😨", "Scared", false, {
 	"This is not in my contract!",
 	"Yikes!",
 	"I'm too young to be recycled!",
-	"Whoa! Whoa! Whoa!",
-	"Keep away from me!",
-	"Why is it always me?",
+	"Whoa! Hey! Whoa!",
+	"Stay away from me!",
+	"Why's it always me?",
 })
 
 add("Panic", "Alarm", "😰", "Panic", false, {
 	"Run!",
-	"Everybody run!",
+	"Run, everybody!",
 	"Aaaah!",
 	"Run for your lives!",
-	"Out of my way!",
+	"Outta my way!",
 	"Nope! Nope! Nope!",
 	"Go go go!",
 	"Not like this!",
 	"Every dummy for themselves!",
 	"Where's the exit?!",
-	"Move! Move!",
+	"Go! Go!",
 	"I'm out of here!",
 	"Aaaaah! Still running!",
 	"Legs, don't fail me now!",
@@ -709,7 +709,7 @@ add("Startle", "Alarm", "❗", "Surprise", false, {
 	"Ack!",
 	"Jeepers!",
 	"Where did that come from?!",
-	"My ears!",
+	"Ow, my ears!",
 	"That was loud!",
 	"Huh?! What?!",
 	"Did something explode?",
@@ -720,7 +720,7 @@ add("Weapon", "Alarm", "😨", "Scared", false, {
 	"Whoa! Point that somewhere else!",
 	"Is that real?!",
 	"Put it down! Please!",
-	"Easy with that thing!",
+	"Careful where you point that!",
 	"Not at me! Not at me!",
 	"That's dangerous, you know!",
 	"I'm unarmed! Look!",
@@ -763,7 +763,7 @@ add("BackOff", "Alarm", "😬", "Scared", false, {
 })
 
 add("Investigate", "Calm", "🤔", "Chatter", false, {
-	"What was that noise?",
+	"What was that sound?",
 	"Hello? Anyone there?",
 	"I'm sure it's nothing.",
 	"That came from over there.",
@@ -823,13 +823,13 @@ add("OhNo", "Alarm", "😨", "Surprise", false, {
 add("Witness", "Alarm", "😨", "Scared", false, {
 	"No! Not them!",
 	"They're not moving!",
-	"Somebody do something!",
-	"Oh no. Oh no no no.",
+	"Someone do something!",
+	"Oh no. No no no no.",
 	"I saw that! I saw everything!",
 	"Call the medics!",
 	"That could've been me!",
 	"They were just standing there!",
-	"I need to sit down.",
+	"I gotta sit down.",
 	"Monster! You monster!",
 	"Wake up! Please wake up!",
 })
@@ -909,10 +909,10 @@ add("Duck", "Alarm", "😨", "Scared", false, {
 	"Missed me! Ha! Barely!",
 	"Incoming!",
 	"That nearly took my head off!",
-	"Get down!",
-	"Watch it!",
+	"Duck, everyone!",
+	"Watch yourself!",
 	"Whoosh! Nope!",
-	"Not the face!",
+	"Not my face!",
 })
 
 add("Trip", "Alarm", "😨", "Surprise", false, {
@@ -932,10 +932,10 @@ add("Hurt", "Hurt", "😣", "Hurt", false, {
 	"Ouch!",
 	"Ow ow ow!",
 	"That stings!",
-	"Not the face!",
+	"Not my face!",
 	"Oof!",
 	"Argh!",
-	"That hurt!",
+	"That stung!",
 	"Ow! Why?!",
 	"Hey! Ow!",
 	"Ack!",
@@ -957,7 +957,7 @@ add("Hurt", "Hurt", "😣", "Hurt", false, {
 })
 
 add("HurtHead", "Hurt", "😣", "Hurt", false, {
-	"My head!",
+	"Ow, my head!",
 	"Ow, my noggin!",
 	"I see stars!",
 	"Right on the skull!",
@@ -998,7 +998,7 @@ add("HurtGut", "Hurt", "😣", "Groan", false, {
 })
 
 add("HurtArm", "Hurt", "😬", "Hurt", false, {
-	"My arm!",
+	"Ow, my arm!",
 	"Ow! Not the arm!",
 	"Can't lift it!",
 	"Arm's gone numb!",
@@ -1011,7 +1011,7 @@ add("HurtArm", "Hurt", "😬", "Hurt", false, {
 })
 
 add("HurtHand", "Hurt", "😬", "Hurt", false, {
-	"My hand!",
+	"Ow, my hand!",
 	"Ow! My fingers!",
 	"Can't make a fist!",
 	"Ow, I need that for waving!",
@@ -1024,7 +1024,7 @@ add("HurtHand", "Hurt", "😬", "Hurt", false, {
 })
 
 add("HurtLeg", "Hurt", "😬", "Hurt", false, {
-	"My leg!",
+	"Ow, my leg!",
 	"Ow! My knee!",
 	"Can't walk right!",
 	"My leg won't listen!",
@@ -1037,7 +1037,7 @@ add("HurtLeg", "Hurt", "😬", "Hurt", false, {
 })
 
 add("HurtFoot", "Hurt", "😬", "Hurt", false, {
-	"My foot!",
+	"Ow, my foot!",
 	"Ow! My toes!",
 	"Hopping! Hopping!",
 	"Right on the pinky toe!",
@@ -1121,9 +1121,9 @@ add("Agony", "Hurt", "😣", "Hurt", false, {
 add("Dizzy", "Hurt", "😵", "Groan", false, {
 	"Steady...",
 	"I'm fine. I'm fine.",
-	"Where am I?",
+	"Where am I now?",
 	"Room's spinning.",
-	"Which way is up?",
+	"Which way's up?",
 	"Three of you. Too many of you.",
 	"Whoa... wobbly...",
 	"Tweet tweet. Birdies.",
@@ -1216,7 +1216,7 @@ add("Help", "Sad", "😢", "Groan", false, {
 	"Somebody help me...",
 	"Medic! Anyone?",
 	"Hello? Help, please...",
-	"Can anyone hear me?",
+	"Is anyone out there?",
 	"I'm down here...",
 	"A little help? Please?",
 	"I can't get up...",
@@ -1242,7 +1242,7 @@ add("Dying", "Sad", "😢", "Groan", false, {
 	"Tell my fern... I loved it...",
 	"Getting... so cold...",
 	"Is this... the end?",
-	"So... tired...",
+	"So... drowsy...",
 	"Mom... is that you?",
 	"Don't... forget me...",
 	"Everything's... going dark...",
@@ -1257,7 +1257,7 @@ add("Fire", "Alarm", "🔥", "Panic", false, {
 	"Fire! FIRE!",
 	"Water! Anyone?",
 	"I'm on fire!",
-	"Put me out!",
+	"Somebody put me out!",
 	"Aaah! It burns!",
 	"Stop, drop and... what was it?!",
 	"Not flame retardant! Not flame retardant!",
@@ -1335,7 +1335,7 @@ add("Drown", "Alarm", "😰", "Gag", false, {
 	"Help! I'm sinking!",
 	"Gurgle! Somebody!",
 	"Dummies don't float!",
-	"Throw me something!",
+	"Toss me something!",
 	"Blub! Hrk! Blub!",
 	"Lifeguard! Anyone!",
 })
@@ -1369,9 +1369,9 @@ add("Infected", "Zombie", "🤒", "Cough", false, {
 add("Bitten", "Alarm", "😱", "Hurt", false, {
 	"It bit me!",
 	"Ow! Teeth! Teeth!",
-	"Get it off me!",
+	"Get this off me!",
 	"I've been bitten!",
-	"Oh no. Oh no no no.",
+	"Oh no. No no no no.",
 	"Not good! Not good!",
 	"Bad zombie! Bad!",
 	"Does this mean what I think?",
@@ -1382,12 +1382,12 @@ add("Bitten", "Alarm", "😱", "Hurt", false, {
 add("Flying", "Alarm", "😨", "Scared", false, {
 	"Aaaaah!",
 	"Wheee!",
-	"Put me down!",
+	"Set me down!",
 	"Too high!",
 	"I'm flyiiiing!",
 	"This is not normal!",
 	"Gravity! Help!",
-	"Not again!",
+	"Not this again!",
 	"Mommyyyy!",
 	"Brace for impact!",
 	"Whoaaaa!",
@@ -1421,9 +1421,9 @@ add("Thrown", "Angry", "😠", "Effort", false, {
 })
 
 add("Held", "Alarm", "😨", "Scared", false, {
-	"Put me down!",
+	"Set me down!",
 	"Let go of me!",
-	"Hey! Hands off!",
+	"Hey! Hands off me!",
 	"Where are we going?!",
 	"I'm not a doll!",
 	"This is not a ride!",
@@ -1466,7 +1466,7 @@ add("Effort", "Hurt", "😤", "Effort", false, {
 	"Come on... come on!",
 	"Grr! Almost!",
 	"Can't... move...",
-	"Get off me!",
+	"Get off of me!",
 	"Hnnnngh!",
 	"One more push!",
 	"Why won't it budge?!",
@@ -1479,7 +1479,7 @@ add("PullOut", "Hurt", "😤", "Effort", false, {
 	"Gotta get this thing out.",
 	"Pull it out. Pull it out.",
 	"Ow ow ow, almost!",
-	"Who throws darts at people?",
+	"Who shoots at people?",
 	"Out! Ha! Got it!",
 	"That's not supposed to be in there.",
 	"Ugh. Squelch. Gross.",
@@ -1493,7 +1493,7 @@ add("Stuck", "Alarm", "😰", "Panic", false, {
 	"It's hot! It's so hot!",
 	"Grab my hand! Quick!",
 	"Quicksand! It's real!",
-	"Get me out of here!",
+	"Get me outta here!",
 	"Rope! Anyone got a rope?",
 	"I'm going under!",
 	"Don't just watch! Help!",
@@ -1558,7 +1558,7 @@ add("Angry", "Angry", "😠", "Effort", false, {
 	"Hey! Rude!",
 	"Cut it out!",
 	"I'm telling!",
-	"Watch it!",
+	"Watch yourself!",
 	"Do you mind?!",
 	"Knock it off!",
 	"Seriously?!",
@@ -1586,7 +1586,7 @@ add("Fight", "Angry", "😠", "Effort", false, {
 	"I've been training for this! On a dummy!",
 	"Is that all you got?",
 	"Fists of vinyl! Hyah!",
-	"You picked the wrong dummy!",
+	"Wrong dummy, pal!",
 	"I know karate! Sort of!",
 	"Dodge! Weave! Wobble!",
 	"Hyah! Hah! Huh!",
@@ -1599,7 +1599,7 @@ add("Fight", "Angry", "😠", "Effort", false, {
 add("Brawl", "Angry", "😠", "Effort", false, {
 	"That's for cutting the line!",
 	"Take that, Gerald!",
-	"You started it!",
+	"You started all this!",
 	"No, you started it!",
 	"Get off my bench!",
 	"Hyah! Dummy fight!",
@@ -1748,8 +1748,8 @@ add("Treat", "Calm", "🙂", "Chatter", false, {
 })
 
 add("Cpr", "Alarm", "😤", "Effort", false, {
-	"Come on, breathe!",
-	"One, two, three, four...",
+	"Breathe, come on!",
+	"Press, two, three, four...",
 	"Don't you quit on me!",
 	"Stay with me, buddy!",
 	"Come back! Come back!",
@@ -1762,7 +1762,7 @@ add("Cpr", "Alarm", "😤", "Effort", false, {
 
 add("CprFailed", "Sad", "😢", "Cry", false, {
 	"No... no...",
-	"I tried. I really tried.",
+	"I tried. I tried so hard.",
 	"Come back... please...",
 	"I'm so sorry.",
 	"Why won't you wake up?",
@@ -1805,7 +1805,7 @@ add("Mourn", "Sad", "😔", "Cry", false, {
 	"Sniff... sniff...",
 	"They still owed me five bucks...",
 	"The park won't be the same.",
-	"Goodbye, old friend.",
+	"Farewell, old friend.",
 })
 
 add("Bury", "Sad", "😔", "Groan", false, {
@@ -1887,7 +1887,7 @@ add("Bandaged", "Calm", "😌", "Chatter", false, {
 	"Feels much better.",
 	"I'm a mummy now.",
 	"Nice wrapping job!",
-	"All patched up.",
+	"All fixed up.",
 	"Holding together. Nicely, even.",
 })
 
@@ -1960,7 +1960,7 @@ add("Overdose", "Hurt", "😵", "Groan", false, {
 })
 
 add("HelpPlayer", "Calm", "🙂", "Chatter", false, {
-	"Hey, you okay down there?",
+	"Hey, you alright down there?",
 	"Even heroes need a hand.",
 	"Up you get, champ.",
 	"Don't worry, I've got you.",
@@ -1979,8 +1979,8 @@ add("HandUp", "Calm", "🙂", "Effort", false, {
 	"Need a hand?",
 	"On three. One, two, three!",
 	"Hngh! Got you!",
-	"Back on your feet.",
-	"Easy does it.",
+	"Up on your feet.",
+	"Nice and easy.",
 })
 
 add("Zombie", "Zombie", "🧟", "Groan", false, {
@@ -2060,14 +2060,14 @@ add("Obey", "Calm", "👍", "Chatter", true, {
 add("Refuse", "Angry", "🙄", "Chatter", true, {
 	"Nope.",
 	"Not a chance.",
-	"No way.",
+	"No chance.",
 	"Do it yourself.",
 	"Hard pass.",
 	"I'd rather not.",
 	"Absolutely not.",
 	"Ha! No.",
 	"In your dreams.",
-	"Not today.",
+	"Nope. Not today.",
 	"Who do you think you are?",
 	"Make me. Actually, don't.",
 	"I'm on my break.",
@@ -2111,7 +2111,7 @@ add("Busy", "Alarm", "😤", "Effort", true, {
 
 add("Cant", "Sad", "😕", "Chatter", true, {
 	"I can't do that.",
-	"With what legs?",
+	"What legs?",
 	"I'd love to, but I'm missing parts.",
 	"Not physically possible. Sorry.",
 	"I'm not built for that.",
@@ -2144,7 +2144,7 @@ add("Confused", "Calm", "🤔", "Chatter", true, {
 	"Speak dummy, please.",
 	"I nodded, but I didn't understand.",
 	"Run that by me again?",
-	"Wait, what?",
+	"Hold on, what?",
 })
 
 add("Yes", "Calm", "👍", "Chatter", true, {
@@ -2167,7 +2167,7 @@ add("No", "Calm", "🙂", "Chatter", true, {
 	"No.",
 	"Nope.",
 	"Nah.",
-	"Not really.",
+	"Not exactly.",
 	"I don't think so.",
 	"Negative.",
 	"Hmm, no.",
@@ -2211,7 +2211,7 @@ add("Feeling", "Calm", "🙂", "Chatter", true, {
 add("FeelingBad", "Sad", "😣", "Groan", true, {
 	"Not great, honestly.",
 	"I've been better.",
-	"Everything hurts.",
+	"Everything aches.",
 	"Do I look okay? Because I'm not.",
 	"Terrible. Thanks for asking.",
 	"Pretty rough.",
@@ -2328,7 +2328,7 @@ add("Insulted", "Angry", "😠", "Chatter", true, {
 	"Takes one to know one!",
 	"Hey! I have feelings! Somewhere!",
 	"Say that to my face! Wait, you did.",
-	"Rude. Very rude.",
+	"Rude. So rude.",
 	"I'll have you know I'm handcrafted!",
 	"Hmph. My mother likes me.",
 	"Ouch. Right in the self-esteem.",
@@ -2363,7 +2363,7 @@ add("Forgive", "Calm", "🙂", "Chatter", true, {
 add("Unforgiving", "Angry", "😠", "Chatter", true, {
 	"Sorry doesn't fix my arm.",
 	"Nope. Not good enough.",
-	"Words are cheap.",
+	"Talk is cheap.",
 	"I'll think about it. No.",
 	"Too late for sorry.",
 	"Apology rejected.",
@@ -2395,7 +2395,7 @@ add("Ask", "Calm", "🤔", "Chatter", true, {
 	"Why do heroes always land like that?",
 	"Do you know where my hat went?",
 	"What's it like up there?",
-	"Do you ever get tired?",
+	"Don't you ever get tired?",
 	"Are you friends with the other heroes?",
 	"Could you teach me to fly?",
 	"How strong are you, exactly?",
@@ -2423,10 +2423,10 @@ add("Hush", "Calm", "🤫", "None", true, {
 
 add("Follow", "Calm", "👍", "Chatter", true, {
 	"Lead the way!",
-	"Right behind you.",
+	"Right on your tail.",
 	"Following!",
 	"Okay, coming!",
-	"After you.",
+	"You first.",
 	"Wherever you go, I go.",
 	"Slow down a bit, will you?",
 	"Onward!",
@@ -2436,7 +2436,7 @@ add("Follow", "Calm", "👍", "Chatter", true, {
 
 add("Stay", "Calm", "👍", "Chatter", true, {
 	"Okay, I'll wait here.",
-	"Staying put.",
+	"I'll stay right here.",
 	"Not moving an inch.",
 	"I'll be right here.",
 	"Sure. I'll guard this spot.",
@@ -2501,7 +2501,7 @@ add("NotFriends", "Alarm", "🤨", "Chatter", true, {
 	"I'll have to check my list. Nope.",
 	"Acquaintances. Distant ones.",
 	"Prove it first.",
-	"Nice try.",
+	"Good try.",
 })
 
 add("Threatened", "Alarm", "😨", "Scared", true, {
@@ -2548,7 +2548,7 @@ add("Again", "Calm", "👍", "Chatter", true, {
 	"One more time, coming up.",
 	"Encore! Here we go.",
 	"Sure, again.",
-	"Fine. Again.",
+	"Alright. Once more.",
 	"Round two!",
 	"Same thing? Same thing.",
 	"Again?! Okay, okay.",
@@ -2640,9 +2640,9 @@ add("Like", "Calm", "🙂", "Chatter", true, {
 })
 
 add("Why", "Calm", "🤔", "Chatter", true, {
-	"Why not?",
+	"Sure, why not?",
 	"Because.",
-	"Good question.",
+	"Great question.",
 	"Long story.",
 	"No idea, honestly.",
 	"It seemed like a good idea.",

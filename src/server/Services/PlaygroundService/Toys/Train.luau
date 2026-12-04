@@ -396,11 +396,11 @@ function Train.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		"Button",
 		place * CFrame.new(9.5, 0, shedZ - 26),
 		"Start train",
-		"Test train",
+		"Runaway train",
 		0.3,
 		depart
 	)
-	local sendPrompt = Shape.Prompt(Shape.Root(control.Model), "Send a dummy", "Test train", 0.3, 12, send)
+	local sendPrompt = Shape.Prompt(Shape.Root(control.Model), "Send a dummy", "Runaway train", 0.3, 12, send)
 	sendPrompt.KeyboardKeyCode = Enum.KeyCode.F
 	sendPrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 

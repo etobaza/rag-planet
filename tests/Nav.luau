@@ -56,10 +56,9 @@ end
 local west, east = lava.X - lava.W / 2 - 10, lava.X + lava.W / 2 + 10
 local plaza = zone("SpawnPlaza1")
 local approach = plaza.Z + 31
-assert(not Nav.Free(plaza.X, plaza.Z + 19.6, plaza.Name), "The plaza sign must block errands too")
-assert(not Nav.Free(plaza.X + 24.5, plaza.Z + 16.5), "The plaza planter must be blocked")
+assert(not Nav.Free(plaza.X + 24.5, plaza.Z + 16.5), "A plaza corner stand must be blocked")
 local plazaPath = Nav.Path(plaza.X, approach, plaza.X, plaza.Z, plaza.Name)
-assert(plazaPath and #plazaPath > 1, "The plaza approach must detour around the sign")
+assert(plazaPath and #plazaPath >= 1, "The plaza approach must reach the centre")
 walk(plaza.X, approach, plazaPath, plaza.Name)
 
 for _, item in Layout.Zones do

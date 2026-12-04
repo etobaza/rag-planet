@@ -609,15 +609,15 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		"Button",
 		place * CFrame.new(10, 0, restZ - carLength / 2 - 0.5),
 		"Start",
-		"Crash test car",
+		"Crash buggy",
 		0.3,
 		start
 	)
-	sendPrompt = Shape.Prompt(approach, "Send a dummy", "Crash test car", 0.3, 12, send)
-	ridePrompt = Shape.Prompt(approach, "Ride", "Crash test car", 0.3, 8, ride)
+	sendPrompt = Shape.Prompt(approach, "Send a dummy", "Crash buggy", 0.3, 12, send)
+	ridePrompt = Shape.Prompt(approach, "Ride", "Crash buggy", 0.3, 8, ride)
 	ridePrompt.KeyboardKeyCode = Enum.KeyCode.F
 	ridePrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
-	drivePrompt = Shape.Prompt(seat, "Start run", "Crash test car", 0.3, 3.8, function(player)
+	drivePrompt = Shape.Prompt(seat, "Start run", "Crash buggy", 0.3, 3.8, function(player)
 		if rider and rider.Player == player then
 			start(player)
 		end

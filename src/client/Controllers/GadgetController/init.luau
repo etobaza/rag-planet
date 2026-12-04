@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Vide = require(ReplicatedStorage.Packages.Vide)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
 local Decor = require(script.Decor)
@@ -153,6 +154,8 @@ local function current(): State
 	return state :: State
 end
 
+local slowed = Vide.source(false)
+
 local function walking(): boolean
 	return Players.LocalPlayer:GetAttribute("Walking") == true
 end
@@ -268,6 +271,7 @@ local function step(dt: number)
 	local lost = Time.Step(live, dt)
 	if lost then
 		Out.Notice(live, lost)
+		slowed(false)
 	end
 end
 
@@ -348,7 +352,12 @@ function GadgetController.SetSlow(_self: any, on: boolean, scale: number?): bool
 	if refused then
 		Out.Notice(live, refused)
 	end
+	slowed(live.Time.Slow)
 	return refused == nil
+end
+
+function GadgetController.IsSlow(_self: any): boolean
+	return slowed()
 end
 
 function GadgetController.SetFreeze(_self: any, on: boolean): boolean
@@ -430,6 +439,7 @@ function GadgetController.Start(_self: any)
 		Players.LocalPlayer:GetAttributeChangedSignal("Walking"):Connect(function()
 			if not walking() then
 				Time.Reset(current())
+				slowed(false)
 				current().Mode = 0
 			end
 			refreshInputs()
@@ -456,6 +466,7 @@ function GadgetController.Destroy(_self: any)
 	local live = state
 	if live then
 		Time.Reset(live)
+		slowed(false)
 		Remote.Clear(live)
 		Decor.Clear(live)
 		Visuals.Clear(live)

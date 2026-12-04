@@ -24,14 +24,11 @@ local PlaygroundService = {
 	Kennel = Signal.new(),
 }
 
-type Entry = { Name: string, Value: number }
-
 local originalGravity = workspace.Gravity
 local built: Instance? = nil
 local heartbeat: RBXScriptConnection? = nil
 local lastReset = 0
 local alive = false
-local bests: { [string]: { Entry } } = {}
 local context: Types.Context = {
 	Services = {},
 	Root = nil :: any,
@@ -48,7 +45,6 @@ local context: Types.Context = {
 	Flights = {},
 	Busy = {},
 	Areas = {},
-	Boards = {},
 	Bury = nil,
 	Overlap = OverlapParams.new(),
 	Npcs = nil :: any,
@@ -58,48 +54,11 @@ local context: Types.Context = {
 	Now = os.clock,
 }
 
-local function board(kind: string)
-	local model = context.Boards[kind]
-	local list = bests[kind]
-	if not model or not list then
-		return
-	end
-	for index = 1, 5 do
-		local entry = list[index]
-		model:SetAttribute("Top" .. index, if entry then `{entry.Name}  {entry.Value}` else nil)
-	end
-end
-
 local function best(player: Player?, kind: string, value: number, _model: Model?)
 	if not player or value <= 0 then
 		return
 	end
 	PlaygroundService.Best:Fire(player, kind, value)
-	local list = bests[kind]
-	if not list then
-		list = {}
-		bests[kind] = list
-	end
-	local name = player.DisplayName
-	for index, entry in list do
-		if entry.Name == name then
-			if entry.Value >= value then
-				return
-			end
-			table.remove(list, index)
-			break
-		end
-	end
-	local worst = list[5]
-	if worst and worst.Value >= value then
-		return
-	end
-	table.insert(list, { Name = name, Value = value })
-	table.sort(list, function(a: Entry, b: Entry)
-		return a.Value > b.Value
-	end)
-	list[6] = nil
-	board(kind)
 end
 
 local function registerGroups()
@@ -256,10 +215,6 @@ function PlaygroundService.Reset(_self: any): boolean
 		end
 	end
 	return true
-end
-
-function PlaygroundService.Record(_self: any, player: Player, kind: string, value: number)
-	best(player, kind, value, nil)
 end
 
 function PlaygroundService.Spots(_self: any, kind: string): { CFrame }

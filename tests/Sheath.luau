@@ -28,6 +28,24 @@ end
 local u, v = Swatch.Calm(Swatch.Raster(modules.SashBay, 64, 64))
 assert(u > 0 and u < 1 and v > 0 and v < 1, "The far tile needs a plain wall patch")
 
+local function piles(tower: Sheath.Tower)
+	local room = tower.Room or { 6, 6, 6, 6 }
+	local w, depth = tower.W / 2, tower.D / 2
+	Sheath.Heap(tower, function(_i, _k, x0, z0, x1, z1, a, b, c, d)
+		assert(
+			x0 >= -w - room[4] - 1e-6
+				and x1 <= w + room[2] + 1e-6
+				and z0 >= -depth - room[3] - 1e-6
+				and z1 <= depth + room[1] + 1e-6,
+			"Rubble spills out of its lot onto the street"
+		)
+		assert(
+			math.min(math.abs(a), math.abs(b), math.abs(c), math.abs(d)) >= 0.3,
+			"A rubble corner lies on the ground, so the heap would flicker against it"
+		)
+	end)
+end
+
 local shapes = { { 24, 12, 24 }, { 30, 60, 48 }, { 48, 504, 24 }, { 36, 96, 36 } }
 local budget = 0
 for trial = 1, 120 do
@@ -116,6 +134,10 @@ for trial = 1, 120 do
 		Sheath.Rubble(tower, emit)
 		assert(mounds >= 2 * (nx + nz) + 4, `A damaged tower left {mounds} rubble quads`)
 		assert(Sheath.Mound(tower), "A damaged tower needs a mound")
+		piles(tower)
+		tower.Room = { trial % 4 * 3, 6, trial % 3 * 4, 0 }
+		Sheath.Rubble(tower, emit)
+		piles(tower)
 	else
 		local expected = 2 * (nx + nz) * (shoulder // 6)
 		if shoulder < h then

@@ -1,49 +1,25 @@
 --!strict
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Joints = require(ReplicatedStorage.Sandbox.Joints)
+local Poses = require(script.Parent.Poses)
 
 local Pilot = {}
 local neutral = CFrame.identity
+local sample: Poses.Input = {
+	Local = Vector3.zero,
+	Speed = 0,
+	Power = 0,
+	Armed = false,
+	Turn = 0,
+	Climb = 0,
+	Land = 0,
+	Tumble = false,
+	Time = 0,
+}
 
-local skeleton = {
-	{ "Waist", "UpperTorso" },
-	{ "Neck", "Head" },
-	{ "LeftShoulder", "LeftUpperArm" },
-	{ "LeftElbow", "LeftLowerArm" },
-	{ "LeftWrist", "LeftHand" },
-	{ "RightShoulder", "RightUpperArm" },
-	{ "RightElbow", "RightLowerArm" },
-	{ "RightWrist", "RightHand" },
-	{ "LeftHip", "LeftUpperLeg" },
-	{ "LeftKnee", "LeftLowerLeg" },
-	{ "LeftAnkle", "LeftFoot" },
-	{ "RightHip", "RightUpperLeg" },
-	{ "RightKnee", "RightLowerLeg" },
-	{ "RightAnkle", "RightFoot" },
-}
-local angles = {
-	Vector3.new(-0.08, 0.05, 0),
-	Vector3.new(0.65, -0.04, 0),
-	Vector3.new(-0.22, 0, -0.15),
-	Vector3.new(0.25, 0, 0),
-	Vector3.zero,
-	Vector3.new(2.75, 0.08, 0.12),
-	Vector3.new(0.12, 0, 0),
-	Vector3.zero,
-	Vector3.new(-0.18, 0, -0.06),
-	Vector3.new(-0.22, 0, 0),
-	Vector3.new(-0.15, 0, 0),
-	Vector3.new(0.1, 0, 0.05),
-	Vector3.new(-0.08, 0, 0),
-	Vector3.new(-0.12, 0, 0),
-}
-local swing = { 0.25, 0.35, 1.15, 0.85, 0.35, 1.15, 0.85, 0.35, 0.82, 0.78, 0.36, 0.82, 0.78, 0.36 }
-type Joint = { Motor: Joints.Joint, Angle: CFrame, Flight: CFrame, Swing: number }
 export type Rig = {
 	Model: Model,
 	Root: BasePart,
-	Joints: { Joint },
+	Pose: Poses.Rig?,
 	Trails: { Trail },
 	Spin: number,
 	Roll: CFrame,
@@ -68,19 +44,8 @@ function Pilot.Bind(model: Model): Rig?
 	if not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local rig: Rig = { Model = model, Root = root, Joints = {}, Trails = {}, Spin = 0, Roll = neutral }
-	for index, spec in skeleton do
-		local motor = Joints.Find(model, spec[2], spec[1])
-		if motor then
-			local angle = angles[index]
-			table.insert(rig.Joints, {
-				Motor = motor,
-				Angle = neutral,
-				Flight = CFrame.Angles(angle.X, angle.Y, angle.Z),
-				Swing = swing[index],
-			})
-		end
-	end
+	local rig: Rig =
+		{ Model = model, Root = root, Pose = Poses.Bind(model), Trails = {}, Spin = 0, Roll = neutral }
 	for _, name in { "LeftHand", "RightHand" } do
 		local hand = model:FindFirstChild(name)
 		if hand and hand:IsA("BasePart") then
@@ -117,31 +82,42 @@ function Pilot.Copy(character: Model, parent: Instance): Rig?
 	return rig
 end
 
-function Pilot.Update(rig: Rig, frame: CFrame, tumble: number, speed: number, dt: number)
-	local loose = tumble > 0
+function Pilot.Place(rig: Rig, frame: CFrame, input: Poses.Input, dt: number)
 	local blend = 1 - math.exp(-dt * 12)
-	local extended = math.clamp(speed / 55, 0, 1)
-	if loose then
-		rig.Spin = (rig.Spin + dt * (3.4 + 1.6 * extended)) % (math.pi * 20)
+	if input.Tumble then
+		rig.Spin = (rig.Spin + dt * (3.4 + 1.6 * math.clamp(input.Speed / 55, 0, 1))) % (math.pi * 20)
 	else
 		rig.Spin = 0
 	end
 	local t = rig.Spin
-	local roll = if loose then CFrame.Angles(t, 0.26 * math.sin(t), t * 0.6) else neutral
+	local roll = if input.Tumble then CFrame.Angles(t, 0.26 * math.sin(t), t * 0.6) else neutral
 	rig.Roll = rig.Roll:Lerp(roll, blend)
 	rig.Root.CFrame = frame * rig.Roll
-	for index, joint in rig.Joints do
-		local amplitude = joint.Swing
-		local goal = if loose
-			then CFrame.Angles(
-				math.sin(t * 1.8 + index) * amplitude,
-				math.sin(t + index) * amplitude * 0.32,
-				math.cos(t * 1.4 + index) * amplitude * 0.58
-			)
-			else neutral:Lerp(joint.Flight, extended)
-		joint.Angle = joint.Angle:Lerp(goal, blend)
-		Joints.Set(joint.Motor, joint.Angle)
+end
+
+function Pilot.Update(rig: Rig, frame: CFrame, input: Poses.Input, dt: number)
+	Pilot.Place(rig, frame, input, dt)
+	if rig.Pose then
+		Poses.Update(rig.Pose, input, dt)
 	end
+end
+
+function Pilot.Sample(
+	frame: CFrame,
+	velocity: Vector3,
+	power: number,
+	turn: number,
+	armed: boolean,
+	land: number,
+	tumble: boolean
+): Poses.Input
+	sample.Local = frame:VectorToObjectSpace(velocity)
+	sample.Speed, sample.Power, sample.Armed, sample.Turn = velocity.Magnitude, power, armed, turn
+	sample.Climb, sample.Land, sample.Tumble, sample.Time = velocity.Y, land, tumble, os.clock()
+	return sample
+end
+
+function Pilot.Plume(rig: Rig, speed: number)
 	for _, plume in rig.Trails do
 		plume.Enabled = speed > 75
 	end
@@ -149,13 +125,10 @@ end
 
 function Pilot.Rest(rig: Rig)
 	rig.Spin, rig.Roll = 0, neutral
-	for _, joint in rig.Joints do
-		joint.Angle = neutral
-		Joints.Set(joint.Motor, neutral)
+	if rig.Pose then
+		Poses.Rest(rig.Pose)
 	end
-	for _, plume in rig.Trails do
-		plume.Enabled = false
-	end
+	Pilot.Plume(rig, 0)
 end
 
 return Pilot

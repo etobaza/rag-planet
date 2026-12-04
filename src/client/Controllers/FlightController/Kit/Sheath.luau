@@ -18,7 +18,20 @@ export type Tower = {
 	NY: number,
 	NZ: number,
 	Alive: ((i: number, j: number, k: number) -> boolean)?,
+	Room: { number }?,
 }
+export type Pile = (
+	i: number,
+	k: number,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	a: number,
+	b: number,
+	c: number,
+	d: number
+) -> ()
 export type Emit = (
 	column: number,
 	tone: number,
@@ -241,6 +254,27 @@ function Sheath.Peak(dead: number): number
 	return if dead > 0 then math.clamp(math.sqrt(dead) * 0.45, 1.2, 10) else 0
 end
 
+local function spills(tower: Tower): { boolean }
+	local room = tower.Room
+	local sx, sz = tower.W / tower.NX, tower.D / tower.NZ
+	return {
+		not room or room[1] >= sz - 0.01,
+		not room or room[2] >= sx - 0.01,
+		not room or room[3] >= sz - 0.01,
+		not room or room[4] >= sx - 0.01,
+	}
+end
+
+local function buried(spill: { boolean }, a: number, b: number, nx: number, nz: number): boolean
+	if a < 0 or b < 0 or a > nx or b > nz then
+		return true
+	end
+	return (b == nz and not spill[1])
+		or (a == nx and not spill[2])
+		or (b == 0 and not spill[3])
+		or (a == 0 and not spill[4])
+end
+
 function Sheath.Mound(tower: Tower): ((a: number, b: number) -> number)?
 	local alive = tower.Alive
 	if not alive then
@@ -261,12 +295,12 @@ function Sheath.Mound(tower: Tower): ((a: number, b: number) -> number)?
 	end
 	local peak = Sheath.Peak(dead)
 	local nx, nz, seed = tower.NX, tower.NZ, tower.Plan.Seed
+	local spill = spills(tower)
 	return function(a, b)
-		if a < 0 or b < 0 or a > nx or b > nz then
-			return 0
-		end
 		local rough = noise(a, b, seed + 29)
-		if a == 0 or b == 0 or a == nx or b == nz then
+		if buried(spill, a, b, nx, nz) then
+			return -math.min(peak, 2) * (0.3 + 0.5 * rough)
+		elseif a == 0 or b == 0 or a == nx or b == nz then
 			return peak * (0.3 + 0.3 * rough)
 		end
 		local middle = 1 - math.max(math.abs(a / nx - 0.5), math.abs(b / nz - 0.5)) * 2
@@ -274,51 +308,62 @@ function Sheath.Mound(tower: Tower): ((a: number, b: number) -> number)?
 	end
 end
 
-local function heap(tower: Tower, alive: Alive, mound: (a: number, b: number) -> number, emit: Emit)
-	local nx, nz, seed = tower.NX, tower.NZ, tower.Plan.Seed
+function Sheath.Heap(tower: Tower, visit: Pile)
+	local alive, mound = tower.Alive, Sheath.Mound(tower)
+	if not alive or not mound then
+		return
+	end
+	local nx, nz = tower.NX, tower.NZ
 	local sx, sz = tower.W / nx, tower.D / nz
-	for k = -1, nz do
-		for i = -1, nx do
-			local inner = i >= 0 and k >= 0 and i < nx and k < nz
-			if inner and alive(i, 0, k) then
+	local spill = spills(tower)
+	for k = if spill[3] then -1 else 0, if spill[1] then nz else nz - 1 do
+		for i = if spill[4] then -1 else 0, if spill[2] then nx else nx - 1 do
+			if i >= 0 and k >= 0 and i < nx and k < nz and alive(i, 0, k) then
 				continue
 			end
-			local x0, x1 = i * sx - tower.W / 2, (i + 1) * sx - tower.W / 2
-			local z0, z1 = k * sz - tower.D / 2, (k + 1) * sz - tower.D / 2
+			local x0, z0 = i * sx - tower.W / 2, k * sz - tower.D / 2
 			local a, b, c, d = mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)
-			local east, south = (c + d - a - b) / (2 * sx), (b + c - a - d) / (2 * sz)
-			local lit = (0.42 * east + 0.74 - 0.52 * south) / math.sqrt(1 + east * east + south * south)
-			local tone = math.clamp(math.floor((1 - lit) * 6), 0, 3)
-			local column = if inner then ruins.Rubble else ruins.Scree
-			if noise(i, k, seed + 3) < 0.5 then
-				emit(column, tone, 5, 1, x0, a, z0, x0, b, z1, x1, c, z1, x1, d, z0)
-			else
-				emit(column, tone, 5, 1, x1, c, z1, x1, d, z0, x0, a, z0, x0, b, z1)
-			end
-			if inner and noise(i, k, seed + 5) < 0.3 then
-				local base = math.min(a, b, c, d) + 0.4
-				local rise = 1.2 + 2 * noise(k, i, seed + 9)
-				emit(
-					ruins.Floor,
-					0,
-					5,
-					1,
-					x0 + 0.7,
-					base,
-					z0 + 0.5,
-					x0 + 0.7,
-					base + 0.3,
-					z1 - 0.6,
-					x1 - 0.5,
-					base + rise,
-					z1 - 0.9,
-					x1 - 0.8,
-					base + rise * 0.8,
-					z0 + 0.4
-				)
-			end
+			visit(i, k, x0, z0, x0 + sx, z0 + sz, a, b, c, d)
 		end
 	end
+end
+
+local function heap(tower: Tower, emit: Emit)
+	local nx, nz, seed = tower.NX, tower.NZ, tower.Plan.Seed
+	Sheath.Heap(tower, function(i, k, x0, z0, x1, z1, a, b, c, d)
+		local inner = i >= 0 and k >= 0 and i < nx and k < nz
+		local east, south = (c + d - a - b) / (2 * (x1 - x0)), (b + c - a - d) / (2 * (z1 - z0))
+		local lit = (0.42 * east + 0.74 - 0.52 * south) / math.sqrt(1 + east * east + south * south)
+		local tone = math.clamp(math.floor((1 - lit) * 6), 0, 3)
+		local column = if inner then ruins.Rubble else ruins.Scree
+		if noise(i, k, seed + 3) < 0.5 then
+			emit(column, tone, 5, 1, x0, a, z0, x0, b, z1, x1, c, z1, x1, d, z0)
+		else
+			emit(column, tone, 5, 1, x1, c, z1, x1, d, z0, x0, a, z0, x0, b, z1)
+		end
+		if inner and noise(i, k, seed + 5) < 0.3 then
+			local base = math.min(a, b, c, d) + 0.4
+			local rise = 1.2 + 2 * noise(k, i, seed + 9)
+			emit(
+				ruins.Floor,
+				0,
+				5,
+				1,
+				x0 + 0.7,
+				base,
+				z0 + 0.5,
+				x0 + 0.7,
+				base + 0.3,
+				z1 - 0.6,
+				x1 - 0.5,
+				base + rise,
+				z1 - 0.9,
+				x1 - 0.8,
+				base + rise * 0.8,
+				z0 + 0.4
+			)
+		end
+	end)
 end
 
 export type Wall = (
@@ -420,12 +465,11 @@ function Sheath.Remnants(tower: Tower, walls: Wall)
 end
 
 function Sheath.Rubble(tower: Tower, emit: Emit)
-	local alive, mound = tower.Alive, Sheath.Mound(tower)
-	if not alive or not mound then
-		return
+	local alive = tower.Alive
+	if alive then
+		heap(tower, emit)
+		stubs(tower, alive, emit)
 	end
-	heap(tower, alive, mound, emit)
-	stubs(tower, alive, emit)
 end
 
 function Sheath.Build(tower: Tower, emit: Emit)

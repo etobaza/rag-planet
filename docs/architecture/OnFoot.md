@@ -2,8 +2,8 @@
 
 ## Owns
 
-- `src/client/Controllers/FlightController/Walker.luau`: the player's own avatar: held and posed while flying, handed to the default Roblox character controls while walking.
-- `src/client/Controllers/FlightController/Pilot.luau`: the flight pose, applied to an avatar through its joints.
+- `src/client/Controllers/FlightController/Walker.luau`: the player's own avatar: held and posed in puppet flight, handed to the default Roblox character controls while walking or flying low (`Soar.luau`, see [Planet flight](PlanetFlight.md)).
+- `src/client/Controllers/FlightController/Pilot.luau`: places a puppet avatar and poses it through `Poses.luau`.
 - `src/client/Controllers/FlightController/Wingmates.luau`: other pilots in flight, drawn as copies of their avatars.
 - `src/client/Controllers/FlightController/Colliders.luau`: the invisible collision around a walking player.
 - `src/client/Controllers/FlightController/Kit/Footing.luau`: which rectangles of a cell are road, sidewalk or parapet.
@@ -12,30 +12,32 @@
 ## Outside the code
 
 - `Flight` in `src/shared/FlightInputs.model.json` is the action that switches between flying and walking. The HUD button calls the same request.
+- `default.project.json` turns off `StarterPlayer.EnableMouseLockOption`: Shift is boost, and the sandbox `Cursor` action is the only mouse lock.
 - The server registers the `Pilots` collision group, which does not collide with itself.
-- A player carries the `Walking` attribute while on foot.
+- A player carries the `Walking` attribute while its real body is the avatar (on foot or flying low), and `Flying` while airborne.
 
 ## Invariants
 
 - The pilot is the player's own avatar. The server loads it once the client has sent its first input, so the client is ready to hold it.
-- While flying, the avatar's root is anchored on the owner's client and moved every frame; its position there is presentation only. The server's flight state stays authoritative.
+- In puppet flight the avatar's root is anchored on the owner's client and moved every frame; its position there is presentation only. The server's flight state stays authoritative.
 - The server decides the mode. A client asks to walk or fly; the server allows walking only below the walk ceiling and inside the walk range in the planet config, then reports the mode in every flight snapshot. The client changes controls, camera and avatar only when that report changes.
 - While walking, movement is ordinary client-owned character physics. The server reads the avatar's replicated position, moves the pilot's state toward it no faster than boost speed, and uses that state for damage sync and the shockwave.
-- Other players' avatars are shown as they replicate while those players walk and are hidden locally while they fly, when a copy posed from the flight snapshots stands in for them.
+- Other players' avatars are shown as they replicate while `Walking` (also flying low, posed locally by `Fliers.luau`) and hidden in puppet flight, when a copy posed from the flight snapshots stands in for them.
 - A player collides only with collision built on its own client, only while walking, and only near the player: a shelf under the sea that follows the player, ground slabs and tower boxes for the nine cells around them, and boxes for nearby street furniture. Parts are pooled and reused. The boxes come from `src/client/Controllers/FlightController/Solids.luau`, which the server's NPC floor in [City folk](CityFolk.md) also uses; that floor ignores players.
-- Ground slabs come from the same yard, driveway and quay rules as the drawn ground, so a kerb, a sunken lot and a parapet collide where they are drawn. They leave the park's sunken pits open, as the drawn ground does. A damaged tower collides by its standing cells, its rubble heap by one tilted slab per structural column that follows the drawn mound, skirt included, and its wall remnants by thin leaning boxes, so a player walks up a heap without steps.
+- Ground slabs come from the same yard, driveway and quay rules as the drawn ground, so a kerb, a sunken lot and a parapet collide where they are drawn. They leave the park's sunken pits open, as the drawn ground does.
+- A damaged tower collides by its standing cells, its rubble heap by one tilted slab per structural column that follows the drawn mound, skirt included, and its wall remnants by thin leaning boxes, so a player walks up a heap without steps. Heap slabs are solid down to the ground: a hollow heap trapped bodies inside.
 - After damage only the towers and works whose wreck changed are rebuilt, one per frame, nearest first. Only the player's own cell is built at once; the other eight follow one per frame.
 - Landmarks and bridges collide by oriented boxes authored with them, dropped when their piece breaks, plus a top box and four ramps per rubble pile that match the drawn frustum.
 - Furniture collides by the blocks its module was authored from. A block that starts above four metres or is thinner than ten centimetres is skipped, so a player can walk under a scaffold and through a shelter's open side.
-- Flight actions other than the mode switch, the shockwave and boost are disabled while walking; boost is the sprint.
-- While walking, boost loses its gamepad binding because R2 uses the held tool; the sandbox `Sprint` action (L3) and touch button toggle it instead.
+- Flight actions other than the mode switch, the shockwave and boost are disabled while walking; boost is the sprint. Low flight adds move and lift; tumble stays off (C is the sandbox ragdoll).
+- On foot and in low flight, boost and lift lose their gamepad bindings (R2/R1 belong to tools); the sandbox `Sprint` action (L3) and the touch Run button (Dash while flying) stand in.
 
 ## Common changes
 
 - Change where walking is allowed: the walk ceiling and range in `src/shared/Config/Planet.luau`.
 - Change walking or sprint speed: the sprint function in the walker.
 - Make a furniture module passable or solid: change the blocks it is built from, or the filter in the solids function of `src/client/Controllers/FlightController/Kit/Street.luau`.
-- Change the flight pose: the angle table in the pilot module.
+- Change the flight poses: the pose tables in `Poses.luau`.
 
 ## Known limitations
 

@@ -53,6 +53,7 @@ end
 function Touch.Cluster(state: State.State): GuiObject
 	local context = state.Context
 	local anchor = Vide.source(nil :: Vector2?)
+	local flight = context.Controllers.FlightController
 	local function small(): boolean
 		local size = context.Size()
 		return math.min(size.X, size.Y) <= 500
@@ -78,7 +79,17 @@ function Touch.Cluster(state: State.State): GuiObject
 		return current == "Gun" or current == "Launcher" or current == "Beam"
 	end
 	local function free(): boolean
-		return not state.Holding()
+		return state.Walking() and not state.Holding()
+	end
+	local function holding(): boolean
+		return state.Walking() and state.Holding()
+	end
+	local function high(): boolean
+		return not state.Walking()
+	end
+	local function tumbling(): boolean
+		local phase = flight:GetReadout()
+		return phase == "TUMBLING"
 	end
 	local function plain(): boolean
 		local tool = state.Tool()
@@ -133,7 +144,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			end,
 			Small = { -71, -71, 66 },
 			Large = { -95, -97, 90 },
-			Shown = state.Holding,
+			Shown = holding,
 		},
 		{
 			Name = "Aim",
@@ -153,16 +164,21 @@ function Touch.Cluster(state: State.State): GuiObject
 		{
 			Name = "Run",
 			Activated = function()
-				state.Sandbox:Sprint()
+				if flight:IsFlying() then
+					flight:CycleDash()
+				else
+					state.Sandbox:Sprint()
+				end
 			end,
 			Active = function()
-				return state.Sandbox:IsSprinting()
+				return if flight:IsFlying() then flight:GetGear() > 0 else state.Sandbox:IsSprinting()
 			end,
 			Icon = function()
-				return "Run"
+				return if flight:IsFlying() then "Boost" else "Run"
 			end,
 			Text = function()
-				return "Run"
+				local gear = flight:GetGear()
+				return if not flight:IsFlying() then "Run" elseif gear > 0 then `Dash {gear}` else "Dash"
 			end,
 			Small = { -69, 0, 60 },
 			Large = { -92, 0, 80 },
@@ -173,13 +189,20 @@ function Touch.Cluster(state: State.State): GuiObject
 		{
 			Name = "Fall",
 			Activated = function()
-				state.Sandbox:Fall()
+				if high() then
+					flight:Tumble()
+				else
+					state.Sandbox:Fall()
+				end
 			end,
 			Icon = function()
-				return if state.Ragdolled() then "GetUp" else "Fall"
+				return if high() then "Tumble" elseif state.Ragdolled() then "GetUp" else "Fall"
 			end,
 			Text = function()
-				return if state.Ragdolled() then "Up" else "Fall"
+				return if high()
+					then (if tumbling() then "Up" else "Tumble")
+					elseif state.Ragdolled() then "Up"
+					else "Fall"
 			end,
 			Small = { 0, -69, 60 },
 			Large = { 0, -92, 74 },
@@ -200,7 +223,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			end,
 			Small = { -143, -75, 60 },
 			Large = { -169, -36, 74 },
-			Shown = state.Holding,
+			Shown = holding,
 		},
 		{
 			Name = "Far",
@@ -215,7 +238,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			end,
 			Small = { -143, -143, 60 },
 			Large = { -185, -120, 74 },
-			Shown = state.Holding,
+			Shown = holding,
 		},
 	}
 	local buttons: { GuiObject } = {}
@@ -246,7 +269,9 @@ function Touch.Cluster(state: State.State): GuiObject
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = function()
-			return state.Device() == "Touch" and state.Walking()
+			return state.Device() == "Touch"
+				and (state.Walking() or flight:IsFlying())
+				and not context.Controllers.VehicleController:IsRiding()
 		end,
 		[1] = buttons,
 	})
@@ -300,6 +325,9 @@ function Touch.Row(state: State.State, layoutOrder: number): GuiObject
 			end,
 			function()
 				return slowButton() ~= false
+			end,
+			function()
+				return state.Context.Controllers.GadgetController:IsSlow()
 			end,
 		},
 		{

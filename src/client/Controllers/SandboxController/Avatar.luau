@@ -15,6 +15,7 @@ export type Hooks = {
 	Up: () -> (),
 	Flash: (side: number) -> (),
 	Slam: (at: Vector3) -> (),
+	Aloft: () -> boolean,
 }
 
 export type State = {
@@ -65,6 +66,8 @@ local Avatar = {
 	DownAt = 18,
 	StumbleAt = 4,
 	JumpPower = 24,
+	AirDrag = 0.25,
+	AirGust = 1.5,
 }
 
 local backoff = { 0.5, 1, 2, 4 }
@@ -305,8 +308,9 @@ function Avatar.Down(state: State, velocity: Vector3?, tumble: number?, tell: bo
 			) * 12
 		end
 	end
-	if tumble and tumble > 0 and velocity and velocity.Magnitude > 0.1 then
-		local axis = velocity:Cross(Vector3.yAxis)
+	local heading = velocity or rig.Root.AssemblyLinearVelocity
+	if tumble and tumble > 0 and heading.Magnitude > 0.1 then
+		local axis = heading:Cross(Vector3.yAxis)
 		if axis.Magnitude > 0.01 then
 			rig.Root.AssemblyAngularVelocity = axis.Unit * (1.2 + 2 * tumble)
 		end
@@ -358,7 +362,15 @@ function Avatar.Up(state: State, tell: boolean)
 	local facing = if faceUp then -head else head
 	local yaw = math.atan2(-facing.X, -facing.Z)
 	local height = humanoid.HipHeight + root.Size.Y / 2
-	local spot = standSpot(state, torso.Position - head * (Ragdoll.RiseOffset * rig.Model:GetScale()), height)
+	local aloft = state.Hooks.Aloft()
+	local carry = torso.AssemblyLinearVelocity * 0.35
+	local spot = if aloft
+		then torso.Position
+		else standSpot(
+			state,
+			torso.Position - head * (Ragdoll.RiseOffset * rig.Model:GetScale()),
+			height
+		)
 	ungrip(state)
 	Ragdoll.Set(rig, false)
 	root.CFrame = CFrame.new(spot) * CFrame.Angles(0, yaw, 0)
@@ -366,13 +378,18 @@ function Avatar.Up(state: State, tell: boolean)
 		limb.AssemblyLinearVelocity = Vector3.zero
 		limb.AssemblyAngularVelocity = Vector3.zero
 	end
-	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-	humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-	local track = state.Tracks[if faceUp then "GetUpBack" else "GetUpFront"]
-	if track and track.Length > 0 then
-		track:Play(0.3, 1, track.Length / Avatar.RiseSeconds)
+	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity =
+		if aloft then carry else Vector3.zero, Vector3.zero
+	if aloft then
+		state.RiseUntil = os.clock() + 0.3
+	else
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		local track = state.Tracks[if faceUp then "GetUpBack" else "GetUpFront"]
+		if track and track.Length > 0 then
+			track:Play(0.3, 1, track.Length / Avatar.RiseSeconds)
+		end
+		state.RiseUntil = os.clock() + Avatar.RiseSeconds
 	end
-	state.RiseUntil = os.clock() + Avatar.RiseSeconds
 	if tell then
 		send(state, false)
 	end
@@ -389,7 +406,7 @@ function Avatar.Toggle(state: State)
 	if state.Ragdolled then
 		Avatar.Ask(state)
 	elseif os.clock() >= state.RiseUntil then
-		Avatar.Down(state, nil, nil, true)
+		Avatar.Down(state, nil, if state.Hooks.Aloft() then 1 else nil, true)
 	end
 end
 
@@ -452,13 +469,30 @@ local function thuds(state: State, now: number)
 	end
 end
 
+local function buffet(state: State, dt: number, now: number)
+	for index, limb in state.Limbs do
+		local velocity = limb.AssemblyLinearVelocity
+		local speed = velocity.Magnitude
+		if speed > 30 then
+			local gust = Avatar.AirGust * math.noise(now * 2.5, index * 7.3) * math.min(speed, 300) / speed
+			local slowed = velocity * (1 - Avatar.AirDrag * dt * (1 + gust))
+			limb.AssemblyLinearVelocity = slowed
+			state.Last[index] += slowed - velocity
+		end
+	end
+end
+
 local function downStep(state: State, dt: number, now: number)
 	local rig = state.Rig
 	if not rig then
 		return
 	end
 	local torso = Ragdoll.Torso(rig)
-	Ragdoll.Calm(state.Limbs)
+	local aloft = state.Hooks.Aloft()
+	Ragdoll.Calm(state.Limbs, if aloft then math.huge else nil)
+	if aloft then
+		buffet(state, dt, now)
+	end
 	Ragdoll.Sweep(state.Limbs, dt, state.Params)
 	state.Speed = Feel.Ease(state.Speed, torso.AssemblyLinearVelocity.Magnitude, 1 / 0.4, dt)
 	local still = state.Speed < Avatar.StillSpeed
@@ -470,7 +504,8 @@ local function downStep(state: State, dt: number, now: number)
 	thuds(state, now)
 	local asked = state.Asked
 	if
-		state.Still >= Avatar.AutoUp
+		(asked and state.Hooks.Aloft())
+		or state.Still >= Avatar.AutoUp
 		or (asked and state.Still >= Avatar.AskStill)
 		or (asked and now - state.AskedAt >= Avatar.Wedged and state.Speed < 12)
 	then
@@ -481,6 +516,10 @@ end
 local function fallStep(state: State)
 	local humanoid, root = state.Humanoid, state.Root
 	if not humanoid or not root then
+		return
+	end
+	if state.Hooks.Aloft() then
+		state.Falling, state.FallSpeed = false, 0
 		return
 	end
 	local airborne = humanoid.FloorMaterial == Enum.Material.Air

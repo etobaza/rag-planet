@@ -423,7 +423,7 @@ function GyroCage.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		})
 	end
 
-	control = Controls.Add(context, "Button", Shape.At(model, "Control"), "Spin", "Gyro cage", 0.3, start)
+	control = Controls.Add(context, "Button", Shape.At(model, "Control"), "Spin", "Tumble ring", 0.3, start)
 
 	local function reset()
 		token += 1

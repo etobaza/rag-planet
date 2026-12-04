@@ -10,6 +10,7 @@ local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local Feats = require(script.Feats)
 local Focus = require(script.Focus)
 local Impacts = require(script.Impacts)
 local Neighbors = require(script.Neighbors)
@@ -56,6 +57,11 @@ local function shock(
 	return true
 end
 
+local function mark(player: Player, pilot: Pilot)
+	player:SetAttribute("Walking", pilot.Walking)
+	player:SetAttribute("Flying", pilot.Airborne)
+end
+
 local function embody(player: Player)
 	local pilot = pilots[player]
 	if not pilot or player.Character then
@@ -87,8 +93,8 @@ local function respawn(player: Player)
 		return
 	end
 	pilot.State = Flight.Spawn(player.UserId)
-	pilot.Walking, pilot.Course, pilot.ManualTumble = true, 0, false
-	player:SetAttribute("Walking", true)
+	pilot.Walking, pilot.Airborne, pilot.Course, pilot.ManualTumble, pilot.Power = true, false, 0, false, 0
+	mark(player, pilot)
 	embody(player)
 end
 
@@ -122,7 +128,8 @@ local function loaded(player: Player)
 		State = Flight.Spawn(player.UserId),
 		Input = Vector3.zero,
 		Boost = false,
-		BoostTime = 0,
+		Limit = nil,
+		Power = 0,
 		ManualTumble = false,
 		Recover = false,
 		Course = 0,
@@ -130,9 +137,16 @@ local function loaded(player: Player)
 		Ready = false,
 		ShockAt = 0,
 		Walking = true,
+		Airborne = false,
+		Dive = 0,
+		DiveAt = 0,
+		HandoffAt = 0,
+		LiftAt = 0,
 		Focus = Focus.New(),
+		Feats = Feats.New(services),
 	}
 	player:SetAttribute("Walking", true)
+	player:SetAttribute("Flying", false)
 end
 
 local function releasing(player: Player)
@@ -148,7 +162,7 @@ local function releasing(player: Player)
 	actionLimit:Remove(player)
 end
 
-local function input(player: Player, direction: Vector3, boost: boolean, recover: boolean)
+local function input(player: Player, direction: Vector3, boost: boolean, recover: boolean, gear: number)
 	if not inputLimit:Allow(player) then
 		return
 	end
@@ -159,6 +173,7 @@ local function input(player: Player, direction: Vector3, boost: boolean, recover
 		or typeof(direction) ~= "Vector3"
 		or typeof(boost) ~= "boolean"
 		or typeof(recover) ~= "boolean"
+		or typeof(gear) ~= "number"
 	then
 		return
 	end
@@ -172,10 +187,7 @@ local function input(player: Player, direction: Vector3, boost: boolean, recover
 		task.spawn(embody, player)
 	end
 	pilot.Input, pilot.Boost, pilot.LastInput = direction / math.max(1, length), boost, os.clock()
-	pilot.Recover = recover
-	if not boost or length < 0.05 then
-		pilot.BoostTime = 0
-	end
+	pilot.Recover, pilot.Limit = recover, Planet.DashGears[gear]
 	if length > 0.05 then
 		pilot.Course = 0
 	end
@@ -202,24 +214,62 @@ local function action(player: Player, id: number)
 		end
 		if id == Flight.FlyAction then
 			services.VehicleService:Eject(player)
+			if pilot.Walking and pilot.Ready and not pilot.Airborne then
+				pilot.Airborne, pilot.Course, pilot.Power = true, 0, 0
+				mark(player, pilot)
+			end
+			return
+		end
+		if pilot.Walking then
+			if pilot.Airborne then
+				pilot.Airborne, pilot.Power = false, 0
+				mark(player, pilot)
+			end
+			return
 		end
 		local _, _, _, distance = Flight.District(pilot.State)
-		local grounded = pilot.State.Altitude < Planet.WalkCeiling and distance < Planet.WalkRange
-		pilot.Walking = id == Flight.WalkAction and pilot.Ready and grounded
-		pilot.Course, pilot.ManualTumble, pilot.State.Tumble = 0, false, 0
-		pilot.State.Velocity = Vector3.zero
-		player:SetAttribute("Walking", pilot.Walking)
+		if pilot.Ready and pilot.State.Altitude < Planet.WalkCeiling and distance < Planet.WalkRange then
+			pilot.Walking, pilot.Airborne, pilot.HandoffAt = true, false, os.clock()
+			pilot.Course, pilot.ManualTumble, pilot.State.Tumble, pilot.Power = 0, false, 0, 0
+			pilot.State.Velocity = Vector3.zero
+			mark(player, pilot)
+		end
+	elseif id == Flight.SlamAction then
+		if pilot.Walking and pilot.Airborne then
+			local speed = pilot.Dive
+			local hard = os.clock() - pilot.DiveAt < 0.6 and speed >= Planet.ImpactSpeed * 0.6
+			pilot.Airborne, pilot.Power, pilot.Dive = false, 0, 0
+			mark(player, pilot)
+			if not hard then
+				return
+			end
+			Feats.Landed(player, pilot, speed)
+			if
+				os.clock() >= pilot.ShockAt
+				and shock(player, pilot, pilot.State, 0.8, speed / Planet.BoostSpeed)
+			then
+				services.ProgressService:Stunt(player, "HeroLanding", 1)
+			end
+		end
 	elseif id == Flight.ShockAction then
 		if os.clock() >= pilot.ShockAt and pilot.Ready then
 			shock(player, pilot, pilot.State, 1, 1)
 		end
-	elseif pilot.Walking then
-		return
 	elseif id == Flight.TumbleAction then
+		if pilot.Walking then
+			return
+		end
 		pilot.Course = 0
 		pilot.ManualTumble = pilot.State.Tumble <= 0
 		pilot.State.Tumble = if pilot.ManualTumble then 1 else 0
 	elseif id >= 0 and id <= Flight.Destinations then
+		if pilot.Walking then
+			if id == 0 or not pilot.Ready then
+				return
+			end
+			pilot.Walking, pilot.Airborne = false, true
+			mark(player, pilot)
+		end
 		pilot.Course = id
 		if id > 0 then
 			pilot.ManualTumble, pilot.State.Tumble = false, 0
@@ -229,11 +279,12 @@ end
 
 local function velocity(pilot: Pilot, dt: number): Vector3
 	local state = pilot.State
-	local accelerating = pilot.Boost
-		and pilot.Input.Magnitude > 0.05
-		and pilot.Course == 0
-		and state.Tumble <= 0
-	pilot.BoostTime = if accelerating then math.min(pilot.BoostTime + dt, Planet.BoostRampSeconds * 8) else 0
+	pilot.Power = Flight.Charge(
+		pilot.Power,
+		pilot.Boost and pilot.Input.Magnitude > 0.05 and pilot.Course == 0 and state.Tumble <= 0,
+		dt,
+		pilot.Limit
+	)
 	if state.Tumble > 0 then
 		if pilot.ManualTumble and not pilot.Recover then
 			state.Tumble = 1
@@ -248,7 +299,7 @@ local function velocity(pilot: Pilot, dt: number): Vector3
 		return state.Velocity * math.exp(-dt * 0.018 * atmosphere) - Vector3.yAxis * (gravity * dt)
 	end
 	if pilot.Course == 0 then
-		return Flight.Thrust(state, pilot.Input, pilot.Boost, pilot.BoostTime, dt)
+		return Flight.Thrust(state, pilot.Input, pilot.Power, dt)
 	end
 	local target, arrived = Flight.Course(state, pilot.Course)
 	if arrived then
@@ -268,14 +319,74 @@ local function walk(player: Player, pilot: Pilot, dt: number)
 	local scale = Planet.SurfaceScale
 	local goal = Vector3.new(root.Position.X, root.Position.Y - Planet.RenderHeight, root.Position.Z) / scale
 	local delta = goal - Vector3.new(east, state.Altitude, south)
-	local limit = Planet.BoostSpeed * dt
-	if delta.Magnitude > limit then
-		delta = delta.Unit * limit
+	local airborne = pilot.Airborne
+	if airborne and os.clock() - pilot.HandoffAt < 1.5 and delta.Magnitude > 80 then
+		Flight.Advance(state, state.Velocity, dt)
+		return
+	end
+	local cap = if airborne
+		then Flight.DashSpeed(state.Altitude, math.min(1, pilot.Power + 0.25)) * 1.3 + 30
+		else Planet.BoostSpeed
+	if delta.Magnitude > cap * dt then
+		delta = delta.Unit * cap * dt
 	end
 	state.Velocity = delta / dt
+	if airborne then
+		local now = os.clock()
+		local moving = root.AssemblyLinearVelocity / scale
+		local fall = -moving.Y
+		if fall >= pilot.Dive or now - pilot.DiveAt > 0.5 then
+			pilot.Dive, pilot.DiveAt = fall, now
+		end
+		if delta.Magnitude > 0 and moving.Magnitude >= Planet.ImpactSpeed then
+			local hit, crushed = Impacts.Sweep(state, dt, ruins)
+			if crushed > 0 then
+				Feats.Smash(player, pilot, crushed)
+			end
+			if
+				hit
+				and crushed > 0
+				and moving.Magnitude > Planet.BoostSpeed * 0.65
+				and now >= pilot.ShockAt
+			then
+				local contact = table.clone(state)
+				Flight.Advance(contact, state.Velocity, dt * hit)
+				shock(player, pilot, contact, 0.74, moving.Magnitude / Planet.BoostSpeed)
+			end
+		end
+	end
 	state.Latitude, state.Longitude =
 		Geodesy.Offset(state.Latitude, state.Longitude, delta.X, -delta.Z, Planet.Radius)
-	state.Altitude = math.clamp(state.Altitude + delta.Y, Planet.SeaFloor, Planet.WalkCeiling)
+	state.Altitude = math.clamp(
+		state.Altitude + delta.Y,
+		Planet.SeaFloor,
+		if airborne then Planet.MaxAltitude else Planet.WalkCeiling
+	)
+end
+
+local function handoff(player: Player, pilot: Pilot)
+	if not pilot.Ready or not pilot.Airborne then
+		return
+	end
+	local state = pilot.State
+	if pilot.Walking then
+		local _, _, _, distance = Flight.District(state)
+		if state.Altitude > Planet.WalkCeiling or distance > Planet.WalkRange then
+			pilot.Walking, pilot.LiftAt = false, os.clock()
+			mark(player, pilot)
+		end
+	elseif
+		pilot.Course == 0
+		and state.Altitude < Planet.AirCeiling
+		and os.clock() - pilot.LiftAt >= Planet.LiftSeconds
+	then
+		local _, _, _, distance = Flight.District(state)
+		if distance < Planet.WalkRange - 500 then
+			pilot.Walking, pilot.HandoffAt = true, os.clock()
+			pilot.ManualTumble, state.Tumble = false, 0
+			mark(player, pilot)
+		end
+	end
 end
 
 local function step(player: Player, pilot: Pilot, dt: number)
@@ -284,6 +395,9 @@ local function step(player: Player, pilot: Pilot, dt: number)
 	local hit, crushed = Impacts.Sweep(state, dt, ruins)
 	if hit then
 		pilot.Course = 0
+		if crushed > 0 then
+			Feats.Smash(player, pilot, crushed)
+		end
 		if crushed == 0 then
 			Flight.Advance(state, state.Velocity, math.max(0, dt * hit - 0.002))
 			state.Velocity = state.Velocity * -0.16 + Vector3.yAxis * 5
@@ -304,18 +418,14 @@ local function step(player: Player, pilot: Pilot, dt: number)
 		state.Velocity *= Vector3.new(1, 0, 1)
 	end
 	if nextAltitude < state.Altitude then
-		if state.Velocity.Y < -Planet.ImpactSpeed then
-			if
-				os.clock() >= pilot.ShockAt
-				and shock(player, pilot, state, 0.8, -state.Velocity.Y / Planet.BoostSpeed)
-			then
+		local fall = -state.Velocity.Y
+		if fall > Planet.ImpactSpeed then
+			Feats.Landed(player, pilot, fall)
+			if os.clock() >= pilot.ShockAt and shock(player, pilot, state, 0.8, fall / Planet.BoostSpeed) then
 				services.ProgressService:Stunt(player, "HeroLanding", 1)
 			end
-			state.Tumble = 1.3
-			state.Velocity *= Vector3.new(0.98, -0.22, 0.98)
-		else
-			state.Velocity *= Vector3.new(1, 0, 1)
 		end
+		state.Velocity *= Vector3.new(1, 0, 1)
 	end
 end
 
@@ -360,19 +470,35 @@ function FlightService.Start(_self: any)
 			end
 			for _ = 1, steps do
 				if pilot.Walking then
+					if pilot.Airborne then
+						pilot.Power = Flight.Charge(pilot.Power, pilot.Boost, Planet.PhysicsStep, pilot.Limit)
+					end
 					walk(player, pilot, Planet.PhysicsStep)
 				else
 					step(player, pilot, Planet.PhysicsStep)
 				end
+				if pilot.Airborne and pilot.Ready then
+					Feats.Step(player, pilot, Planet.PhysicsStep)
+				end
 			end
+			handoff(player, pilot)
 			if pilot.Ready then
-				local _, at = render(pilot.State)
+				local state = pilot.State
+				local _, east, south, distance = Flight.District(state)
+				local scale = Planet.SurfaceScale
 				Focus.Step(
 					player,
 					pilot.Focus,
-					at,
+					if pilot.Walking
+						then Vector3.new(
+							east * scale,
+							Planet.RenderHeight + state.Altitude * scale,
+							south * scale
+						)
+						else Flight.Anchor(east, south, distance, state.Altitude),
 					pilot.State.Velocity,
-					pilot.Walking,
+					pilot.Walking and not pilot.Airborne,
+					pilot.Walking and pilot.Airborne,
 					dt,
 					Standins.Content,
 					Standins.Pending(player)
@@ -390,9 +516,12 @@ function FlightService.Start(_self: any)
 					s.Altitude,
 					s.Velocity,
 					s.Tumble,
-					if pilot.Walking then Flight.WalkCourse else pilot.Course,
+					if not pilot.Walking
+						then pilot.Course
+						elseif pilot.Airborne then Flight.AirCourse
+						else Flight.WalkCourse,
 					workspace:GetServerTimeNow() - accumulator,
-					pilot.BoostTime
+					pilot.Power
 				)
 			end
 		end
@@ -424,7 +553,7 @@ end
 function FlightService.Pilots(_self: any): { { Position: Vector3, Velocity: Vector3 } }
 	local list = {}
 	for _, pilot in pilots do
-		if pilot.Ready and not pilot.Walking then
+		if pilot.Ready and (pilot.Airborne or not pilot.Walking) then
 			local city, position = render(pilot.State)
 			if city == 1 then
 				table.insert(

@@ -17,6 +17,8 @@ export type Reward = {
 export type Milestone = { Kos: number, Reward: Reward }
 export type Test = { Id: string, Tier: number, Stunt: string, Goal: number, Tool: string?, Text: string }
 export type Stunt = { Name: string, Mode: "Add" | "Max", Best: boolean, Points: number }
+export type Feat = { Name: string, Text: string, Tier: number, Points: number, Stunt: string? }
+export type FeatStep = { At: number, Feat: string }
 export type Setting = {
 	Name: string,
 	Kind: "Bool" | "Number" | "Choice" | "Color",
@@ -28,7 +30,7 @@ export type Setting = {
 }
 export type Event = { Key: string, Tier: number, Phobia: string? }
 export type Title = { Key: string, Name: string }
-export type Skin = { Key: string, Color: Color3 }
+export type Skin = { Key: string, Name: string, Color: Color3 }
 export type Gift = { Minutes: number, Reward: Reward }
 
 local unlocks: { [string]: number } = {
@@ -171,7 +173,7 @@ local titles: { Title } = {
 	{ Key = "Trainee", Name = "Trainee" },
 	{ Key = "Cadet", Name = "Cadet" },
 	{ Key = "Sidekick", Name = "Sidekick" },
-	{ Key = "CrashTester", Name = "Crash Tester" },
+	{ Key = "CrashTester", Name = "Thrill Seeker" },
 	{ Key = "StuntDouble", Name = "Stunt Double" },
 	{ Key = "StreetPatrol", Name = "Street Patrol" },
 	{ Key = "RescueRanger", Name = "Rescue Ranger" },
@@ -187,28 +189,28 @@ local titles: { Title } = {
 	{ Key = "MythicHero", Name = "Mythic Hero" },
 	{ Key = "ReachIcon", Name = "Hudson Reach Icon" },
 	{ Key = "Regular", Name = "Park Regular" },
-	{ Key = "Veteran", Name = "Veteran Tester" },
+	{ Key = "Veteran", Name = "Veteran Hero" },
 	{ Key = "HallOfFame", Name = "Hall of Fame" },
 }
 
 local skins: { Skin } = {
-	{ Key = "Sand", Color = Color3.fromRGB(190, 165, 125) },
-	{ Key = "SteelBlue", Color = Color3.fromRGB(62, 112, 186) },
-	{ Key = "Frost", Color = Color3.fromRGB(226, 234, 240) },
-	{ Key = "Night", Color = Color3.fromRGB(44, 46, 54) },
-	{ Key = "Teal", Color = Color3.fromRGB(40, 120, 130) },
-	{ Key = "Mint", Color = Color3.fromRGB(150, 215, 185) },
-	{ Key = "Lavender", Color = Color3.fromRGB(160, 150, 190) },
-	{ Key = "Sky", Color = Color3.fromRGB(130, 190, 235) },
-	{ Key = "Copper", Color = Color3.fromRGB(150, 105, 70) },
-	{ Key = "Plum", Color = Color3.fromRGB(110, 70, 140) },
-	{ Key = "Ocean", Color = Color3.fromRGB(30, 80, 130) },
-	{ Key = "Olive", Color = Color3.fromRGB(112, 122, 66) },
-	{ Key = "Chrome", Color = Color3.fromRGB(180, 186, 194) },
-	{ Key = "Ash", Color = Color3.fromRGB(120, 124, 130) },
-	{ Key = "Sage", Color = Color3.fromRGB(140, 160, 120) },
-	{ Key = "LabGreen", Color = Color3.fromRGB(86, 150, 110) },
-	{ Key = "Gold", Color = Color3.fromRGB(214, 170, 70) },
+	{ Key = "Sand", Name = "Sand", Color = Color3.fromRGB(190, 165, 125) },
+	{ Key = "SteelBlue", Name = "Cobalt", Color = Color3.fromRGB(62, 112, 186) },
+	{ Key = "Frost", Name = "Frost", Color = Color3.fromRGB(226, 234, 240) },
+	{ Key = "Night", Name = "Night", Color = Color3.fromRGB(44, 46, 54) },
+	{ Key = "Teal", Name = "Teal", Color = Color3.fromRGB(40, 120, 130) },
+	{ Key = "Mint", Name = "Mint", Color = Color3.fromRGB(150, 215, 185) },
+	{ Key = "Lavender", Name = "Lavender", Color = Color3.fromRGB(160, 150, 190) },
+	{ Key = "Sky", Name = "Sky", Color = Color3.fromRGB(130, 190, 235) },
+	{ Key = "Copper", Name = "Copper", Color = Color3.fromRGB(150, 105, 70) },
+	{ Key = "Plum", Name = "Plum", Color = Color3.fromRGB(110, 70, 140) },
+	{ Key = "Ocean", Name = "Ocean", Color = Color3.fromRGB(30, 80, 130) },
+	{ Key = "Olive", Name = "Olive", Color = Color3.fromRGB(112, 122, 66) },
+	{ Key = "Chrome", Name = "Chrome", Color = Color3.fromRGB(180, 186, 194) },
+	{ Key = "Ash", Name = "Ash", Color = Color3.fromRGB(120, 124, 130) },
+	{ Key = "Sage", Name = "Sage", Color = Color3.fromRGB(140, 160, 120) },
+	{ Key = "LabGreen", Name = "Emerald", Color = Color3.fromRGB(86, 150, 110) },
+	{ Key = "Gold", Name = "Gold", Color = Color3.fromRGB(214, 170, 70) },
 }
 
 local events: { Event } = {
@@ -417,6 +419,13 @@ local stunts: { Stunt } = {
 	stunt("SmashThrough", "Add", false, 0),
 	stunt("Ferry", "Add", false, 0),
 	stunt("HeroLanding", "Add", false, 0),
+	stunt("SonicBoom", "Add", false, 0),
+	stunt("Fireball", "Add", false, 0),
+	stunt("Orbit", "Add", false, 0),
+	stunt("TopSpeed", "Max", true, 0),
+	stunt("WaveSkim", "Max", true, 0),
+	stunt("GroundRip", "Max", true, 0),
+	stunt("Smash", "Max", true, 0),
 	stunt("Event", "Add", false, 0),
 }
 for _, event in events do
@@ -430,20 +439,58 @@ for index, entry in stunts do
 	stuntIndex[entry.Name] = index
 end
 
+local function feat(name: string, text: string, tier: number, points: number, counts: string?): Feat
+	return table.freeze({ Name = name, Text = text, Tier = tier, Points = points, Stunt = counts })
+end
+
+local feats: { Feat } = {
+	feat("SonicBoom", "SONIC BOOM", 1, 150, "SonicBoom"),
+	feat("Hypersonic", "HYPERSONIC", 2, 300),
+	feat("Fireball", "FIREBALL", 3, 500, "Fireball"),
+	feat("WaveSkimmer", "WAVE SKIMMER", 1, 120),
+	feat("WaveRider", "WAVE RIDER", 2, 250),
+	feat("TidalRun", "TIDAL RUN", 3, 500),
+	feat("GroundRipper", "GROUND RIPPER", 1, 120),
+	feat("EarthSplitter", "EARTH SPLITTER", 2, 250),
+	feat("FaultLine", "FAULT LINE", 3, 500),
+	feat("Wrecker", "WRECKING BALL", 1, 150),
+	feat("Demolition", "DEMOLITION", 2, 300),
+	feat("CityWrecker", "CITY WRECKER", 3, 600),
+	feat("HeroLanding", "HERO LANDING", 1, 100),
+	feat("SuperLanding", "SUPERHERO LANDING", 2, 250),
+	feat("MeteorStrike", "METEOR STRIKE", 3, 500),
+	feat("Orbit", "ORBIT", 3, 500, "Orbit"),
+}
+
+local featByName: { [string]: Feat } = {}
+local featIndex: { [string]: number } = {}
+for index, entry in feats do
+	featByName[entry.Name] = entry
+	featIndex[entry.Name] = index
+end
+
+local function ladder(rows: { { any } }): { FeatStep }
+	local list: { FeatStep } = {}
+	for _, row in rows do
+		table.insert(list, table.freeze({ At = row[1], Feat = row[2] }))
+	end
+	return table.freeze(list)
+end
+
 local testRows: { { any } } = {
-	{ "Launch100", 1, "Launch", 100, nil, "Launch a dummy 100 studs" },
-	{ "Kos5", 1, "Ko", 5, nil, "Knock out 5 dummies" },
-	{ "Throws3", 1, "Throw", 3, nil, "Throw 3 dummies" },
+	{ "Launch100", 1, "Launch", 100, nil, "Fling a dummy 100 studs" },
+	{ "Kos5", 1, "Ko", 5, nil, "Score 5 knockouts" },
+	{ "Throws3", 1, "Throw", 3, nil, "Toss 3 dummies" },
 	{ "Revives2", 1, "Revive", 2, nil, "Revive 2 dummies" },
 	{ "Fan1", 1, "Fan", 1, nil, "Blow a dummy through the big fan" },
-	{ "Rocket1", 1, "RocketRide", 1, nil, "Send a dummy up on the rocket" },
+	{ "Rocket1", 1, "RocketRide", 1, nil, "Strap a dummy to the rocket" },
 	{ "Scans3", 1, "Scan", 3, nil, "Scan 3 dummies" },
 	{ "Catch1", 1, "Catch", 1, nil, "Catch a falling dummy" },
 	{ "Rescues2", 1, "Rescue", 2, nil, "Rescue 2 dummies in trouble" },
-	{ "Launch200", 2, "Launch", 200, nil, "Launch a dummy 200 studs" },
-	{ "Bones5", 2, "Bones", 5, nil, "Break 5 bones in one fall" },
-	{ "Kos15", 2, "Ko", 15, nil, "Knock out 15 dummies" },
-	{ "AxeLimbs3", 2, "AxeLimb", 3, "FireAxe", "Take off 3 limbs with the fire axe" },
+	{ "Launch200", 2, "Launch", 200, nil, "Fling a dummy 200 studs" },
+	{ "Bones5", 2, "Bones", 5, nil, "Snap 5 bones in a single fall" },
+	{ "Kos15", 2, "Ko", 15, nil, "Score 15 knockouts" },
+	{ "AxeLimbs3", 2, "AxeLimb", 3, "FireAxe", "Chop 3 limbs off with the fire axe" },
 	{ "GrenadeKos3", 2, "KoGrenade", 3, "Grenade", "Knock out 3 dummies with grenades" },
 	{ "Heart1", 2, "Heart", 1, "Defibrillator", "Restart a stopped heart" },
 	{ "HomeRuns3", 2, "HomeRun", 3, "Bat", "Hit 3 home runs with the bat" },
@@ -452,16 +499,16 @@ local testRows: { { any } } = {
 	{ "Tower1", 2, "TowerDrop", 1, nil, "Drop a dummy off the high tower" },
 	{ "Alive3", 2, "Alive", 3, nil, "Land 3 big stunts with the dummy alive" },
 	{ "Crowd5", 2, "Crowd", 5, nil, "Pull off a stunt with 5 dummies watching" },
-	{ "Launch400", 3, "Launch", 400, nil, "Launch a dummy 400 studs" },
-	{ "Bones10", 3, "Bones", 10, nil, "Break 10 bones in one fall" },
-	{ "Kos40", 3, "Ko", 40, nil, "Knock out 40 dummies" },
-	{ "Chain4", 3, "Chain", 4, nil, "Knock out 4 dummies in one blast" },
-	{ "Height150", 3, "Height", 150, nil, "Send a dummy 150 studs high" },
+	{ "Launch400", 3, "Launch", 400, nil, "Fling a dummy 400 studs" },
+	{ "Bones10", 3, "Bones", 10, nil, "Snap 10 bones in a single fall" },
+	{ "Kos40", 3, "Ko", 40, nil, "Score 40 knockouts" },
+	{ "Chain4", 3, "Chain", 4, nil, "Score 4 knockouts with one explosion" },
+	{ "Height150", 3, "Height", 150, nil, "Launch a dummy 150 studs straight up" },
 	{ "Hearts3", 3, "Heart", 3, "Defibrillator", "Restart 3 stopped hearts" },
 	{ "BowPins2", 3, "BowPin", 2, "Bow", "Pin 2 dummies to a wall with arrows" },
 	{ "HarpoonPulls2", 3, "HarpoonPull", 2, "Harpoon", "Reel in 2 dummies with the harpoon" },
-	{ "Portal1", 3, "Portal", 1, "PortalGun", "Send a dummy through a portal" },
-	{ "Giant1", 3, "Giant", 1, "GrowthRay", "Grow a dummy into a giant" },
+	{ "Portal1", 3, "Portal", 1, "PortalGun", "Toss a dummy through a portal" },
+	{ "Giant1", 3, "Giant", 1, "GrowthRay", "Supersize a dummy into a giant" },
 	{ "Shatter2", 3, "Shatter", 2, "FreezeRay", "Shatter 2 frozen dummies" },
 	{ "Fling2000", 3, "FlingFlight", 2000, nil, "Fling a dummy 2,000 studs while flying" },
 	{ "Juggle5", 3, "Juggle", 5, nil, "Juggle a dummy 5 times in the air" },
@@ -701,6 +748,49 @@ return table.freeze({
 		Facing = 0.5,
 	}),
 	ComboGap = 0.6,
+	Feats = table.freeze(feats),
+	FeatByName = table.freeze(featByName),
+	FeatIndex = table.freeze(featIndex),
+	FeatRules = table.freeze({
+		ComboGap = 4,
+		ComboStep = 0.25,
+		ComboMax = 3,
+		SpeedSlack = 1.1,
+		SpeedMargin = 10,
+		BoomMach = 1,
+		BoomPower = 0.2,
+		BoomRearm = 0.8,
+		BoomCooldown = 6,
+		HyperMach = 5,
+		HyperPower = 0.55,
+		HyperRearm = 3,
+		HyperCooldown = 12,
+		FirePower = 0.85,
+		FireMach = 3,
+		FireSeconds = 1.5,
+		FireRearm = 0.5,
+		FireCooldown = 15,
+		TopSpeedMach = 1,
+		LowCeiling = 12,
+		LowHeight = 10,
+		LowDepth = 3,
+		LowSpeed = 150,
+		LowGrace = 0.6,
+		LowCooldown = 8,
+		Sea = ladder({ { 1.5, "WaveSkimmer" }, { 4, "WaveRider" }, { 8, "TidalRun" } }),
+		Ground = ladder({ { 1.5, "GroundRipper" }, { 4, "EarthSplitter" }, { 8, "FaultLine" } }),
+		SmashGap = 2.5,
+		Smash = ladder({ { 5, "Wrecker" }, { 15, "Demolition" }, { 40, "CityWrecker" } }),
+		SmashRepeat = 40,
+		Landing = ladder({ { 50, "HeroLanding" }, { 250, "SuperLanding" }, { 900, "MeteorStrike" } }),
+		LandingCooldown = 4,
+		FallWindow = 0.5,
+		FallSlack = 1.25,
+		FallMargin = 25,
+		OrbitShare = 0.97,
+		OrbitRearm = 20000,
+		OrbitCooldown = 120,
+	}),
 	HazardStunts = table.freeze({
 		Lava = "Lava",
 		Quicksand = "Quicksand",
@@ -760,9 +850,16 @@ return table.freeze({
 		Refresh = 120,
 		Push = 300,
 		Size = 10,
-		FlingThrottle = 60,
+		Early = 60,
 		Reserve = 6,
 		Names = table.freeze({ "Time", "VipTime", "Kos", "VipKos", "FlingWeek" }),
+		World = table.freeze({
+			Kos = table.freeze({ "Kos" }),
+			Score = table.freeze({ "Stats", "Score" }),
+			Chain = table.freeze({ "Stunts", "Bests", "Chain" }),
+			Bones = table.freeze({ "Stunts", "Bests", "Bones" }),
+		}),
+		WorldSize = 100,
 	}),
 	Actions = table.freeze({
 		Daily = 1,

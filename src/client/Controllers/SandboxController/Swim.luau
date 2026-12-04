@@ -127,6 +127,7 @@ function Swim.Bind(character: Model, humanoid: Humanoid, root: BasePart, walking
 			and not root.Anchored
 			and state ~= Enum.HumanoidStateType.Climbing
 			and state ~= Enum.HumanoidStateType.Physics
+			and state ~= Enum.HumanoidStateType.Flying
 		local input = humanoid.MoveDirection
 		force.Enabled = on
 		animate(on, input.Magnitude > 0.1)

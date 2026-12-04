@@ -90,6 +90,9 @@ local function HitCard(props: Props): GuiObject
 	local function wide(): boolean
 		return not props.Narrow()
 	end
+	local function edge(): UDim
+		return UDim.new(0, if wide() then 10 else 8)
+	end
 	local gridLines: { GuiObject } = {}
 	for index = 1, 7 do
 		table.insert(
@@ -126,26 +129,25 @@ local function HitCard(props: Props): GuiObject
 				Transparency = NumberSequence.new(0, 0.18),
 			}),
 			create("UIPadding")({
-				PaddingLeft = UDim.new(0, 10),
-				PaddingRight = UDim.new(0, 12),
-				PaddingTop = UDim.new(0, 10),
-				PaddingBottom = UDim.new(0, 10),
+				PaddingLeft = edge,
+				PaddingRight = function()
+					return UDim.new(0, if wide() then 12 else 10)
+				end,
+				PaddingTop = edge,
+				PaddingBottom = edge,
 			}),
 			create("UIListLayout")({
-				FillDirection = function()
-					return if wide() then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
-				end,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				FillDirection = Enum.FillDirection.Horizontal,
 				VerticalAlignment = Enum.VerticalAlignment.Center,
 				Padding = function()
-					return UDim.new(0, if wide() then 12 else 4)
+					return UDim.new(0, if wide() then 12 else 10)
 				end,
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 			create("Frame")({
 				Name = "Figure",
 				Size = function()
-					return if wide() then UDim2.fromOffset(132, 150) else UDim2.fromOffset(96, 108)
+					return if wide() then UDim2.fromOffset(132, 150) else UDim2.fromOffset(56, 62)
 				end,
 				BackgroundTransparency = 1,
 				LayoutOrder = 1,
@@ -174,7 +176,7 @@ local function HitCard(props: Props): GuiObject
 			create("Frame")({
 				Name = "Info",
 				Size = function()
-					return UDim2.fromOffset(if wide() then 176 else 118, 0)
+					return UDim2.fromOffset(if wide() then 176 else 132, 0)
 				end,
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1,
@@ -182,11 +184,6 @@ local function HitCard(props: Props): GuiObject
 				[1] = {
 					create("UIListLayout")({
 						Padding = UDim.new(0, 2),
-						HorizontalAlignment = function()
-							return if wide()
-								then Enum.HorizontalAlignment.Left
-								else Enum.HorizontalAlignment.Center
-						end,
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
 					Label({
@@ -240,11 +237,6 @@ local function HitCard(props: Props): GuiObject
 						[1] = {
 							create("UIListLayout")({
 								FillDirection = Enum.FillDirection.Horizontal,
-								HorizontalAlignment = function()
-									return if wide()
-										then Enum.HorizontalAlignment.Left
-										else Enum.HorizontalAlignment.Center
-								end,
 								VerticalAlignment = Enum.VerticalAlignment.Center,
 								Padding = UDim.new(0, 4),
 								SortOrder = Enum.SortOrder.LayoutOrder,

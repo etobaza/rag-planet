@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Joints = require(ReplicatedStorage.Sandbox.Joints)
 local Stance = require(ReplicatedStorage.Sandbox.Stance)
@@ -32,9 +33,11 @@ type Action = {
 export type Rig = {
 	Character: Model,
 	Humanoid: Humanoid,
+	Owner: Player?,
 	Root: BasePart,
 	Torso: BasePart,
 	Local: boolean,
+	Air: number,
 	RootMotor: Joints.Joint,
 	Waist: Joints.Joint,
 	Neck: Joints.Joint,
@@ -84,6 +87,7 @@ local Posture = {
 	WaistPitch = math.rad(28),
 	NeckUp = math.rad(50),
 	NeckDown = math.rad(45),
+	FlyNeckYaw = math.rad(20),
 	ArmYaw = math.rad(70),
 	ArmPitch = math.rad(57),
 	FadeRate = 9,
@@ -328,9 +332,11 @@ function Posture.Bind(state: State, character: Model, mine: boolean): Rig?
 	local rig: Rig = {
 		Character = character,
 		Humanoid = humanoid,
+		Owner = Players:GetPlayerFromCharacter(character),
 		Root = root,
 		Torso = waist.Part1,
 		Local = mine,
+		Air = 0,
 		RootMotor = rootMotor,
 		Waist = waist,
 		Neck = neck,
@@ -545,6 +551,12 @@ local function allowed(rig: Rig, now: number): boolean
 		and not blocked[humanoid:GetState()]
 end
 
+local function aloft(rig: Rig): boolean
+	local owner = rig.Owner
+	return rig.Humanoid:GetState() == Enum.HumanoidStateType.Flying
+		or (owner ~= nil and owner:GetAttribute("Flying") == true)
+end
+
 local function advance(rig: Rig, dt: number, now: number)
 	local action = rig.Action
 	if not action or now < rig.FrozenUntil then
@@ -618,10 +630,14 @@ local function torso(rig: Rig, look: number): (CFrame, number, number)
 	local behind = math.clamp((math.rad(165) - math.abs(rig.Yaw)) / math.rad(45), 0, 1)
 	local free = rig.Class == "Grab"
 	local share = if free then 0.36 else 0.5
-	local waistYaw = math.clamp(rig.Yaw * share, -Posture.WaistYaw, Posture.WaistYaw) * behind + rig.Turn
-	local waistPitch = math.clamp(rig.Pitch * 0.45, -Posture.WaistPitch, Posture.WaistPitch) - rig.Lean
-	local neckYaw = math.clamp(rig.Yaw * behind - waistYaw, -Posture.NeckYaw, Posture.NeckYaw)
-	local neckPitch = math.clamp(rig.Pitch - waistPitch, -Posture.NeckDown, Posture.NeckUp)
+	local ground = 1 - rig.Air
+	local waistYaw = (math.clamp(rig.Yaw * share, -Posture.WaistYaw, Posture.WaistYaw) * behind + rig.Turn)
+		* ground
+	local waistPitch = (math.clamp(rig.Pitch * 0.45, -Posture.WaistPitch, Posture.WaistPitch) - rig.Lean)
+		* ground
+	local neckLimit = Posture.NeckYaw + (Posture.FlyNeckYaw - Posture.NeckYaw) * rig.Air
+	local neckYaw = math.clamp(rig.Yaw * behind - waistYaw, -neckLimit, neckLimit)
+	local neckPitch = math.clamp(rig.Pitch - waistPitch, -Posture.NeckDown, Posture.NeckUp) * ground
 	local waist, neck, rootMotor = rig.Waist, rig.Neck, rig.RootMotor
 	local waistBase, neckBase = base(rig, waist), base(rig, neck)
 	local waistFinal = waistBase
@@ -726,6 +742,7 @@ function Posture.Update(rig: Rig, dt: number, now: number)
 	rig.Yaw = (rig.Yaw + delta * (1 - math.exp(-rate * dt)) + math.pi) % (2 * math.pi) - math.pi
 	rig.Pitch = ease(rig.Pitch, pitch, rate, dt)
 	rig.Look = ease(rig.Look, if ok then 1 else 0, Posture.FadeRate, dt)
+	rig.Air = ease(rig.Air, if aloft(rig) then 1 else 0, 8, dt)
 	if idle(rig) then
 		rest(rig)
 		return

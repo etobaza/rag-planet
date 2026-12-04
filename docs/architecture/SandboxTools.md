@@ -27,7 +27,7 @@ The melee, gun, throw, launcher and explosive tool families of the [Ragdoll sand
 - The held tool is a character child `HeldTool` (tag `HeldTool`, attribute `Tool`) welded to `RightHand.RightGripAttachment`.
 - Player attribute `Gold`, set by the owner of the VIP pass and the gold setting, gilds held models.
 - Humanoid attribute `ToolSpeed` is the client-set walk multiplier for tool weight, melee charge and bow draw; the walker multiplies it in.
-- Client-only player attribute `Scoped` is true while the sniper is at least 60% zoomed, for the HUD scope overlay.
+- Client-only player attribute `Scoped` is true while the sniper is at least 60% zoomed: the HUD scope overlay shows, the crosshair lines hide and the camera glides to first person (`Camera.Scope`), back out on release unless the player was already zoomed in.
 - `workspace.Sandbox.Charges` holds placed explosives (model attributes `Charge`, `Owner`, `Arms`, `Ends`), `Zones` fire pools and gas clouds, `Lines` harpoon ropes. A pinned dummy has attribute `Pinned`; pin sockets are tagged `StuckPin`.
 - Player tool poses use no clips. The local upper body aims at the point under the cursor (`Aim.Focus`), kept at least `FocusAhead` studs in front of the character so a cursor over the hotbar still turns it.
 - Character attributes `Aim` (Vector2 pitch, yaw in degrees, set by the server from `AvatarAim`) and `Act` (counter bumped on each accepted `ToolFire`, and on Hand/Medic hits) let other clients pose remote players. Held models are scaled by `Sandbox.HeldScale`. Sound keys are under `Hit`, `Gun`, `Gadget`, `Blast`, `World` and `UI` in the family modules; missing clips and keys are skipped.

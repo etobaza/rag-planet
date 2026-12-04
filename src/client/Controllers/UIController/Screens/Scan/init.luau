@@ -71,7 +71,8 @@ local briefSeconds = 4
 local hitWait = 1
 local hitLead = 0.3
 local cardWide = Vector2.new(360, 172)
-local cardNarrow = Vector2.new(140, 184)
+local cardNarrow = Vector2.new(226, 82)
+local flyButton = 66
 
 local function toneColor(tone: string): Color3
 	return if tone == "Good" then monitor.Green elseif tone == "Warn" then monitor.Amber else monitor.Orange
@@ -857,15 +858,15 @@ local Scan: Types.Screen = {
 				create("Frame")({
 					Name = "Brief",
 					AnchorPoint = function()
-						return if narrow() then Vector2.new(0.5, 0) else Vector2.new(1, 0.5)
+						return if narrow() then Vector2.new(1, 0) else Vector2.new(1, 0.5)
 					end,
 					Position = function()
 						local hide = 1 - cardShown()
 						local size = cardSize()
 						if narrow() then
 							return UDim2.new(
-								0.5,
-								0,
+								1,
+								-Theme.Spacing.Medium - (flyButton + Theme.Spacing.Small) * context.Scale(),
 								0,
 								Theme.Spacing.Small
 									- hide * (size.Y + Theme.Spacing.Small + Theme.SafeAreaBleed)

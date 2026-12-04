@@ -3,11 +3,12 @@
 ## Owns
 
 - `blender/Playground/Tools`: the procedural Blender kit; one spec module per batch in `batches/`, `build_all.py` builds every batch in parallel, runs QA, merges the generated master `blender/Playground/Source/Playground.blend` with its data `Playground.json`, then writes the Luau data.
-- `blender/Playground/Source/Tripo`: stored Tripo P2.0 GLBs that a batch imports, voxel-remeshes, decimates and cuts at build time (`benches.py`).
+- `blender/Playground/Source/Tripo`: stored Tripo P2.0 GLBs that a batch imports, voxel-remeshes, decimates and cuts at build time (`benches.py`). `Tools/tripo_albedo.py` also bakes a GLB's texture onto the reduced or profile-rebuilt mesh as a `<Name>Albedo` atlas in `assets/images/Playground` (`Leaderboard`, `DisplayStand`).
 - `tools/blender/propkit.py`: shared primitives, Manifold union and cut, mesh cleanup, the QA hook and batch previews.
 - `src/shared/Sandbox/PlaygroundKit.luau`: generated per-model data (part material, colour, collide mode, centre, pivot, axis, range, markers, collision boxes, hole, depth, breakable), checked by `tests/PlaygroundKit.luau`.
 - `src/server/Services/PlaygroundService/Kit.luau`: `Spawn`, `Has`, `Info` and `Preload` for kit models.
 - `src/client/Controllers/PlaygroundController/Far.luau`: the far form. Settled playground MeshParts are merged on the client into a few baked meshes per texture and material, drawn in place of the real parts once the camera leaves the park. Distances and budgets are `Far` in `src/shared/Config/Sandbox.luau`.
+- `src/client/Controllers/PlaygroundController/Shadows.luau`: nearby-only shadows. A kit shadow caster casts only within its reach of the camera (`Shadows` in the same config: reach grows with part size, with a leave margin). The far form feeds it its parts and its movement poll; `PlaygroundController:ShadowStats()` reports casters and how many are off.
 
 ## Outside the code
 
@@ -28,6 +29,8 @@
 - Kit models, stand-ins and the base are `Persistent`: the playground itself never streams, so crossing the park at speed loads nothing of it. Dummies, vehicles and animals still stream.
 - The far form bakes only parts that are opaque, rooted in an anchored assembly and free of decals and SurfaceAppearance; every other part stays real at any distance. A baked part that moves, resizes, turns transparent, is unanchored or removed breaks its batch back into real parts (transparency, anchoring and removal the same frame), and is baked again once it rests.
 - The far form hides real parts with `LocalTransparencyModifier`, never `Transparency`, and swaps a few batches per frame, so replicated state is untouched and the swap never lands in one frame.
+- Shadows switch off only on parts that have rested for `Rest` seconds; a part that moves gets its kit flag back and keeps it while it moves. Parts the kit marked shadowless are never touched, and bakes group by the kit flag (`Shadows.Casts`), never the live `CastShadow`.
+- Cells of casters remember the camera travel that could flip any member, so a still camera costs nothing and a moving one re-checks only cells its rings cross, `Checks` parts a frame.
 - Baked meshes keep every triangle, tint and texture of their sources. The far form saves draw calls, not triangles, and must stay indistinguishable from the real parts.
 
 ## Common changes

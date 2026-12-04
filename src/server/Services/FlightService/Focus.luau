@@ -9,6 +9,7 @@ export type State = {
 	Slow: number,
 	Rise: number,
 	Fast: boolean,
+	Settled: boolean,
 	Pin: Vector3,
 	Here: Vector3,
 	Center: Vector3,
@@ -20,6 +21,7 @@ local cruise, settle, dwell = 110, 70, 0.35
 local ceiling = Planet.RenderHeight + 1600
 local near = 2000
 local climb, glide, cross = 1600, 400, 6000
+local drift, own, lag = 16, 400, 0.5
 
 function Focus.New(): State
 	return {
@@ -28,6 +30,7 @@ function Focus.New(): State
 		Slow = 0,
 		Rise = 0,
 		Fast = false,
+		Settled = false,
 		Pin = Vector3.zero,
 		Here = Vector3.zero,
 		Center = Vector3.zero,
@@ -65,6 +68,28 @@ local function wanted(state: State, position: Vector3, content: { Vector3 }): bo
 	return false
 end
 
+local function trail(player: Player, state: State, position: Vector3, speed: number, walking: boolean)
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if walking and root then
+		local close = math.max(own, speed * Planet.SurfaceScale * lag)
+		state.Settled = state.Settled or (root.Position - position).Magnitude < close
+		if state.Settled then
+			if player.ReplicationFocus then
+				player.ReplicationFocus = nil
+			end
+			return
+		end
+	end
+	local part = anchor(state)
+	if (part.Position - position).Magnitude > drift then
+		part.CFrame = CFrame.new(position)
+	end
+	if player.ReplicationFocus ~= part then
+		player.ReplicationFocus = part
+	end
+end
+
 function Focus.Follow(player: Player, state: State)
 	if state.Mode ~= follow then
 		state.Mode, state.Rise = follow, 0
@@ -78,6 +103,7 @@ function Focus.Step(
 	position: Vector3,
 	velocity: Vector3,
 	walking: boolean,
+	aloft: boolean,
 	dt: number,
 	content: { Vector3 },
 	pending: boolean
@@ -85,12 +111,22 @@ function Focus.Step(
 	local speed = velocity.Magnitude
 	local fast = speed > cruise and not walking
 	state.Here, state.Fast = position, fast
+	if not walking and not aloft then
+		state.Settled = false
+	end
+	if aloft or (not walking and position.Y >= ceiling) then
+		state.Center, state.Mode, state.Rise = position, follow, 0
+		trail(player, state, position, speed, aloft)
+		return
+	end
 	if state.Mode == follow then
 		state.Center = position
 		if fast then
 			state.Mode, state.Slow, state.Pin, state.Rise = held, 0, position, 0
 			anchor(state).CFrame = CFrame.new(position)
 			player.ReplicationFocus = state.Part
+		else
+			trail(player, state, position, speed, walking)
 		end
 		return
 	end
@@ -135,8 +171,8 @@ function Focus.Step(
 			state.Rise = math.max(0, state.Rise - climb * dt)
 		end
 		if state.Rise <= 0 and (position - state.Pin).Magnitude < 1 then
-			state.Center = position
-			Focus.Follow(player, state)
+			state.Center, state.Mode, state.Rise = position, follow, 0
+			trail(player, state, position, speed, walking)
 			return
 		end
 	end

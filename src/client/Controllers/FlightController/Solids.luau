@@ -8,6 +8,7 @@ local Works = require(ReplicatedStorage.World.Works)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Catalog = require(script.Parent.Kit.Catalog)
 local Footing = require(script.Parent.Kit.Footing)
+local Ground = require(script.Parent.Kit.Ground)
 local Street = require(script.Parent.Kit.Street)
 local Sheath = require(script.Parent.Kit.Sheath)
 local Wrecks = require(script.Parent.Wrecks)
@@ -42,10 +43,12 @@ local function slope(emit: Emit, base: CFrame, a: Vector3, b: Vector3, c: Vector
 	if up.Y < 0 then
 		up = -up
 	end
-	local frame = CFrame.fromMatrix(middle, across.Unit, up.Unit)
+	local normal = up.Unit
+	local frame = CFrame.fromMatrix(middle, across.Unit, normal)
+	local deep = math.max(crust, math.max(a.Y, b.Y, c.Y, d.Y) / math.max(normal.Y, 0.6))
 	emit(
-		Vector3.new(across.Magnitude, crust, along.Magnitude),
-		base * frame * CFrame.new(0, -crust / 2, 0),
+		Vector3.new(across.Magnitude, deep, along.Magnitude),
+		base * frame * CFrame.new(0, -deep / 2, 0),
 		true
 	)
 end
@@ -165,12 +168,14 @@ function Solids.Tower(
 		Alive = function(i, j, k)
 			return Structure.Live(grid, mask, i, j, k)
 		end,
+		Room = Ground.Room(lot),
 	}
-	local mound = Sheath.Mound(shape)
-	if coarse and mound then
-		terraces(grid, mask, mound, middle, emit)
-		mound = nil
-	elseif not coarse then
+	if coarse then
+		local mound = Sheath.Mound(shape)
+		if mound then
+			terraces(grid, mask, mound, middle, emit)
+		end
+	else
 		Sheath.Remnants(shape, function(ax, az, bx, bz, top, tx, tz)
 			local low = Vector3.new((ax + bx) / 2, 0, (az + bz) / 2) * s
 			local rise = Vector3.new(tx, top, tz) * s
@@ -181,27 +186,18 @@ function Solids.Tower(
 				true
 			)
 		end)
-	end
-	for k = -1, if mound then grid.NZ else -2 do
-		for i = -1, grid.NX do
-			local inner = i >= 0 and k >= 0 and i < grid.NX and k < grid.NZ
-			if not mound or (inner and Structure.Live(grid, mask, i, 0, k)) then
-				continue
-			end
-			local x0, x1 = (i * dx - grid.W / 2) * s, ((i + 1) * dx - grid.W / 2) * s
-			local z0, z1 = (k * dz - grid.D / 2) * s, ((k + 1) * dz - grid.D / 2) * s
-			local a, b, c, d = mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)
+		Sheath.Heap(shape, function(_i, _k, x0, z0, x1, z1, a, b, c, d)
 			if math.max(a, b, c, d) > 0.3 then
 				slope(
 					emit,
 					middle,
-					Vector3.new(x0, a * s, z0),
-					Vector3.new(x0, b * s, z1),
-					Vector3.new(x1, c * s, z1),
-					Vector3.new(x1, d * s, z0)
+					Vector3.new(x0, a, z0) * s,
+					Vector3.new(x0, b, z1) * s,
+					Vector3.new(x1, c, z1) * s,
+					Vector3.new(x1, d, z0) * s
 				)
 			end
-		end
+		end)
 	end
 	for index = 0, Structure.Boxes(grid, mask, scratch) - 1 do
 		local at = index * 6

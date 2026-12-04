@@ -62,13 +62,13 @@ local function rewardText(reward: Progress.Reward?): string
 		table.insert(parts, `{reward.Kos} KOs`)
 	end
 	if reward.Event then
-		table.insert(parts, `{reward.Count or 1} {reward.Event}`)
+		table.insert(parts, `{reward.Count or 1} {Unlocks.Name("Event", reward.Event)}`)
 	end
 	if reward.Title then
 		table.insert(parts, `title {titleByKey[reward.Title] or reward.Title}`)
 	end
 	if reward.Skin then
-		table.insert(parts, `{reward.Skin} skin`)
+		table.insert(parts, `{Unlocks.Name("Skin", reward.Skin)} skin`)
 	end
 	if reward.Trial then
 		table.insert(parts, `{reward.Trial // 60} min trial`)
@@ -681,7 +681,9 @@ local ProgressScreen: Types.Screen = {
 					}),
 					Vide.indexes(function()
 						local rows = boards()[name]
-						return if type(rows) == "table" then rows else {}
+						return if type(rows) == "table"
+							then table.move(rows, 1, math.min(#rows, Progress.Boards.Size), 1, {})
+							else {}
 					end, function(row: () -> any, index: number)
 						return Label({
 							Name = "Entry",
@@ -700,7 +702,7 @@ local ProgressScreen: Types.Screen = {
 
 		return Modal({
 			Context = context,
-			Title = "Lab Log",
+			Title = "Hero Journal",
 			Icon = "Progress",
 			Tint = tint,
 			Size = Vector2.new(720, 400),
@@ -798,7 +800,10 @@ local ProgressScreen: Types.Screen = {
 										got += 1
 									end
 								end
-								return `{string.upper(sheet.Name)}  {got}/{#sheet.Stickers}  ·  {sheet.Kos} KOs + {sheet.Event}`
+								return `{string.upper(sheet.Name)}  {got}/{#sheet.Stickers}  ·  {sheet.Kos} KOs + {Unlocks.Name(
+									"Event",
+									sheet.Event
+								)}`
 							end,
 							Position = UDim2.fromOffset(60, 6),
 							Size = UDim2.new(1, -120, 0, 30),

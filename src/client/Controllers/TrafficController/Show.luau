@@ -514,6 +514,23 @@ local function slab(from: number, along: number, half: number, low: number, high
 	return math.max(low, enter), math.min(high, leave)
 end
 
+local riderHalf = Vector3.new(Config.Ram.Rider[1], Config.Ram.Rider[2], Config.Ram.Rider[3])
+local riderSlump = Vector3.new(Config.Ram.Slump[1], Config.Ram.Slump[2], Config.Ram.Slump[3])
+
+local function pierce(
+	frame: CFrame,
+	half: Vector3,
+	origin: Vector3,
+	direction: Vector3,
+	reach: number
+): number?
+	local from, along = frame:PointToObjectSpace(origin), frame:VectorToObjectSpace(direction)
+	local low, high = slab(from.X, along.X, half.X, 0, reach)
+	low, high = slab(from.Y, along.Y, half.Y, low, high)
+	low, high = slab(from.Z, along.Z, half.Z, low, high)
+	return if low <= high then low else nil
+end
+
 function Show.Trace(state: State, origin: Vector3, direction: Vector3, reach: number): (View?, boolean)
 	local best: View? = nil
 	local crew = false
@@ -522,17 +539,18 @@ function Show.Trace(state: State, origin: Vector3, direction: Vector3, reach: nu
 		if not held or view.Loose or view.Flight or view.Rest or view.Goal ~= 0 then
 			continue
 		end
-		local frame = view.Frame * held.Lift
-		local from, along = frame:PointToObjectSpace(origin), frame:VectorToObjectSpace(direction)
-		local size = held.Shell.Size / 2
-		local low, high = slab(from.X, along.X, size.X, 0, reach)
-		low, high = slab(from.Y, along.Y, size.Y, low, high)
-		low, high = slab(from.Z, along.Z, size.Z, low, high)
-		if low <= high then
+		local rider = kinds[held.Kind].Rider
+		local at = pierce(view.Frame * held.Lift, held.Shell.Size / 2, origin, direction, reach)
+		if rider then
+			local seat = view.Frame * CFrame.new(held.Head - riderSlump)
+			local body = pierce(seat, riderHalf, origin, direction, reach)
+			at = if body and at then math.min(body, at) else body or at
+		end
+		if at then
 			local head = view.Frame * held.Head
 			local near = origin + direction * math.clamp((head - origin):Dot(direction), 0, reach)
-			best, reach = view, low
-			crew = kinds[held.Kind].Rider or (near - head).Magnitude < Config.Ram.Head
+			best, reach = view, at
+			crew = rider or (near - head).Magnitude < Config.Ram.Head
 		end
 	end
 	return best, crew

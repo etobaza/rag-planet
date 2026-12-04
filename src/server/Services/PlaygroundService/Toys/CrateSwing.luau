@@ -283,8 +283,8 @@ function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local button = if Shape.Attachment(model, "Control")
 		then Shape.At(model, "Control")
 		else root.CFrame * CFrame.new(10.5, 0, 6)
-	control = Controls.Add(context, "Button", button, "Swing", "Crate swing", 0.3, swingIt)
-	Shape.Prompt(approach, "Send a dummy up", "Crate swing", 0.3, 14, send)
+	control = Controls.Add(context, "Button", button, "Swing", "Cargo swing", 0.3, swingIt)
+	Shape.Prompt(approach, "Send a dummy up", "Cargo swing", 0.3, 14, send)
 
 	local function reset()
 		token += 1

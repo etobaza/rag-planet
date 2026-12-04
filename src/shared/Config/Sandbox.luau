@@ -52,6 +52,24 @@ return table.freeze({
 		Faces = 19000,
 		Points = 56000,
 	}),
+	Shadows = table.freeze({
+		Base = 70,
+		Scale = 10,
+		Cap = 600,
+		Leave = 1.15,
+		Grid = 64,
+		Step = 8,
+		Rest = 2,
+		Checks = 48,
+	}),
+	Showcase = table.freeze({
+		Reach = 120,
+		Tiers = table.freeze({
+			table.freeze({ Robux = 0, Color = Color3.fromRGB(86, 196, 255) }),
+			table.freeze({ Robux = 149, Color = Color3.fromRGB(190, 116, 255) }),
+			table.freeze({ Robux = 199, Color = Color3.fromRGB(255, 194, 72) }),
+		}),
+	}),
 	SkinColor = Color3.fromRGB(196, 198, 201),
 	Actions = table.freeze({
 		Ragdoll = 1,

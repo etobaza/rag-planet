@@ -34,9 +34,6 @@ function Pressure.Create(root: Folder)
 		beam.Parent = hub
 		table.insert(arcs, beam)
 	end
-	local wind = sound(root, "Slipstream", "rbxasset://sounds/action_falling.ogg", 0, 0.75)
-	wind.Looped = true
-	wind:Play()
 	local boom = sound(root, "PressureReport", "rbxasset://sounds/action_jump_land.mp3", 0.65, 0.46)
 	local time, reach, kick, rumble = 2, 0, 0, 0
 	local function trigger(origin: Vector3, radius: number, strength: number)
@@ -45,13 +42,10 @@ function Pressure.Create(root: Folder)
 		boom.Volume = 0.45 * strength
 		boom:Play()
 	end
-	local function update(dt: number, speed: number, air: number): CFrame
+	local function update(dt: number): CFrame
 		time += dt
 		kick *= math.exp(-dt * 5.8)
 		rumble *= math.exp(-dt * 1.7)
-		local loud = math.clamp(speed / 350, 0, 1) * air
-		wind.Volume += (loud * 0.35 - wind.Volume) * (1 - math.exp(-dt * 5))
-		wind.PlaybackSpeed = 0.65 + loud * 0.5
 		if time < 0.85 or arcs[1].Enabled then
 			local a = math.min(1, time / 0.85)
 			local radius = (1 - (1 - a) ^ 2) * reach

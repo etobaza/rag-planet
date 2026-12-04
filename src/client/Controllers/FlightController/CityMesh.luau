@@ -375,13 +375,18 @@ function CityMesh.Slice(sheet: Sheet, first: number, last: number): Sheet
 	}
 end
 
+local function apron(room: number): number
+	return if room >= 1 then math.min(4, room) else -0.5
+end
+
 function CityMesh.Ruin(
 	batch: Batch,
 	pos: Vector3,
 	noise: number,
 	plan: Recipes.Plan,
 	atlas: Atlas.Atlas,
-	wreck: Wrecks.Wreck
+	wreck: Wrecks.Wreck,
+	room: { number }
 )
 	local tint, roof = distant(plan, atlas), CityMesh.Roof(plan)
 	local grid = wreck.Grid
@@ -406,8 +411,9 @@ function CityMesh.Ruin(
 	local rise = Sheath.Peak(grid.Count - wreck.Alive) * 0.7
 	if rise > 0 then
 		local dust = gravel:Lerp(CityMesh.Wall(plan), 0.3)
-		local x, z = grid.W / 2 + 4, grid.D / 2 + 4
-		box(batch, pos, -x, x, -z, z, 0, rise, dust:Lerp(shadow, 0.3), dust, atlas.FarPlain, true)
+		local x0, x1 = -grid.W / 2 - apron(room[4]), grid.W / 2 + apron(room[2])
+		local z0, z1 = -grid.D / 2 - apron(room[3]), grid.D / 2 + apron(room[1])
+		box(batch, pos, x0, x1, z0, z1, 0, rise, dust:Lerp(shadow, 0.3), dust, atlas.FarPlain, true)
 	end
 end
 

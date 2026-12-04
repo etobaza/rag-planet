@@ -34,7 +34,8 @@ type Site = {
 	Masonry: Enum.Material,
 	Scars: { number },
 	Floors: { number },
-	Mound: ((a: number, b: number) -> number)?,
+	Room: { number },
+	Heap: { number },
 	ScarMask: buffer?,
 	ScarAlive: number,
 }
@@ -299,7 +300,8 @@ local function survey(state: State, city: number, x: number, z: number): Site
 		Masonry = masonry[plan.Palette.Masonry],
 		Scars = {},
 		Floors = {},
-		Mound = nil,
+		Room = Lots.Room(city, x, z),
+		Heap = {},
 		ScarMask = nil,
 		ScarAlive = -1,
 	}
@@ -522,8 +524,8 @@ local function scars(site: Site, wreck: Wrecks.Wreck): { number }
 			end
 		end
 	end
-	site.Scars, site.Floors, site.ScarMask, site.ScarAlive = list, floors, mask, wreck.Alive
-	site.Mound = Sheath.Mound({
+	local heap: { number } = {}
+	Sheath.Heap({
 		Plan = site.Plan,
 		W = site.W,
 		H = site.H,
@@ -536,12 +538,16 @@ local function scars(site: Site, wreck: Wrecks.Wreck): { number }
 		Alive = function(i, j, k)
 			return Structure.Live(grid, mask, i, j, k)
 		end,
-	})
+		Room = site.Room,
+	}, function(i, k, x0, z0, _x1, _z1, a, b, c, d)
+		table.move({ i, k, x0, z0, math.max(math.min(a, b, c, d), 0) - 0.28 }, 1, 5, #heap + 1, heap)
+	end)
+	site.Scars, site.Floors, site.Heap, site.ScarMask, site.ScarAlive = list, floors, heap, mask, wreck.Alive
 	return list
 end
 
 local function litter(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector3)
-	local grid, mask = wreck.Grid, wreck.Mask
+	local grid = wreck.Grid
 	local reach = state.Reach ^ 2
 	local floors = site.Floors
 	for at = 1, #floors, 3 do
@@ -552,34 +558,15 @@ local function litter(state: State, site: Site, wreck: Wrecks.Wreck, eye: Vector
 			place(state, site, key, "Floor", x, y, z, 0, 1)
 		end
 	end
-	local mound = site.Mound
-	if not mound then
-		return
-	end
-	for k = -1, grid.NZ do
-		for i = -1, grid.NX do
+	local heap = site.Heap
+	for at = 1, #heap, 5 do
+		local i, k, x, z, y = heap[at], heap[at + 1], heap[at + 2], heap[at + 3], heap[at + 4]
+		if (x + 3 - eye.X) ^ 2 + (y - eye.Y) ^ 2 + (z + 3 - eye.Z) ^ 2 <= reach then
 			local inner = i >= 0 and k >= 0 and i < grid.NX and k < grid.NZ
-			if inner and Structure.Live(grid, mask, i, 0, k) then
-				continue
-			end
-			local x, z = i * grid.SX - grid.W / 2, k * grid.SZ - grid.D / 2
-			local y = math.min(mound(i, k), mound(i, k + 1), mound(i + 1, k + 1), mound(i + 1, k)) - 0.28
-			if (x + 3 - eye.X) ^ 2 + (y - eye.Y) ^ 2 + (z + 3 - eye.Z) ^ 2 <= reach then
-				local key = site.Key * placements + heapKeys + (i + 1) * 12 + k + 1
-				local turn = (i * 3 + k * 5 + site.Plan.Seed) % 4
-				local cx, cz = Dress.Turn(turn, 3, 3)
-				place(
-					state,
-					site,
-					key,
-					if inner then "Rubble" else "Scree",
-					x + 3 - cx,
-					y,
-					z + 3 - cz,
-					turn,
-					1
-				)
-			end
+			local key = site.Key * placements + heapKeys + (i + 1) * 12 + k + 1
+			local turn = (i * 3 + k * 5 + site.Plan.Seed) % 4
+			local cx, cz = Dress.Turn(turn, 3, 3)
+			place(state, site, key, if inner then "Rubble" else "Scree", x + 3 - cx, y, z + 3 - cz, turn, 1)
 		end
 	end
 end

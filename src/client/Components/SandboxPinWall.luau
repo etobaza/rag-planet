@@ -37,7 +37,7 @@ return function(_controllers: { [string]: any })
 				return {
 					Label({
 						Name = "Stencil",
-						Text = "PIN WALL",
+						Text = "PIN BOARD",
 						Size = UDim2.fromScale(1, 1),
 						AutomaticSize = Enum.AutomaticSize.None,
 						TextSize = Theme.TextSize.Display,

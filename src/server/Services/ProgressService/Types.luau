@@ -18,8 +18,9 @@ export type Session = {
 	EventAt: number,
 	Pushed: { [string]: number },
 	PushAt: number,
-	FlingAt: number,
+	DueAt: number,
 	FlingDue: boolean,
+	RecordDue: boolean,
 }
 
 export type Signal = {

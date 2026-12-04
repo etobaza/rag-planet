@@ -468,9 +468,21 @@ end
 local function loadModels()
 	local store = ReplicatedStorage:WaitForChild("AnimalModels", 120)
 	local model = store and store:WaitForChild("Animals", 30)
-	if model and alive then
-		adopt(model)
+	if not model or not alive then
+		return
 	end
+	local stamp = 0
+	local function refresh()
+		stamp += 1
+		local mine = stamp
+		task.delay(0.3, function()
+			if alive and mine == stamp then
+				adopt(model)
+			end
+		end)
+	end
+	table.insert(connections, model.DescendantAdded:Connect(refresh))
+	refresh()
 end
 
 function AnimalController.Init(_self: any, registry: { [string]: any })

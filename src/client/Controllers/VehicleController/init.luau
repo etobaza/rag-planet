@@ -32,6 +32,8 @@ local sight = Vide.source(nil :: Vector2?)
 local aiming = false
 local state: Driver.State? = nil
 local current: Model? = nil
+local awaited: VehicleSeat? = nil
+local awaitClock = 0
 local unmount: (() -> ())? = nil
 local inputs: InputContext? = nil
 local humanoidConnection: RBXScriptConnection? = nil
@@ -60,7 +62,7 @@ local function leaveSeat(humanoid: Humanoid?)
 		Driver.End(state)
 		state = nil
 	end
-	current = nil
+	current, awaited = nil, nil
 	driving(false)
 	riding(false)
 	scoped(false)
@@ -94,6 +96,28 @@ local function applyExit()
 	end
 end
 
+local function begin(model: Model, seat: VehicleSeat)
+	state = Driver.Begin(model, seat, registry.SandboxController:BaseFov())
+	driving(state ~= nil)
+	awaited = if state then nil else seat
+end
+
+local function arrive(dt: number)
+	local seat, model = awaited, current
+	if not seat or not model then
+		return
+	end
+	awaitClock += dt
+	if awaitClock < 0.1 then
+		return
+	end
+	awaitClock = 0
+	begin(model, seat)
+	if state then
+		repoint()
+	end
+end
+
 local function seated(humanoid: Humanoid)
 	local seat = humanoid.SeatPart
 	local model = seat and seat.Parent
@@ -120,8 +144,7 @@ local function seated(humanoid: Humanoid)
 		inputs.Enabled = true
 	end
 	if seat:IsA("VehicleSeat") then
-		state = Driver.Begin(model, seat, registry.SandboxController:BaseFov())
-		driving(state ~= nil)
+		begin(model, seat)
 	end
 	repoint()
 end
@@ -246,6 +269,7 @@ end
 
 local function heartbeat(dt: number)
 	local step = math.min(dt, 0.1)
+	arrive(dt)
 	if state then
 		debug.profilebegin("Sandbox Vehicles Drive")
 		local brake = action("Handbrake")

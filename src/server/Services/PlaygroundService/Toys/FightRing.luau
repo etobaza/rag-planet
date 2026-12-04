@@ -294,7 +294,7 @@ function FightRing.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	end
 
 	prompt =
-		Shape.Prompt(Shape.Attachment(model, "Bell") or root, "Ring the bell", "Fight ring", 0.3, 14, start)
+		Shape.Prompt(Shape.Attachment(model, "Bell") or root, "Ring the bell", "Boxing ring", 0.3, 14, start)
 
 	local function audience(): boolean
 		for _, player in Players:GetPlayers() do

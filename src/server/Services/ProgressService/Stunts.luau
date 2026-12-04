@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Book = require(ReplicatedStorage.Progress.Book)
 local Daily = require(ReplicatedStorage.Progress.Daily)
+local FeatLadder = require(ReplicatedStorage.Progress.FeatLadder)
 local Packets = require(ReplicatedStorage.Packets)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Stickers = require(ReplicatedStorage.Config.Stickers)
@@ -25,9 +26,14 @@ end
 local function best(context: Context, player: Player, kind: string, value: number)
 	local dataService = context.Services.DataService
 	local bests = dataService:GetData(player).Stunts.Bests
-	local next = Book.Insert(bests[kind] or {}, value, Progress.BestsKept)
+	local list = bests[kind] or {}
+	local next = Book.Insert(list, value, Progress.BestsKept)
 	if next then
 		dataService:Set(player, { "Stunts", "Bests", kind }, next)
+		local session = context.Sessions[player]
+		if session and next[1] ~= list[1] and Boards.Feeds(kind) then
+			session.RecordDue = true
+		end
 	end
 end
 
@@ -70,6 +76,11 @@ local function weekly(context: Context, player: Player, value: number)
 	end
 end
 
+local function bank(context: Context, player: Player, score: number, points: number)
+	context.Services.DataService:Set(player, { "Stats", "Score" }, score + points)
+	Stunts.Apply(context, player, "Score", points, nil)
+end
+
 local function finish(
 	context: Context,
 	player: Player,
@@ -77,8 +88,7 @@ local function finish(
 	base: number,
 	bonus: Book.Bonus
 )
-	local dataService = context.Services.DataService
-	local data = dataService:GetData(player)
+	local data = context.Services.DataService:GetData(player)
 	if not data then
 		return
 	end
@@ -87,8 +97,7 @@ local function finish(
 	if points <= 0 then
 		return
 	end
-	dataService:Set(player, { "Stats", "Score" }, data.Stats.Score + points)
-	Stunts.Apply(context, player, "Score", points, nil)
+	bank(context, player, data.Stats.Score, points)
 	if bonus.Alive or bonus.Conscious then
 		Stunts.Apply(context, player, "Alive", 1, nil)
 	end
@@ -151,6 +160,20 @@ function Stunts.Apply(context: Context, player: Player, kind: string, value: num
 	end
 end
 
+function Stunts.Feat(context: Context, player: Player, name: string, chain: number)
+	local feat = Progress.FeatByName[name]
+	local data = context.Services.DataService:GetData(player)
+	if not feat or not data or not context.Sessions[player] then
+		return
+	end
+	if feat.Stunt then
+		Stunts.Apply(context, player, feat.Stunt, 1, nil)
+	end
+	local points = math.min(FeatLadder.Points(feat, chain), 65535)
+	bank(context, player, data.Stats.Score, points)
+	Packets.FlightFeat:FireClient(player, Progress.FeatIndex[name], points, math.clamp(chain, 1, 255))
+end
+
 function Stunts.Report(context: Context, player: Player, kind: string, value: number, bonus: Book.Bonus?)
 	if not context.Sessions[player] then
 		return
@@ -158,9 +181,6 @@ function Stunts.Report(context: Context, player: Player, kind: string, value: nu
 	Stunts.Apply(context, player, kind, value, bonus)
 	if string.sub(kind, 1, 5) == "Fling" then
 		Boards.Server(player, value)
-	end
-	if kind == "Chain" or kind == "Bones" then
-		context.Services.PlaygroundService:Record(player, kind, value)
 	end
 end
 

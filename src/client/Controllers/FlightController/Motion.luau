@@ -16,8 +16,9 @@ function Motion.Create()
 		Velocity = Vector3.zero,
 		Direction = Vector3.zero,
 		Error = Vector3.zero,
-		Held = 0,
+		Power = 0,
 		Boost = false,
+		Limit = nil :: number?,
 		Course = 0,
 		Stamp = 0,
 		Received = 0,
@@ -35,7 +36,7 @@ function Motion.Receive(
 	tumble: number,
 	course: number,
 	stamp: number,
-	held: number
+	power: number
 )
 	if stamp <= track.Stamp then
 		return
@@ -48,12 +49,12 @@ function Motion.Receive(
 	local target = { Latitude = lat, Longitude = lon, Altitude = alt, Velocity = velocity, Tumble = tumble }
 	if tumble <= 0 and (course == 0 or track.Direction.Magnitude > 0.05) then
 		local boosting = track.Boost
-		local boostTime = held
+		local charge = power
 		local remaining = lead
 		while remaining > 1e-4 do
 			local dt = math.min(Planet.PhysicsStep, remaining)
-			boostTime = if boosting then boostTime + dt else 0
-			target.Velocity = Flight.Thrust(target, track.Direction, boosting, boostTime, dt)
+			charge = Flight.Charge(charge, boosting, dt, track.Limit)
+			target.Velocity = Flight.Thrust(target, track.Direction, charge, dt)
 			Flight.Advance(target, target.Velocity, dt)
 			remaining -= dt
 		end
@@ -85,22 +86,24 @@ function Motion.Receive(
 	visual.Tumble = tumble
 	track.Velocity, track.Course = velocity, course
 	track.Received, track.Stamp = os.clock(), stamp
-	if track.Boost and held > 0 then
-		track.Held = held + lead
+	if course == 0 and tumble <= 0 then
+		track.Power = track.Power + (Flight.Charge(power, track.Boost, lead, track.Limit) - track.Power) * 0.5
+	else
+		track.Power = power
 	end
 end
 
-function Motion.Step(track: Track, direction: Vector3, boost: boolean, dt: number)
+function Motion.Step(track: Track, direction: Vector3, boost: boolean, limit: number?, dt: number)
 	local visual = track.Visual
 	if track.Stamp == 0 or os.clock() - track.Received > 0.8 then
 		return
 	end
 	local manual = visual.Tumble <= 0 and (track.Course == 0 or direction.Magnitude > 0.05)
 	track.Direction = direction
-	track.Boost = manual and boost and direction.Magnitude > 0.05
-	track.Held = if track.Boost then track.Held + dt else 0
+	track.Boost, track.Limit = manual and boost and direction.Magnitude > 0.05, limit
+	track.Power = Flight.Charge(track.Power, track.Boost, dt, limit)
 	if manual then
-		visual.Velocity = Flight.Thrust(visual, direction, boost, track.Held, dt)
+		visual.Velocity = Flight.Thrust(visual, direction, track.Power, dt)
 	else
 		visual.Velocity = visual.Velocity:Lerp(track.Velocity, 1 - math.exp(-dt * 18))
 	end

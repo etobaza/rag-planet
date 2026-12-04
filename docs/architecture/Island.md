@@ -21,14 +21,15 @@
 - The water-side walk carries lanterns and benches along the parapet. Parapets are closed at their ends and joined by a post at corners.
 - Near the pilot the far ground and the near ground are both drawn, so the far version of every wall sits a few centimetres behind the near one and far streets and sidewalks sit 0.2 m below it, on land and water alike; identical planes would flicker.
 - A coast road ends in a sea wall only where no road continues round the corner; at a convex corner the diagonal water cell draws the turn.
-- Water effects use the destruction emitter bank in `src/client/Controllers/FlightController/Effects.luau`: a wake under a pilot skimming the sea, a splash when one crosses the surface, and spray when a shockwave reaches the water.
+- Water effects use the destruction emitter bank in `src/client/Controllers/FlightController/Effects.luau`: a splash when a pilot crosses the surface and spray when a shockwave reaches the water. Skimming wakes belong to [Flight effects](FlightFx.md).
 - The southern crossing is a suspension bridge and the northern one a steel truss, so the two are never confused.
 - Boats follow fixed routes computed from server time, so every player sees the same ferry. All of them move in one bulk call and are hidden above a few kilometres.
 - Bridge and landmark structure, described in [Landmarks](Landmarks.md), is the only ground geometry above parapet height. The verifier treats quads above that height, quads well below street level and ceilings as structure, and does not count them as ground cover.
 - District is a pure function of the cell: financial core, midtown, homes, worn blocks, housing projects, lofts, industrial shore and outskirts. It sets tower height in the shared layout, the facade style and palette set in `src/client/Controllers/FlightController/Kit/Recipes.luau`, and the mix of yard uses, the share of planted street trees and the share of parked cars in the ground file. Towers beside an avenue are taller than those mid-block.
 - The skyline has two peaks, downtown near the south tip and midtown further north, each with one landmark tower. No tower exceeds 70 structural layers, which keeps every tower under the height the server's sweep and the instance pool cover.
 - Flying away from the island at low altitude wraps the pilot to the opposite side of a circle around it, heading inward. The distant skyline fades out before that circle, and the sea looks the same everywhere, so the wrap cannot be seen. The client snaps its predicted position when the server wraps first.
-- The circle widens with altitude into a cone. Above the wrap ceiling, and whenever the pilot is descending, the pilot is held on the cone instead of wrapped, so coming down from orbit always ends near the island.
+- The circle widens with altitude into a cone. Above the wrap ceiling, and while descending above the walk ceiling, the pilot is held on the cone instead of wrapped, so coming down from orbit always ends near the island.
+- A low flyer's body is never wrapped in place: past the walk range the server lifts it to puppet flight, which wraps, and hands it back only after `LiftSeconds`, so the client always sees the switch and lands the body at the new spot.
 - The water surface is a small set of large parts that follow the camera in whole-tile steps, with scrolling textures whose tile sizes divide the part size, so the pattern never jumps. The lowest device tier gets one part and two layers.
 
 ## Common changes

@@ -288,7 +288,7 @@ function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 	end
 
 	local ladderMarker = Shape.Attachment(model, "Ladder") or root
-	Shape.Prompt(ladderMarker, "Send a diver", "Dive tower", 0.3, 14, send)
+	Shape.Prompt(ladderMarker, "Send a diver", "High dive", 0.3, 14, send)
 	local tipMarker = Shape.Attachment(model, "Launch") or root
 	Shape.Prompt(tipMarker, "Push off", "Dive board", 0.3, 12, push)
 

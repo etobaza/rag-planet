@@ -26,7 +26,8 @@ function Status.Render(state: State.State): GuiObject
 		tween:setGoal(if line and hitLines() ~= false then 1 else 0)
 	end)
 	Vide.effect(function()
-		hintTween:setGoal(if state.Hint() and state.Walking() then 1 else 0)
+		local flying = context.Controllers.FlightController:IsFlying()
+		hintTween:setGoal(if state.Hint() and state.Walking() and not flying then 1 else 0)
 	end)
 
 	local function hitLine(): { Title: string, Detail: string }

@@ -1,5 +1,6 @@
 --!strict
 
+export type Voice = { Key: string, Cruise: number, Idle: number, Loud: number, Low: number, High: number }
 export type Kind = {
 	Name: string,
 	Model: string,
@@ -10,6 +11,7 @@ export type Kind = {
 	Share: number,
 	Rider: boolean,
 	Horn: string,
+	Voice: Voice,
 	Paints: { { number } },
 }
 export type Mind = {
@@ -54,6 +56,14 @@ local Traffic = {
 			Share = 0.82,
 			Rider = false,
 			Horn = "Vehicle/Horn",
+			Voice = table.freeze({
+				Key = "Vehicle/V8Low",
+				Cruise = 14,
+				Idle = 0.14,
+				Loud = 0.4,
+				Low = 0.55,
+				High = 1.2,
+			}),
 			Paints = paints,
 		}),
 		table.freeze({
@@ -66,6 +76,14 @@ local Traffic = {
 			Share = 0.1,
 			Rider = true,
 			Horn = "Vehicle/Bell",
+			Voice = table.freeze({
+				Key = "Vehicle/Pedal",
+				Cruise = 5.5,
+				Idle = 0,
+				Loud = 0.35,
+				Low = 0.75,
+				High = 1.35,
+			}),
 			Paints = { { 33, 84, 185 }, { 196, 40, 28 }, { 40, 127, 71 }, { 245, 205, 48 } },
 		}),
 		table.freeze({
@@ -78,6 +96,14 @@ local Traffic = {
 			Share = 0.08,
 			Rider = true,
 			Horn = "Vehicle/Horn",
+			Voice = table.freeze({
+				Key = "Vehicle/MopedLow",
+				Cruise = 8,
+				Idle = 0.25,
+				Loud = 0.6,
+				Low = 0.8,
+				High = 1.3,
+			}),
 			Paints = { { 120, 190, 200 }, { 235, 235, 235 }, { 218, 133, 65 }, { 196, 40, 28 } },
 		}),
 	}) :: { Kind },
@@ -162,6 +188,17 @@ local Traffic = {
 	DetailAside = 2.2,
 	DetailHold = 0.75,
 	RigRate = 0,
+	Voices = table.freeze({
+		Count = table.freeze({ 2, 3, 4 }),
+		Keep = 1,
+		Rate = 1 / 15,
+		Fade = 0.4,
+		Edge = 0.3,
+		Over = 1.5,
+		Push = 2.5,
+		Rev = 0.3,
+		Lift = 0.08,
+	}),
 	Mend = table.freeze({ Time = 0.1, Limit = 1 }),
 	Reach = table.freeze({ 1100, 1500, 1900 }),
 	Ceiling = 520,
@@ -232,12 +269,14 @@ local Traffic = {
 		Shot = 500,
 		Heavy = 35,
 		Head = 2.6,
+		Rider = table.freeze({ 1.2, 2.2, 1.5 }),
+		Slump = table.freeze({ 0, 1.4, 0.75 }),
 	}),
 	Knock = table.freeze({ Speed = 3.2, Launch = 1.1, Lift = 14, Gap = 1.2, Credit = 6 }),
 	Take = table.freeze({ Reach = 16, Hold = 0.25, Cooldown = 1.5, Slack = 12, Drift = 350, Lane = 14 }),
 	Parked = table.freeze({ Reach = 14, Seconds = 180 }),
 	Real = table.freeze({ Limit = 10, PerPlayer = 3 }),
-	Driver = table.freeze({ Flee = 6, Linger = 40, Ready = 0.3 }),
+	Driver = table.freeze({ Flee = 6, Linger = 40, Ready = 0.3, Door = 7.5, Dismount = 3 }),
 }
 
 return table.freeze(Traffic)

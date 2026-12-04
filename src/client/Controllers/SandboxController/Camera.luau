@@ -35,6 +35,7 @@ export type State = {
 	Facing: boolean,
 	FirstPerson: boolean,
 	ForceThird: boolean,
+	Scope: boolean,
 	ViewApplied: boolean,
 	Glide: number,
 	GlideFrom: number,
@@ -51,6 +52,8 @@ export type State = {
 	ShoulderOn: boolean,
 	Riding: boolean,
 	Carry: number,
+	Rush: number,
+	RushGoal: number,
 }
 
 local Camera = {
@@ -104,6 +107,7 @@ function Camera.New(): State
 		Facing = false,
 		FirstPerson = false,
 		ForceThird = false,
+		Scope = false,
 		ViewApplied = false,
 		Glide = 1,
 		GlideFrom = Camera.DefaultZoom,
@@ -120,7 +124,16 @@ function Camera.New(): State
 		ShoulderOn = true,
 		Riding = false,
 		Carry = 0,
+		Rush = 0,
+		RushGoal = 0,
 	}
+end
+
+function Camera.Rush(state: State, degrees: number, snap: boolean)
+	state.RushGoal = degrees
+	if snap then
+		state.Rush = degrees
+	end
 end
 
 local function reduced(): boolean
@@ -172,7 +185,7 @@ function Camera.IsFirstPerson(): boolean
 end
 
 local function view(state: State)
-	local want = state.FirstPerson and not state.ForceThird
+	local want = (state.FirstPerson or state.Scope) and not state.ForceThird
 	if want == state.ViewApplied then
 		return
 	end
@@ -219,6 +232,9 @@ local function face(state: State, camera: Camera, dt: number)
 	then
 		return
 	end
+	if humanoid:GetState() == Enum.HumanoidStateType.Flying then
+		return
+	end
 	local facing = state.Facing and not limp(humanoid) and humanoid.Health > 0
 	if humanoid.AutoRotate == facing then
 		humanoid.AutoRotate = not facing
@@ -242,7 +258,15 @@ end
 
 local function peek(state: State, camera: Camera, dt: number, now: number)
 	local humanoid, root = state.Humanoid, state.Root
-	if not humanoid or not root or state.ViewApplied or humanoid.SeatPart ~= nil or limp(humanoid) then
+	if
+		not humanoid
+		or not root
+		or state.ViewApplied
+		or humanoid.SeatPart ~= nil
+		or limp(humanoid)
+		or humanoid:GetState() == Enum.HumanoidStateType.Climbing
+		or humanoid:GetState() == Enum.HumanoidStateType.Flying
+	then
 		state.PeekGoal = 0
 	elseif now - state.PeekAt >= 0.15 then
 		state.PeekAt = now
@@ -375,6 +399,7 @@ function Camera.Step(state: State, dt: number, now: number)
 	local running = state.Sprinting
 		and humanoid ~= nil
 		and humanoid.SeatPart == nil
+		and humanoid:GetState() ~= Enum.HumanoidStateType.Flying
 		and humanoid.MoveDirection.Magnitude > 0.1
 	state.Sprint = Feel.Ease(
 		state.Sprint,
@@ -400,6 +425,10 @@ function Camera.Step(state: State, dt: number, now: number)
 		camera.CFrame = applied
 		state.Base, state.Applied = base, applied
 	end
+	state.Rush = Feel.Ease(state.Rush, state.RushGoal, 3, dt)
+	if math.abs(state.Rush - state.RushGoal) < 0.05 then
+		state.Rush = state.RushGoal
+	end
 	state.Carry = Feel.Ease(state.Carry, 0, Camera.CarryRate, dt)
 	if math.abs(state.Carry) < 0.05 then
 		state.Carry = 0
@@ -410,6 +439,7 @@ function Camera.Step(state: State, dt: number, now: number)
 		local fov = state.BaseFov
 			+ state.Sprint
 			+ state.Carry
+			+ state.Rush
 			+ math.clamp(state.Fov.Position, -Feel.PunchCap, Feel.PunchCap)
 		if math.abs(camera.FieldOfView - fov) > 1e-3 then
 			camera.FieldOfView = fov
@@ -439,6 +469,8 @@ function Camera.Active(state: State): boolean
 		or math.abs(state.Peek) > 0.01
 		or state.Glide < 1
 		or state.Carry ~= 0
+		or state.Rush ~= 0
+		or state.RushGoal ~= 0
 		or state.PushOut > 0
 		or state.Locked
 		or state.Facing

@@ -12,17 +12,34 @@ local Types = require(script.Parent.Types)
 
 type Context = Types.Context
 export type Row = { UserId: number, Name: string, Value: number }
+type Entry = { Id: number, Value: number }
 
 local Boards = {}
 
 local config = Progress.Boards
+local world: { [string]: { string } } = config.World
 local suffix = if RunService:IsStudio() then "_Studio" else ""
+local lookupBatch = 200
+local nameLimit = 2000
 local stores: { [string]: OrderedDataStore } = {}
 local names: { [number]: string } = {}
-local nameCount = 0
+local feeds: { [string]: boolean } = {}
+local boards: { string } = {}
 local replica: any = nil
 local refreshing = false
 local token: any = nil
+
+for _, board in config.Names do
+	table.insert(boards, board)
+end
+for board, path in world do
+	if not table.find(boards, board) then
+		table.insert(boards, board)
+	end
+	if path[2] == "Bests" then
+		feeds[path[3]] = true
+	end
+end
 
 local function storeName(board: string): string
 	if board == "FlingWeek" then
@@ -49,21 +66,10 @@ local function budget(kind: Enum.DataStoreRequestType): boolean
 	return DataStoreService:GetRequestBudgetForRequestType(kind) > config.Reserve
 end
 
-local function remember(id: number, name: string)
-	if names[id] == nil then
-		nameCount += 1
-		if nameCount > 500 then
-			table.clear(names)
-			nameCount = 1
-		end
-	end
-	names[id] = name
-end
-
 function Boards.Start()
 	token = token or ReplicaServer.Token("Boards")
 	local data: { [string]: any } = { Server = { UserId = 0, Name = "", Value = 0 } }
-	for _, board in config.Names do
+	for _, board in boards do
 		data[board] = {}
 	end
 	replica = ReplicaServer.New({ Token = token, Data = data })
@@ -81,6 +87,10 @@ function Boards.Data(): { [string]: any }
 	return if replica then replica.Data else {}
 end
 
+function Boards.Feeds(stunt: string): boolean
+	return feeds[stunt] == true
+end
+
 local function values(session: Types.Session, data: any, fling: boolean): { [string]: number }
 	local result: { [string]: number } = { Time = data.Stats.PlaySeconds, Kos = data.Kos }
 	if session.Perks.VipBoards then
@@ -89,7 +99,33 @@ local function values(session: Types.Session, data: any, fling: boolean): { [str
 	if fling then
 		result.FlingWeek = data.Stunts.WeekFling
 	end
+	for board, path in world do
+		local value: any = data
+		for _, key in path do
+			value = if type(value) == "table" then value[key] else nil
+		end
+		if type(value) == "table" then
+			value = value[1]
+		end
+		result[board] = if type(value) == "number" then value else 0
+	end
 	return result
+end
+
+local function write(session: Types.Session, player: Player, scores: { [string]: number }, final: boolean)
+	for board, raw in scores do
+		local value = math.floor(raw)
+		local target = store(board)
+		if value > 0 and session.Pushed[board] ~= value and target then
+			if not budget(Enum.DataStoreRequestType.SetIncrementSortedAsync) then
+				return
+			end
+			local ok = pcall(target.SetAsync, target, tostring(player.UserId), value)
+			if ok and not final then
+				session.Pushed[board] = value
+			end
+		end
+	end
 end
 
 function Boards.Push(context: Context, player: Player, fling: boolean)
@@ -98,20 +134,8 @@ function Boards.Push(context: Context, player: Player, fling: boolean)
 	if not session or not data then
 		return
 	end
-	remember(player.UserId, player.DisplayName)
-	for board, raw in values(session, data, fling) do
-		local value = math.floor(raw)
-		local target = store(board)
-		if value > 0 and session.Pushed[board] ~= value and target then
-			if not budget(Enum.DataStoreRequestType.SetIncrementSortedAsync) then
-				return
-			end
-			local ok = pcall(target.SetAsync, target, tostring(player.UserId), value)
-			if ok then
-				session.Pushed[board] = value
-			end
-		end
-	end
+	names[player.UserId] = player.Name
+	write(session, player, values(session, data, fling), false)
 end
 
 function Boards.Final(context: Context, player: Player, data: any)
@@ -121,55 +145,76 @@ function Boards.Final(context: Context, player: Player, data: any)
 	end
 	local snapshot =
 		{ Stats = { PlaySeconds = data.Stats.PlaySeconds }, Kos = data.Kos, Stunts = data.Stunts }
-	task.spawn(function()
-		for board, raw in values(session, snapshot, session.FlingDue) do
-			local value = math.floor(raw)
-			local target = store(board)
-			if value > 0 and session.Pushed[board] ~= value and target then
-				if not budget(Enum.DataStoreRequestType.SetIncrementSortedAsync) then
-					return
-				end
-				pcall(target.SetAsync, target, tostring(player.UserId), value)
-			end
-		end
-	end)
+	task.spawn(write, session, player, values(session, snapshot, session.FlingDue), true)
 end
 
-local function resolve(ids: { number })
-	local missing = {}
+local function resolve(ids: { number }): { [number]: boolean }
+	local missing: { number } = {}
+	local seen: { [number]: boolean } = {}
 	for _, id in ids do
-		if names[id] == nil and not table.find(missing, id) then
+		if id > 0 and names[id] == nil and not seen[id] then
+			seen[id] = true
 			table.insert(missing, id)
 		end
 	end
-	if #missing == 0 then
-		return
-	end
-	local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, missing)
-	if ok then
-		for _, info in infos do
-			remember(info.Id, info.DisplayName)
+	local gone: { [number]: boolean } = {}
+	for first = 1, #missing, lookupBatch do
+		local batch = table.move(missing, first, math.min(first + lookupBatch - 1, #missing), 1, {})
+		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, batch)
+		if ok then
+			for _, id in batch do
+				gone[id] = true
+			end
+			for _, info in infos do
+				names[info.Id] = info.Username
+				gone[info.Id] = nil
+			end
 		end
 	end
+	return gone
 end
 
-local function read(board: string): { { any } }?
+local function read(board: string): { Entry }?
 	local target = store(board)
 	if not target or not budget(Enum.DataStoreRequestType.GetSortedAsync) then
 		return nil
 	end
-	local ok, pages = pcall(target.GetSortedAsync, target, false, config.Size)
+	local size = if world[board] then config.WorldSize else config.Size
+	local ok, pages = pcall(target.GetSortedAsync, target, false, size)
 	if not ok then
 		return nil
 	end
-	local entries = {}
+	local entries: { Entry } = {}
 	for _, entry in pages:GetCurrentPage() do
-		local id = tonumber(entry.key)
-		if id then
-			table.insert(entries, { id, entry.value })
+		local id, value = tonumber(entry.key), tonumber(entry.value)
+		if id and value then
+			table.insert(entries, { Id = id, Value = value })
 		end
 	end
 	return entries
+end
+
+local function same(old: { Row }?, rows: { Row }): boolean
+	if not old or #old ~= #rows then
+		return false
+	end
+	for index, row in rows do
+		local other = old[index]
+		if other.UserId ~= row.UserId or other.Value ~= row.Value or other.Name ~= row.Name then
+			return false
+		end
+	end
+	return true
+end
+
+local function prune(kept: { [number]: string })
+	local count = 0
+	for _ in names do
+		count += 1
+	end
+	if count > nameLimit then
+		names = kept
+	end
 end
 
 function Boards.Refresh()
@@ -177,27 +222,33 @@ function Boards.Refresh()
 		return
 	end
 	refreshing = true
-	local fetched: { [string]: { { any } } } = {}
-	local ids = {}
-	for _, board in config.Names do
+	local fetched: { [string]: { Entry } } = {}
+	local ids: { number } = {}
+	for _, board in boards do
 		local entries = read(board)
 		if entries then
 			fetched[board] = entries
 			for _, entry in entries do
-				table.insert(ids, entry[1])
+				table.insert(ids, entry.Id)
 			end
 		end
 	end
-	resolve(ids)
+	local gone = resolve(ids)
+	local kept: { [number]: string } = {}
 	for board, entries in fetched do
 		local rows: { Row } = {}
 		for _, entry in entries do
-			table.insert(rows, { UserId = entry[1], Name = names[entry[1]] or "", Value = entry[2] })
+			if not gone[entry.Id] then
+				local name = names[entry.Id]
+				kept[entry.Id] = name
+				table.insert(rows, { UserId = entry.Id, Name = name or "", Value = entry.Value })
+			end
 		end
-		if replica then
+		if replica and not same(replica.Data[board], rows) then
 			replica:Set({ board }, rows)
 		end
 	end
+	prune(kept)
 	refreshing = false
 end
 

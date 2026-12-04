@@ -47,14 +47,7 @@ local Travel: Types.Screen = {
 			if active and target == Flight.Name(id) then
 				return
 			end
-			if flight:IsWalking() then
-				flight:Switch()
-				after(function()
-					return not flight:IsWalking()
-				end, function()
-					flight:Route()
-				end)
-			elseif active then
+			if active then
 				flight:Route()
 				after(function()
 					local _, _, _, routed = readout()

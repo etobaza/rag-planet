@@ -130,11 +130,12 @@ local function tick()
 		if now - session.Folded >= Progress.FoldSeconds then
 			Session.Fold(context, player)
 		end
-		local fling = session.FlingDue and now - session.FlingAt >= Progress.Boards.FlingThrottle
-		if fling or now >= session.PushAt then
+		local early = (session.FlingDue or session.RecordDue) and now - session.DueAt >= Progress.Boards.Early
+		if early or now >= session.PushAt then
+			local fling = early and session.FlingDue
 			session.PushAt = now + Progress.Boards.Push
-			if fling then
-				session.FlingDue, session.FlingAt = false, now
+			if early then
+				session.FlingDue, session.RecordDue, session.DueAt = false, false, now
 			end
 			task.spawn(Boards.Push, context, player, fling)
 		end
@@ -358,6 +359,10 @@ end
 
 function ProgressService.Stunt(_self: any, player: Player, kind: string, value: number, bonus: Book.Bonus?)
 	Stunts.Report(context, player, kind, value, bonus)
+end
+
+function ProgressService.Feat(_self: any, player: Player, name: string, chain: number)
+	Stunts.Feat(context, player, name, chain)
 end
 
 function ProgressService.Thrown(_self: any, player: Player, model: Model)

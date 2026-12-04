@@ -22,10 +22,13 @@ local Types = require(script.Types)
 
 local screens: { [string]: Types.Screen } = {
 	Hud = require(script.Screens.Hud),
+	Topbar = require(script.Screens.Topbar),
 	Reticle = require(script.Screens.Reticle),
 	FlightHud = require(script.Screens.FlightHud),
+	Feats = require(script.Screens.Feats),
 	Scan = require(script.Screens.Scan),
 	LensDust = require(script.Screens.LensDust),
+	Rush = require(script.Screens.Rush),
 	Effects = require(script.Screens.Effects),
 	Toasts = require(script.Screens.Toasts),
 	Tools = require(script.Screens.Tools),

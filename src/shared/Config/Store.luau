@@ -69,16 +69,16 @@ local everythingIncludes = {
 
 local passes: { Pass } = {
 	pass("Rocket", "Rocket Launcher", 39, { "Rocket" }, {}, { "Barrels" }, {}),
-	pass("Wardrobe", "Wardrobe", 49, {}, {}, { "CustomColors" }, {}),
-	pass("Throwables", "All Throwables", 69, {}, { "Throw" }, {}, {}),
-	pass("Medic", "All Medic", 69, {}, { "Medic" }, {}, {}),
-	pass("Lab", "Lab Controls", 69, {}, {}, { "Lab" }, {}),
+	pass("Wardrobe", "Paint Job", 49, {}, {}, { "CustomColors" }, {}),
+	pass("Throwables", "Pitcher Kit", 69, {}, { "Throw" }, {}, {}),
+	pass("Medic", "Paramedic Kit", 69, {}, { "Medic" }, {}, {}),
+	pass("Lab", "Admin Panel", 69, {}, {}, { "Lab" }, {}),
 	pass("Minigun", "Minigun", 79, { "Minigun" }, {}, {}, {}),
-	pass("Melee", "All Melee", 79, {}, { "Melee" }, {}, {}),
-	pass("Guns", "All Guns", 99, {}, { "Guns" }, {}, {}),
-	pass("DoubleKos", "Double KOs", 129, {}, {}, { "DoubleKos" }, {}),
-	pass("Powers", "All Powers", 129, {}, { "Power" }, {}, {}),
-	pass("Zombie", "Zombie Dart", 199, { "ZombieDart" }, {}, { "ZombieOutbreak" }, {}),
+	pass("Melee", "Brawler Kit", 79, {}, { "Melee" }, {}, {}),
+	pass("Guns", "Gunslinger Kit", 99, {}, { "Guns" }, {}, {}),
+	pass("DoubleKos", "2x KOs", 129, {}, {}, { "DoubleKos" }, {}),
+	pass("Powers", "Superpower Kit", 129, {}, { "Power" }, {}, {}),
+	pass("Zombie", "Undead Dart", 199, { "ZombieDart" }, {}, { "ZombieOutbreak" }, {}),
 	pass(
 		"Vip",
 		"VIP",
@@ -92,7 +92,7 @@ local passes: { Pass } = {
 	pass("UnlimitedEvents", "Unlimited Events", 299, {}, {}, { "Events" }, {}),
 	pass("Tank", "Battle Tank", 399, {}, {}, { "Tank" }, {}),
 	pass("Vehicles", "Both Vehicles", 549, {}, {}, {}, { "MonsterTruck", "Tank" }),
-	pass("Everything", "Everything", 699, {}, {}, {}, everythingIncludes),
+	pass("Everything", "Ultimate Bundle", 699, {}, {}, {}, everythingIncludes),
 }
 local passByKey: { [string]: Pass } = {}
 for _, item in passes do

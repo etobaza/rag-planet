@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Ambience = require(ReplicatedStorage.Config.Ambience)
 local Events = require(ReplicatedStorage.Config.Events)
 local Images = require(ReplicatedStorage.Assets.Images)
 local ParticleTexture = require(ReplicatedStorage.Utils.ParticleTexture)
@@ -23,8 +24,7 @@ local timeOverride: string? = nil
 local cloud: BasePart? = nil
 local floor: BasePart? = nil
 local emitters: { [string]: ParticleEmitter } = {}
-local loops: { [string]: () -> () } = {}
-local loopLevel: { [string]: number } = {}
+local fade = Ambience.Fades.Weather
 local lastFlash = -1
 local thunderAt = -1
 local reach = 1
@@ -165,20 +165,6 @@ local function approach(value: number, goal: number, step: number): number
 	return math.max(goal, value - step)
 end
 
-local function loop(name: string, key: string, level: number)
-	local current = loopLevel[name] or 0
-	if level > 0.05 and current <= 0.05 then
-		loops[name] = Kit.Loop(key, nil, level)
-	elseif level <= 0.05 and current > 0.05 then
-		local stop = loops[name]
-		if stop then
-			stop()
-		end
-		loops[name] = nil
-	end
-	loopLevel[name] = level
-end
-
 local function storm(serverTime: number, strength: number)
 	if strength < 0.45 then
 		return
@@ -221,7 +207,7 @@ function Weather.Step(dt: number, serverTime: number): boolean
 	debug.profilebegin("Sandbox Events Weather")
 	local camera = Kit.Camera()
 	local height = camera.Y - Site.Floor
-	reach = math.clamp(1 - (height - 300) / 1500, 0, 1)
+	reach = math.clamp((fade[2] - height) / (fade[2] - fade[1]), 0, 1)
 	local target = Weather.Current(serverTime)
 	local active = false
 	for _, kind in kinds do
@@ -244,10 +230,17 @@ function Weather.Step(dt: number, serverTime: number): boolean
 	elseif cloud then
 		unrig()
 	end
-	loop("Rain", "Ambience/Rain", (weights.Rain * 0.8 + weights.Storm) * reach)
-	loop("Wind", "Ambience/Wind", (weights.Wind + weights.Storm * 0.5 + weights.Snow * 0.3) * reach)
 	debug.profileend()
 	return active or target ~= "Clear" or hour ~= nil
+end
+
+function Weather.Read(into: { [string]: number })
+	for kind, weight in weights do
+		into[kind] = weight
+	end
+	for name, weight in timeWeights do
+		into[name] = weight
+	end
 end
 
 function Weather.Reach(): number
@@ -256,11 +249,6 @@ end
 
 function Weather.Clear()
 	unrig()
-	for name, stop in loops do
-		stop()
-		loops[name] = nil
-	end
-	table.clear(loopLevel)
 	table.clear(pushed)
 	for kind in weights do
 		weights[kind] = 0

@@ -28,7 +28,6 @@ local draws: { [string]: number } = {
 	LogBench = 2,
 	Bleachers = 2,
 	Leaderboard = 2,
-	DisplayStand = 1.5,
 	FightRing = 2.5,
 	Pavilion = 2,
 	BounceCastle = 1,
@@ -99,6 +98,13 @@ local function blockPlaza(zone: Layout.Zone)
 				+ cf.UpVector:Abs() * half.Y
 				+ cf.LookVector:Abs() * half.Z
 			block(cf.X - span.X, cf.X + span.X, cf.Z - span.Z, cf.Z + span.Z, Nav.Body + cell / 2, -1)
+		end
+	end
+	local stand = PlaygroundKit.DisplayStand.Size / 2
+	for name, marker in PlaygroundKit.SpawnPlaza.Markers do
+		if string.match(name, "^Stand%d+$") then
+			local at = frame * marker
+			block(at.X - stand.X, at.X + stand.X, at.Z - stand.Z, at.Z + stand.Z, Nav.Body + cell / 2, -1)
 		end
 	end
 end

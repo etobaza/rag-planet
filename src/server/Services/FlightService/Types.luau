@@ -7,7 +7,8 @@ export type Pilot = {
 	State: Flight.State,
 	Input: Vector3,
 	Boost: boolean,
-	BoostTime: number,
+	Limit: number?,
+	Power: number,
 	ManualTumble: boolean,
 	Recover: boolean,
 	Course: number,
@@ -15,7 +16,13 @@ export type Pilot = {
 	Ready: boolean,
 	ShockAt: number,
 	Walking: boolean,
+	Airborne: boolean,
+	Dive: number,
+	DiveAt: number,
+	HandoffAt: number,
+	LiftAt: number,
 	Focus: Focus.State,
+	Feats: any,
 }
 
 return {}

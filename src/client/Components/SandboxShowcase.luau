@@ -1,9 +1,13 @@
 --!strict
 
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Component = require(ReplicatedStorage.Packages.Component)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local Store = require(ReplicatedStorage.Config.Store)
 local Markers = require(script.Parent.Markers)
+local ShowcaseGlow = require(script.Parent.ShowcaseGlow)
 
 type Observer = { Disconnect: (self: any) -> () }
 type Showcase = {
@@ -12,6 +16,7 @@ type Showcase = {
 	_key: string?,
 	_anchor: BasePart?,
 	_display: Model?,
+	_glow: ShowcaseGlow.Glow?,
 	_observer: Observer?,
 	_timer: thread?,
 	_alive: boolean,
@@ -22,9 +27,10 @@ local displaySize = 4
 local spinSpeed = 0.8
 local tilt = CFrame.Angles(0, 0, math.rad(-18))
 local upAxis = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, Vector3.zAxis)
+local robux = utf8.char(0xE002)
 local paid: { Tools.Tool } = {}
 for _, tool in Tools.List do
-	if tool.Paid == "Product" then
+	if tool.Paid == "Product" and (Store.Setup.Products[`Tool.{tool.Key}`] or 0) > 0 then
 		table.insert(paid, tool)
 	end
 end
@@ -45,6 +51,10 @@ local function pick(self: Showcase): Tools.Tool?
 end
 
 local function clear(self: Showcase)
+	if self._glow then
+		ShowcaseGlow.Destroy(self._glow)
+		self._glow = nil
+	end
 	if self._display then
 		self._display:Destroy()
 		self._display = nil
@@ -91,23 +101,21 @@ local function spin(anchor: BasePart, handle: BasePart)
 	hinge.Parent = anchor
 end
 
-local function prompt(anchor: BasePart, tool: Tools.Tool, controllers: { [string]: any })
+local function prompt(anchor: BasePart, tool: Tools.Tool, price: number)
+	local product = Store.Setup.Products[`Tool.{tool.Key}`]
 	local made = Instance.new("ProximityPrompt")
-	made.ActionText = "View"
+	made.ActionText = `Buy  {robux}{price}`
 	made.ObjectText = tool.Name
 	made.HoldDuration = 0
 	made.MaxActivationDistance = 12
 	made.RequiresLineOfSight = false
 	made.Triggered:Connect(function()
-		local ui = controllers.UIController
-		if ui then
-			ui:Open("Tools")
-		end
+		MarketplaceService:PromptProductPurchase(Players.LocalPlayer, product)
 	end)
 	made.Parent = anchor
 end
 
-local function show(self: Showcase, controllers: { [string]: any })
+local function show(self: Showcase)
 	local model = self.Instance
 	local tool = pick(self)
 	local key = if tool then tool.Key else nil
@@ -120,7 +128,8 @@ local function show(self: Showcase, controllers: { [string]: any })
 	if not tool or not source or not source:IsA("Model") or not source.PrimaryPart then
 		return
 	end
-	local anchor = anchorAt(Markers.At(model, "Item") * CFrame.new(0, displaySize / 2 + 0.5, 0), model)
+	local item = Markers.At(model, "Item")
+	local anchor = anchorAt(item * CFrame.new(0, displaySize / 2 + 0.5, 0), model)
 	local display = source:Clone()
 	local _, size = display:GetBoundingBox()
 	local largest = math.max(size.X, size.Y, size.Z)
@@ -132,8 +141,11 @@ local function show(self: Showcase, controllers: { [string]: any })
 	display:PivotTo(display:GetPivot() + (anchor.Position - box.Position))
 	display.Parent = model
 	spin(anchor, display.PrimaryPart :: BasePart)
-	prompt(anchor, tool, controllers)
+	local product = Store.ProductByName[`Tool.{tool.Key}`]
+	local price = if product then product.Robux else 0
+	prompt(anchor, tool, price)
 	self._anchor, self._display, self._key = anchor, display, key
+	self._glow = ShowcaseGlow.New(model, item.Position, ShowcaseGlow.Tint(price))
 end
 
 return function(controllers: { [string]: any })
@@ -145,7 +157,7 @@ return function(controllers: { [string]: any })
 		self._timer = task.delay(wait, function()
 			self._timer = nil
 			if self._alive then
-				show(self, controllers)
+				show(self)
 				schedule(self)
 			end
 		end)
@@ -158,10 +170,10 @@ return function(controllers: { [string]: any })
 		if data then
 			self._observer = data:Observe({ "Tools", "Owned" }, function(owned: any)
 				self._owned = if type(owned) == "table" then owned else {}
-				show(self, controllers)
+				show(self)
 			end)
 		else
-			show(self, controllers)
+			show(self)
 		end
 		schedule(self)
 	end

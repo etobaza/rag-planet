@@ -106,14 +106,10 @@ local function breakable(model: string, x: number, z: number, w: number, d: numb
 end
 
 structure("SpawnPlaza", 0, -221, 60, 47, 2)
-structure("Leaderboard", -46, -236, 17, 3, 3, { Board = "Height" })
-structure("Leaderboard", -46, -206, 17, 3, 3, { Board = "Distance" })
-structure("Leaderboard", 46, -236, 17, 3, 1, { Board = "Chain" })
-structure("Leaderboard", 46, -206, 17, 3, 1, { Board = "Bones" })
-structure("DisplayStand", -66, -238, 8, 8)
-structure("DisplayStand", -66, -204, 8, 8)
-structure("DisplayStand", 66, -238, 8, 8)
-structure("DisplayStand", 66, -204, 8, 8)
+structure("Leaderboard", -25.5, -253, 13, 3, 2, { Board = "Kos" })
+structure("Leaderboard", -8.5, -253, 13, 3, 2, { Board = "Score" })
+structure("Leaderboard", 8.5, -253, 13, 3, 2, { Board = "Chain" })
+structure("Leaderboard", 25.5, -253, 13, 3, 2, { Board = "Bones" })
 structure("Bench", -22, -190, 7, 2.6, 2)
 structure("Bench", 22, -190, 7, 2.6, 2)
 structure("VehiclePad", 112, -210, 16, 28, 0, { Vehicle = "Car" })

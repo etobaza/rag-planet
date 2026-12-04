@@ -27,8 +27,9 @@ function Session.New(player: Player): Types.Session
 		EventAt = -math.huge,
 		Pushed = {},
 		PushAt = os.clock() + Progress.Boards.Push * (0.5 + math.random() * 0.5),
-		FlingAt = -math.huge,
+		DueAt = -math.huge,
 		FlingDue = false,
+		RecordDue = false,
 	}
 end
 

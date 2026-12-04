@@ -2,16 +2,73 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
+local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
+local Images = require(ReplicatedStorage.Assets.Images)
+local Planet = require(ReplicatedStorage.Config.Planet)
+local Flight = require(ReplicatedStorage.World.Flight)
 local Input = require(script.Parent.Parent.Input)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
-local Button = require(script.Parent.Parent.Widgets.Button)
 local Icon = require(script.Parent.Parent.Widgets.Icon)
 local KeyPill = require(script.Parent.Parent.Widgets.KeyPill)
 local Label = require(script.Parent.Parent.Widgets.Label)
 local RoundButton = require(script.Parent.Parent.Widgets.RoundButton)
 
 local create = Vide.create
+
+local bar = Vector2.new(264, 16)
+local side = 84
+local redline = 0.85
+local hotbarClear = 68
+local heat = Color3.fromRGB(255, 120, 40)
+local ramp: { { At: number, Color: Color3 } } = {
+	{ At = 0, Color = Color3.fromRGB(110, 220, 255) },
+	{ At = 0.45, Color = Color3.fromRGB(235, 248, 255) },
+	{ At = 0.8, Color = Color3.fromRGB(255, 176, 66) },
+	{ At = 1, Color = Color3.fromRGB(255, 70, 30) },
+}
+local art = {
+	Cell = Vector2.new(960, 58),
+	Origin = Vector2.new(32, 7),
+	Pitch = 72,
+	Inner = Rect.new(22, 9, 939, 49),
+	Shift = 31,
+	Period = 80,
+}
+local unit = bar / art.Cell
+local shift = art.Shift * unit.X
+local track = Vector2.new(art.Inner.Min.X * unit.X + shift, art.Inner.Min.Y * unit.Y)
+local span = Vector2.new(art.Inner.Width * unit.X - shift * 2, art.Inner.Height * unit.Y)
+local period = art.Period * unit.X
+local glint = 40
+local lean = math.deg(math.atan2(shift, span.Y))
+
+local function shade(at: number): Color3
+	for index = 2, #ramp do
+		local from, to = ramp[index - 1], ramp[index]
+		if at <= to.At then
+			return from.Color:Lerp(to.Color, (at - from.At) / (to.At - from.At))
+		end
+	end
+	return ramp[#ramp].Color
+end
+
+local function blend(): ColorSequence
+	local points = {}
+	for _, stop in ramp do
+		table.insert(points, ColorSequenceKeypoint.new(stop.At, stop.Color))
+	end
+	return ColorSequence.new(points)
+end
+
+local function sprite(row: number, props: { [any]: any }): ImageLabel
+	props.BackgroundTransparency = 1
+	props.Image = Images.Flight.DashBar
+	props.ImageRectOffset = props.ImageRectOffset or art.Origin + Vector2.new(0, row * art.Pitch)
+	props.ImageRectSize = props.ImageRectSize or art.Cell
+	props.Size = props.Size or UDim2.fromOffset(bar.X, bar.Y)
+	return create("ImageLabel")(props)
+end
 
 local function waypoint(context: Types.Context, slot: number): GuiObject
 	local flight = context.Controllers.FlightController
@@ -22,7 +79,7 @@ local function waypoint(context: Types.Context, slot: number): GuiObject
 	return create("Frame")({
 		Name = if slot == 1 then "PrimaryWaypoint" else "SecondaryWaypoint",
 		Visible = function()
-			return pin() ~= nil and not flight:IsWalking()
+			return pin() ~= nil and flight:IsFlying()
 		end,
 		Position = function()
 			local p = pin()
@@ -67,21 +124,203 @@ local function waypoint(context: Types.Context, slot: number): GuiObject
 	})
 end
 
-local function hint(device: Input.Device, tumbling: boolean, compact: boolean): string
-	if tumbling then
-		return if device == "Touch"
-			then "Tap Tumble to recover"
-			elseif device == "Gamepad" then "Hold RB to recover"
-			else "Hold Space to recover"
+local function hint(device: Input.Device): string
+	return if device == "Touch"
+		then "Tap Up to recover"
+		elseif device == "Gamepad" then "Hold RB to recover"
+		else "Hold Space to recover"
+end
+
+local function gauge(context: Types.Context, flight: any): GuiObject
+	local function power(): number
+		local value = flight:GetDash()
+		return value
 	end
-	if device == "Touch" then
-		return "Drag to aim"
-	elseif device == "Gamepad" then
-		return "Sticks  fly / aim     RT  boost     LT  shockwave"
+	local function reach(): number
+		return track.X + math.clamp(power(), 0, 1) * span.X
 	end
-	return if compact
-		then "Mouse  look    Shift  boost    E  walk"
-		else "WASD  fly    Mouse  look    Q  cursor    F  ragdoll    Shift  boost    E  walk"
+	local function tint(): Color3
+		return Theme.Colors.Text:Lerp(heat, math.clamp((power() - redline) / (1 - redline), 0, 1))
+	end
+	local function mach(): string
+		local _, speed = flight:GetDash()
+		local value = speed / Flight.Mach
+		return if value >= 1 then string.format("MACH %.1f", value) else `{math.round(speed)} M/S`
+	end
+	local function limit(): number
+		return Planet.DashGears[flight:GetGear()] or 1
+	end
+	local shown = Vide.derive(function()
+		return flight:IsFlying() and power() > 0.005
+	end)
+	local pop, popSpring = VideRipple.useSpring(1, { frequency = 4, dampingRatio = 0.6 })
+	local flow, flowTween = VideRipple.useTween(0, { duration = 0.45, easing = "linear" })
+	Vide.effect(function()
+		if shown() then
+			popSpring:setPosition(0.85)
+			flowTween:configure({ repeats = math.huge })
+			flowTween:setPosition(0)
+			flowTween:setGoal(1)
+		else
+			flowTween:configure({ repeats = 1 })
+		end
+	end)
+	local hot = track.X + redline * span.X
+	return create("Frame")({
+		Name = "DashGauge",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = function()
+			return UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium - hotbarClear * context.Scale())
+		end,
+		Size = UDim2.fromOffset(0, 0),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		Interactable = false,
+		Visible = shown,
+		[1] = {
+			create("UIScale")({
+				Scale = function()
+					return context.Scale() * pop()
+				end,
+			}),
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, Theme.Spacing.Small),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			create("Frame")({
+				Name = "Lead",
+				Size = UDim2.fromOffset(side, 20),
+				BackgroundTransparency = 1,
+				LayoutOrder = 1,
+				[1] = Icon({
+					Icon = "Boost",
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.fromScale(1, 0.5),
+					Size = UDim2.fromOffset(20, 20),
+					Color = tint,
+				}),
+			}),
+			create("Frame")({
+				Name = "Bar",
+				Size = UDim2.fromOffset(bar.X, bar.Y),
+				BackgroundTransparency = 1,
+				LayoutOrder = 2,
+				[1] = {
+					sprite(0, {
+						Name = "Plate",
+						ImageColor3 = Theme.Colors.Background,
+						ImageTransparency = 0.35,
+					}),
+					create("Frame")({
+						Name = "Redline",
+						Position = UDim2.fromOffset(hot, 0),
+						Size = UDim2.fromOffset(bar.X - hot, bar.Y),
+						BackgroundTransparency = 1,
+						ClipsDescendants = true,
+						[1] = sprite(2, {
+							Name = "Zone",
+							Position = UDim2.fromOffset(-hot, 0),
+							ImageColor3 = heat,
+							ImageTransparency = 0.72,
+						}),
+					}),
+					create("Frame")({
+						Name = "Fill",
+						Size = function()
+							return UDim2.fromOffset(reach(), bar.Y)
+						end,
+						BackgroundTransparency = 1,
+						ClipsDescendants = true,
+						[1] = {
+							sprite(2, {
+								Name = "Ramp",
+								[1] = create("UIGradient")({ Color = blend() }),
+							}),
+							create("Frame")({
+								Name = "Flow",
+								Position = UDim2.fromOffset(track.X, track.Y),
+								Size = UDim2.fromOffset(span.X, span.Y),
+								BackgroundTransparency = 1,
+								ClipsDescendants = true,
+								[1] = {
+									sprite(3, {
+										Name = "Chevrons",
+										Position = function()
+											return UDim2.fromOffset((flow() - 1) * period, -track.Y)
+										end,
+										ImageColor3 = Theme.Colors.Background,
+										ImageTransparency = 0.8,
+									}),
+									create("Frame")({
+										Name = "Glint",
+										AnchorPoint = Vector2.new(1, 0),
+										Position = function()
+											return UDim2.fromOffset(reach() - track.X, 0)
+										end,
+										Size = UDim2.new(0, glint, 1, 0),
+										BackgroundColor3 = Theme.Colors.Text,
+										BorderSizePixel = 0,
+										[1] = create("UIGradient")({
+											Transparency = NumberSequence.new({
+												NumberSequenceKeypoint.new(0, 1),
+												NumberSequenceKeypoint.new(0.6, 0.85),
+												NumberSequenceKeypoint.new(1, 0.5),
+											}),
+										}),
+									}),
+								},
+							}),
+						},
+					}),
+					sprite(2, {
+						Name = "Cap",
+						Position = function()
+							return UDim2.fromOffset(reach(), 0)
+						end,
+						Size = UDim2.fromOffset(shift, bar.Y),
+						ImageRectOffset = art.Origin
+							+ Vector2.new(art.Inner.Max.X - art.Shift, 2 * art.Pitch),
+						ImageRectSize = Vector2.new(art.Shift, art.Cell.Y),
+						ImageColor3 = function()
+							return shade((reach() + shift / 2) / bar.X):Lerp(Theme.Colors.Text, 0.35)
+						end,
+					}),
+					create("Frame")({
+						Name = "Limit",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = function()
+							return UDim2.fromOffset(track.X + limit() * span.X + shift / 2, bar.Y / 2)
+						end,
+						Size = UDim2.fromOffset(2, span.Y / math.cos(math.rad(lean))),
+						Rotation = lean,
+						BackgroundColor3 = Theme.Colors.Gold,
+						BorderSizePixel = 0,
+						Visible = function()
+							return limit() < 1
+						end,
+					}),
+					sprite(1, {
+						Name = "Frame",
+						ImageColor3 = tint,
+					}),
+				},
+			}),
+			Label({
+				Name = "Speed",
+				Text = mach,
+				Size = UDim2.fromOffset(side, 20),
+				AutomaticSize = Enum.AutomaticSize.None,
+				TextSize = Theme.TextSize.Caption,
+				Font = Theme.Fonts.Heavy,
+				Color = tint,
+				Outlined = true,
+				Wrapped = false,
+				LayoutOrder = 3,
+			}),
+		},
+	})
 end
 
 local FlightHud: Types.Screen = {
@@ -91,33 +330,13 @@ local FlightHud: Types.Screen = {
 		local flight = context.Controllers.FlightController
 		local device = Input.UseDevice()
 		local function aloft(): boolean
+			return flight:IsFlying()
+		end
+		local function high(): boolean
 			return not flight:IsWalking()
 		end
-		local function readout(): (string, string, string, boolean, boolean, boolean)
+		local function readout(): (string, string, string, boolean)
 			return flight:GetReadout()
-		end
-		local function meters(): string
-			local _, value = readout()
-			return value
-		end
-		local function target(): string
-			local _, _, value = readout()
-			return value
-		end
-		local function routed(): boolean
-			local _, _, _, value = readout()
-			return value
-		end
-		local function cruising(): boolean
-			local _, _, _, _, value = readout()
-			return value
-		end
-		local function boosting(): boolean
-			local _, _, _, _, _, value = readout()
-			return value
-		end
-		local function touch(): boolean
-			return device() == "Touch"
 		end
 		local function keyGlyph(key: Enum.KeyCode): () -> Input.Glyph?
 			return function()
@@ -131,60 +350,11 @@ local FlightHud: Types.Screen = {
 			[1] = {
 				waypoint(context, 1),
 				waypoint(context, 2),
-				create("Frame")({
-					Name = "Instruments",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.new(0.5, 0, 0, 50),
-					Size = UDim2.fromOffset(0, 0),
-					AutomaticSize = Enum.AutomaticSize.XY,
-					BackgroundColor3 = Theme.Colors.Background,
-					BackgroundTransparency = Theme.Transparency.Tile,
-					BorderSizePixel = 0,
-					Visible = aloft,
-					[1] = {
-						create("UIScale")({ Scale = context.Scale }),
-						create("UICorner")({ CornerRadius = UDim.new(0, Theme.Radius.Medium) }),
-						create("UIPadding")({
-							PaddingLeft = UDim.new(0, Theme.Spacing.Large),
-							PaddingRight = UDim.new(0, Theme.Spacing.Large),
-							PaddingTop = UDim.new(0, Theme.Spacing.Small),
-							PaddingBottom = UDim.new(0, Theme.Spacing.Small),
-						}),
-						create("UIListLayout")({
-							HorizontalAlignment = Enum.HorizontalAlignment.Center,
-							SortOrder = Enum.SortOrder.LayoutOrder,
-						}),
-						Label({
-							Name = "Location",
-							Text = function()
-								local phase = readout()
-								return phase
-							end,
-							Size = UDim2.fromOffset(0, 0),
-							AutomaticSize = Enum.AutomaticSize.XY,
-							TextSize = Theme.TextSize.Caption,
-							Font = Theme.Fonts.Heavy,
-							Color = Theme.Colors.Gold,
-							Wrapped = false,
-							LayoutOrder = 1,
-						}),
-						Label({
-							Name = "AltitudeAndSpeed",
-							Text = meters,
-							Size = UDim2.fromOffset(0, 0),
-							AutomaticSize = Enum.AutomaticSize.XY,
-							TextSize = Theme.TextSize.Heading,
-							Font = Theme.Fonts.Heavy,
-							Wrapped = false,
-							LayoutOrder = 2,
-						}),
-					},
-				}),
+				gauge(context, flight),
 				Label({
 					Name = "Controls",
 					Text = function()
-						local phase = readout()
-						return hint(device(), phase == "TUMBLING", context.Size().X < 780)
+						return hint(device())
 					end,
 					AnchorPoint = Vector2.new(0.5, 1),
 					Position = UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium),
@@ -194,60 +364,25 @@ local FlightHud: Types.Screen = {
 					Font = Theme.Fonts.Heavy,
 					Outlined = true,
 					Wrapped = false,
-					Visible = aloft,
-				}),
-				create("Frame")({
-					Name = "Course",
-					AnchorPoint = Vector2.new(0.5, 1),
-					Position = UDim2.new(0.5, 0, 1, -Theme.Spacing.Medium - 26),
-					Size = UDim2.fromOffset(0, 52),
-					AutomaticSize = Enum.AutomaticSize.X,
-					BackgroundTransparency = 1,
-					Visible = aloft,
-					[1] = {
-						create("UIScale")({ Scale = context.Scale }),
-						create("UIListLayout")({
-							FillDirection = Enum.FillDirection.Horizontal,
-							Padding = UDim.new(0, Theme.Spacing.Small),
-							SortOrder = Enum.SortOrder.LayoutOrder,
-						}),
-						Button({
-							Name = "Navigate",
-							Text = function()
-								return if routed() then "Cancel course" else `Fly to {target()}`
-							end,
-							Icon = "Route",
-							Style = "Secondary",
-							Size = UDim2.fromOffset(230, 52),
-							TextSize = Theme.TextSize.Caption,
-							LayoutOrder = 6,
-							Visible = function()
-								return aloft() and (routed() or not flight:IsHere())
-							end,
-							Activated = function()
-								flight:Route()
-							end,
-						}),
-						Button({
-							Name = "Travel",
-							Text = "Destinations",
-							Icon = "Travel",
-							Size = UDim2.fromOffset(230, 52),
-							TextSize = Theme.TextSize.Caption,
-							LayoutOrder = 7,
-							Visible = aloft,
-							Activated = function()
-								context.Open("Travel")
-							end,
-						}),
-					},
+					Visible = function()
+						local phase = readout()
+						return high() and phase == "TUMBLING"
+					end,
 				}),
 				create("Frame")({
 					Name = "Actions",
+					Visible = function()
+						return not context.Controllers.VehicleController:IsRiding()
+					end,
 					AnchorPoint = function()
-						return if aloft() then Vector2.new(1, 0.5) else Vector2.new(1, 0)
+						return if aloft() and device() ~= "Touch"
+							then Vector2.new(1, 0.5)
+							else Vector2.new(1, 0)
 					end,
 					Position = function()
+						if device() == "Touch" then
+							return UDim2.new(1, -Theme.Spacing.Medium, 0, Theme.Spacing.Small)
+						end
 						if aloft() then
 							return UDim2.new(1, -Theme.Spacing.Medium, 0.5, 0)
 						end
@@ -289,7 +424,7 @@ local FlightHud: Types.Screen = {
 										return if aloft() then "Walk" else "Fly"
 									end,
 									Text = function()
-										return if aloft() then "Walk" else "Fly"
+										return if aloft() then "Land" else "Fly"
 									end,
 									Diameter = 66,
 									AnchorPoint = Vector2.new(0, 0),
@@ -314,7 +449,7 @@ local FlightHud: Types.Screen = {
 									Padding = UDim.new(0, Theme.Spacing.Small),
 									SortOrder = Enum.SortOrder.LayoutOrder,
 								}),
-								KeyPill({ Glyph = keyGlyph(Enum.KeyCode.G), LayoutOrder = 1 }),
+								KeyPill({ Glyph = keyGlyph(Enum.KeyCode.Q), LayoutOrder = 1 }),
 								RoundButton({
 									Name = "Shockwave",
 									Icon = "Shockwave",
@@ -327,52 +462,6 @@ local FlightHud: Types.Screen = {
 									end,
 								}),
 							},
-						}),
-						RoundButton({
-							Name = "Thrust",
-							Icon = "Thrust",
-							Text = function()
-								return if cruising() then "Brake" else "Thrust"
-							end,
-							Active = cruising,
-							Diameter = 66,
-							AnchorPoint = Vector2.new(0, 0),
-							LayoutOrder = 3,
-							Visible = function()
-								return touch() and aloft()
-							end,
-							Activated = function()
-								flight:Cruise()
-							end,
-						}),
-						RoundButton({
-							Name = "Boost",
-							Icon = "Boost",
-							Text = "Boost",
-							Active = boosting,
-							Diameter = 66,
-							AnchorPoint = Vector2.new(0, 0),
-							LayoutOrder = 4,
-							Visible = function()
-								return touch() and aloft()
-							end,
-							Activated = function()
-								flight:Boost()
-							end,
-						}),
-						RoundButton({
-							Name = "Tumble",
-							Icon = "Tumble",
-							Text = "Tumble",
-							Diameter = 66,
-							AnchorPoint = Vector2.new(0, 0),
-							LayoutOrder = 5,
-							Visible = function()
-								return touch() and aloft()
-							end,
-							Activated = function()
-								flight:Tumble()
-							end,
 						}),
 					},
 				}),

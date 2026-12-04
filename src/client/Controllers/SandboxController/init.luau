@@ -246,6 +246,10 @@ local function build()
 				end
 			end)
 		end,
+		Aloft = function()
+			local flight = controllers.FlightController
+			return flight ~= nil and flight:IsFlying() == true
+		end,
 		Flash = function(side: number)
 			flash(table.freeze({ Side = side, Stamp = os.clock() }) :: Flash)
 		end,
@@ -1066,6 +1070,10 @@ local function connect(cleanup: typeof(Trove.new()))
 end
 
 local function pose(dt: number)
+	local flight = controllers.FlightController
+	if flight then
+		flight:Pose(math.min(dt, 0.1))
+	end
 	local mine = postureState.Mine
 	if mine and walking and not rocketRiding() then
 		local direction = Aim.Focus(aimState, Posture.Chest(mine), mine.Root.CFrame.LookVector, os.clock())
@@ -1086,6 +1094,8 @@ end
 
 local function viewmodel(dt: number)
 	local zoomed = Camera.IsFirstPerson()
+	local scoped = player:GetAttribute("Scoped") == true
+	cameraState.Scope = scoped and (cameraState.Scope or not zoomed)
 	if cameraState.FirstPerson and cameraState.ViewApplied and cameraState.Glide >= 1 and not zoomed then
 		cameraState.Remember = Camera.Zoom()
 		cameraState.FirstPerson = false
@@ -1102,7 +1112,7 @@ local function viewmodel(dt: number)
 		and not cameraState.ForceThird
 		and not freeState.Active
 		and not riding()
-		and player:GetAttribute("Scoped") ~= true
+		and not scoped
 	Viewmodel.Step(viewState, postureState.Mine, shown, sprinting(), math.min(dt, 0.1))
 end
 
@@ -1423,6 +1433,18 @@ function SandboxController.SetBlocked(_self: any, on: boolean)
 		use(false)
 		alt(false)
 	end
+end
+
+function SandboxController.IsFacing(_self: any): boolean
+	return cameraState.Facing
+end
+
+function SandboxController.SetRush(_self: any, degrees: number, snap: boolean)
+	if degrees == cameraState.RushGoal and not snap then
+		return
+	end
+	Camera.Rush(cameraState, degrees, snap)
+	wake()
 end
 
 function SandboxController.SetFov(_self: any, degrees: number)

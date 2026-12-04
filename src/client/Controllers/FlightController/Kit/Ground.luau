@@ -393,6 +393,12 @@ function Ground.Lot(cell: Cell): (number, number, number, number)
 	return gap(cell, 3) - reach, gap(cell, 2) - reach, reach - gap(cell, 1), reach - gap(cell, 0)
 end
 
+function Ground.Room(cell: Cell): { number }
+	local tower = assert(cell.Tower, "Only a tower lot has room around its tower")
+	local x0, z0, x1, z1 = Ground.Lot(cell)
+	return { z1 - tower[4], x1 - tower[2], tower[3] - z0, tower[1] - x0 }
+end
+
 local function line(cell: Cell, side: number): number
 	return if side == 0
 		then cell.Z

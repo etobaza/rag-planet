@@ -590,8 +590,9 @@ function Ragdoll.StandSpot(rig: Rig, first: Vector3, params: RaycastParams, hip:
 	return nil
 end
 
-function Ragdoll.Calm(limbs: { BasePart }): boolean
+function Ragdoll.Calm(limbs: { BasePart }, top: number?): boolean
 	local clamped = false
+	local limit = top or Ragdoll.MaxSpeed
 	for _, limb in limbs do
 		if not limb.Anchored then
 			local velocity = limb.AssemblyLinearVelocity
@@ -600,8 +601,8 @@ function Ragdoll.Calm(limbs: { BasePart }): boolean
 				limb.AssemblyLinearVelocity = Vector3.zero
 				limb.AssemblyAngularVelocity = Vector3.zero
 				clamped = true
-			elseif speed > Ragdoll.MaxSpeed then
-				limb.AssemblyLinearVelocity = velocity * (Ragdoll.MaxSpeed / speed)
+			elseif speed > limit then
+				limb.AssemblyLinearVelocity = velocity * (limit / speed)
 				clamped = true
 			end
 			local spin = limb.AssemblyAngularVelocity

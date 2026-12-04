@@ -11,13 +11,14 @@ local create = Vide.create
 local Menu = {}
 
 local entries = {
-	{ "Tools", "Tools" },
-	{ "Lab", "Lab" },
-	{ "Dummies", "Dummies" },
-	{ "Travel", "Travel" },
-	{ "Social", "Social" },
-	{ "Shop", "Shop" },
+	{ "Tools", "Tools", "Tools" },
+	{ "Lab", "Lab", "Sandbox" },
+	{ "Dummies", "Dummies", "Dummies" },
+	{ "Travel", "Travel", "Travel" },
+	{ "Social", "Social", "Social" },
+	{ "Shop", "Shop", "Shop" },
 }
+local touchOrder: { [string]: number } = { Tools = 1, Lab = 2, Travel = 3, Social = 4, Dummies = 5, Shop = 6 }
 
 local function count(map: any): number
 	local total = 0
@@ -38,7 +39,7 @@ function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layo
 		return if state.Device() == "Touch" then Vector2.new(70, 60) else Vector2.new(84, 76)
 	end
 	local function columns(): number
-		return if state.Device() == "Touch" or context.Size().Y / context.Scale() < 640 then 3 else 2
+		return if state.Device() ~= "Touch" and context.Size().Y / context.Scale() < 640 then 3 else 2
 	end
 	local children: { any } = {
 		create("UIGridLayout")({
@@ -58,8 +59,10 @@ function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layo
 			Tile({
 				Name = screen,
 				Icon = entry[2],
-				Text = screen,
-				LayoutOrder = index,
+				Text = entry[3],
+				LayoutOrder = function()
+					return if state.Device() == "Touch" then touchOrder[screen] else index
+				end,
 				Size = UDim2.fromOffset(84, 76),
 				Selected = function()
 					return context.Modal() == screen

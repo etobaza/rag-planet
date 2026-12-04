@@ -7,6 +7,7 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Pace = require(script.Parent.Parent.FlightController.Pace)
+local Shadows = require(script.Parent.Shadows)
 
 type Source = {
 	Part: MeshPart,
@@ -82,6 +83,7 @@ local function track(item: Instance)
 		{ Part = item, Frame = item.CFrame, Size = item.Size, Since = os.clock(), Batch = nil }
 	sources[item] = source
 	table.insert(order, source)
+	Shadows.Track(item, source.Since)
 end
 
 local function shatter(batch: Batch)
@@ -105,6 +107,7 @@ end
 
 local function forget(source: Source, index: number)
 	sources[source.Part] = nil
+	Shadows.Forget(source.Part)
 	local last = table.remove(order) :: Source
 	if last ~= source then
 		order[index] = last
@@ -138,7 +141,11 @@ local function poll(now: number)
 			continue
 		end
 		local frame = part.CFrame
-		if moved(source, frame) or part.Size ~= source.Size or part.Transparency ~= 0 then
+		local shifted = moved(source, frame)
+		if shifted then
+			Shadows.Disturbed(part, frame.Position, now)
+		end
+		if shifted or part.Size ~= source.Size or part.Transparency ~= 0 then
 			source.Frame, source.Size, source.Since = frame, part.Size, now
 			if source.Batch then
 				shatter(source.Batch)
@@ -385,7 +392,7 @@ local function emit(sheet: Sheet, like: MeshPart)
 	end
 	part.Name = "FarMesh"
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
-	part.CastShadow = like.CastShadow
+	part.CastShadow = Shadows.Casts(like)
 	part.Color = white
 	part.Material, part.MaterialVariant, part.Reflectance =
 		like.Material, like.MaterialVariant, like.Reflectance
@@ -424,7 +431,7 @@ local function emit(sheet: Sheet, like: MeshPart)
 end
 
 local function key(part: MeshPart): string
-	return `{part.TextureID}|{part.Material.Name}|{part.MaterialVariant}|{part.CastShadow}|{part.Reflectance}`
+	return `{part.TextureID}|{part.Material.Name}|{part.MaterialVariant}|{Shadows.Casts(part)}|{part.Reflectance}`
 end
 
 local function gather(now: number): { { Source } }

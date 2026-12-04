@@ -14,10 +14,11 @@ local create = Vide.create
 type Entry = {
 	Name: string,
 	Action: string,
-	Glyph: Input.Glyph?,
+	Glyph: ((device: Input.Device) -> Input.Glyph?)?,
 	Icon: () -> string,
 	Text: () -> string,
 	Shown: (() -> boolean)?,
+	High: boolean?,
 }
 
 local Legend = {}
@@ -29,7 +30,9 @@ local function row(state: State.State, entry: Entry, order: number): GuiObject
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
-		Visible = entry.Shown,
+		Visible = function()
+			return (entry.High == true or state.Walking()) and (entry.Shown == nil or entry.Shown())
+		end,
 		[1] = {
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
@@ -39,7 +42,10 @@ local function row(state: State.State, entry: Entry, order: number): GuiObject
 			}),
 			KeyPill({
 				Glyph = function()
-					return entry.Glyph or Input.ActionGlyph(entry.Action, state.Device())
+					local device: Input.Device = state.Device()
+					return if entry.Glyph
+						then entry.Glyph(device)
+						else Input.ActionGlyph(entry.Action, device)
 				end,
 				Height = 28,
 				LayoutOrder = 1,
@@ -81,6 +87,10 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		end
 		return (tool.Family == "Gun" or tool.Family == "Launcher") and tool.Zoom < 3 and tool.Key ~= "Harpoon"
 	end
+	local flight = state.Context.Controllers.FlightController
+	local function aloft(): boolean
+		return flight:IsFlying()
+	end
 	local function altText(): string
 		local tool = state.Tool()
 		return if state.Holding()
@@ -120,7 +130,9 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		{
 			Name = "Distance",
 			Action = "Distance",
-			Glyph = { Text = "Wheel" },
+			Glyph = function()
+				return { Text = "Wheel" }
+			end,
 			Icon = function()
 				return "Distance"
 			end,
@@ -132,14 +144,49 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			end,
 		},
 		{
+			Name = "Dash",
+			Action = "Sprint",
+			Glyph = function(device: Input.Device)
+				return if device == "Keyboard"
+					then Input.KeyGlyph(Enum.KeyCode.LeftShift)
+					else Input.ActionGlyph("Sprint", device)
+			end,
+			Icon = function()
+				return "Boost"
+			end,
+			Text = function()
+				return "Hold: fly dash"
+			end,
+			Shown = aloft,
+			High = true,
+		},
+		{
+			Name = "Lift",
+			Action = "Lift",
+			Glyph = function()
+				return { Text = "Space / Ctrl" }
+			end,
+			Icon = function()
+				return "Fly"
+			end,
+			Text = function()
+				return "Up / down"
+			end,
+			Shown = function()
+				return aloft() and state.Device() == "Keyboard"
+			end,
+			High = true,
+		},
+		{
 			Name = "Fall",
 			Action = "Fall",
 			Icon = function()
-				return if state.Ragdolled() then "GetUp" else "Fall"
+				return if not state.Walking() then "Tumble" elseif state.Ragdolled() then "GetUp" else "Fall"
 			end,
 			Text = function()
-				return if state.Ragdolled() then "Get up" else "Fall"
+				return if not state.Walking() then "Tumble" elseif state.Ragdolled() then "Get up" else "Fall"
 			end,
+			High = true,
 		},
 		{
 			Name = "Revive",
@@ -201,7 +248,7 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		BackgroundTransparency = 1,
 		LayoutOrder = layoutOrder,
 		Visible = function()
-			return state.Device() ~= "Touch" and state.Walking()
+			return state.Device() ~= "Touch" and (state.Walking() or aloft())
 		end,
 		[1] = children,
 	})

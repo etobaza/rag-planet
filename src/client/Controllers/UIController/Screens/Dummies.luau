@@ -26,7 +26,7 @@ for _, shape in shapes do
 end
 local skinNames = { "None" }
 for _, skin in Progress.Skins do
-	table.insert(skinNames, (string.gsub(skin.Key, "(%l)(%u)", "%1 %2")))
+	table.insert(skinNames, skin.Name)
 end
 
 local mine: { { any } } = {

@@ -40,6 +40,7 @@
 - Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.
 - A dummy dropped within 6 studs of a free seat is seated; a downed one rides as a welded ragdoll and sits up on recovery. A hit (`Hit` attribute) or death unseats a rider: upright ones step out at the exit spot, limp ones tumble from it. Rider collision is `Ragdoll.Ride`, which ragdolling keeps.
 - A thrown or tumbling rider spends its short clear window in `VehicleClear`, which ignores vehicles but not floors; `VehicleRider` ignores the server city floor, so a server-simulated body in it falls through the street.
+- Models are pooled and reused, so per-use state on a model must be cleared on `VehicleService.Removed(model)` (fired on every despawn); `TrafficService` clears its tags and record there.
 
 ## Common changes
 

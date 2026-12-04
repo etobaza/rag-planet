@@ -285,7 +285,7 @@ function SpinArm.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	control =
-		Controls.Add(context, "Button", Shape.At(model, "Control"), "Overdrive", "Spinning arm", 0, speedUp)
+		Controls.Add(context, "Button", Shape.At(model, "Control"), "Overdrive", "Sweeper arm", 0, speedUp)
 	watch()
 
 	local function reset()

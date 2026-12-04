@@ -73,7 +73,6 @@ export type Context = {
 	Flights: { Flight },
 	Busy: { [Model]: string },
 	Areas: { Area },
-	Boards: { [string]: Model },
 	Bury: ((model: Model) -> boolean)?,
 	Overlap: OverlapParams,
 	Npcs: Folder,

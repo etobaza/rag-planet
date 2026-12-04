@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
@@ -83,6 +84,17 @@ function Crosshair.Render(state: State.State): GuiObject
 		koFadeTween:setGoal(1)
 	end)
 
+	local scoped = Vide.source(false)
+	local player = Players.LocalPlayer
+	if player then
+		local function read()
+			local value = player:GetAttribute("Scoped")
+			scoped(value == true or (type(value) == "number" and value > 0))
+		end
+		read()
+		Vide.cleanup(player:GetAttributeChangedSignal("Scoped"):Connect(read))
+	end
+
 	local function kind(): number
 		local value = style()
 		return if type(value) == "number" then value else 1
@@ -97,7 +109,7 @@ function Crosshair.Render(state: State.State): GuiObject
 		return height * (if state.Compact() then 0.07 else 0.045) * 0.5 * factor
 	end
 	local function lines(): boolean
-		return kind() <= 2
+		return kind() <= 2 and not scoped()
 	end
 	local function aiming(): number
 		return if state.Sandbox:GetReticle() ~= "None" then 0.75 else 1
@@ -165,7 +177,7 @@ function Crosshair.Render(state: State.State): GuiObject
 				BorderColor3 = Theme.Colors.Outline,
 				BorderSizePixel = 1,
 				Visible = function()
-					return kind() >= 3
+					return kind() >= 3 and not scoped()
 				end,
 			}),
 			create("Frame")({
@@ -178,7 +190,7 @@ function Crosshair.Render(state: State.State): GuiObject
 				end,
 				BackgroundTransparency = 1,
 				Visible = function()
-					return kind() == 4
+					return kind() == 4 and not scoped()
 				end,
 				[1] = {
 					create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),

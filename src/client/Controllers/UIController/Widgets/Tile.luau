@@ -15,7 +15,7 @@ export type Props = {
 	Activated: () -> (),
 	Name: string?,
 	Size: (UDim2 | () -> UDim2)?,
-	LayoutOrder: number?,
+	LayoutOrder: (number | () -> number)?,
 	Badge: (() -> string?)?,
 	Fresh: (() -> boolean)?,
 	Selected: (() -> boolean)?,

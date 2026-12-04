@@ -55,7 +55,7 @@
     }
   },
   "Playground": {
-    "blend": "4226fa217f6877d9cfe828cb4b45c8d39cff8628c97a79dd22b3abf1fa673c79",
+    "blend": "5c5361b640c4e8ebfe315f3a8b060bbeaee2aa52079eaab9a90d2624e1aa3b7f",
     "exports": {
       "assets/models/Playground/AcidVat.fbx": "1847245fe3fd9e27cb6b52f586ba1bb7b59d373fdfba6f8f8da8a18d3dd25c58",
       "assets/models/Playground/ArmArena.fbx": "493a78a9cda3f931b0a313e0ca1922da1b8d6657c5cb0bc829aa4151da6b8962",
@@ -85,7 +85,7 @@
       "assets/models/Playground/CrocPit.fbx": "f14e824f5161eeddbbe0687a5a95443f80cdf2bca9f66d2638c3d0091c36671f",
       "assets/models/Playground/CrusherPress.fbx": "4084ce0a4267d596518d0b4c2222bcbfc44f9cd0dbbc47c484bfab6a7b21883d",
       "assets/models/Playground/DeepPool.fbx": "896573717bbf0eae08cdd239f961771acd27238372f44fa426ba6f62a98ac9a0",
-      "assets/models/Playground/DisplayStand.fbx": "6032564dee8df61648ffd17bea3edc1a08bac94993994b4871e7afa414d9f626",
+      "assets/models/Playground/DisplayStand.fbx": "7a9878de967f2fea82b681773289c15147a35875c9c5defaafe820f1f2ab1736",
       "assets/models/Playground/DiveTower.fbx": "cc3dc07e27137782335e9a1bc5ff85b3b596b69dd2a5a89af8d70d13bc3882c4",
       "assets/models/Playground/Dock.fbx": "a24512af342801d67939705ba3299c20d8ca31b642d0fe2d7f7757523b5b637d",
       "assets/models/Playground/ElevatorBase.fbx": "6cab0969b372c01c239378c1f899f262e5f652db9a6b9775da30f58eb39d6fe7",
@@ -114,7 +114,7 @@
       "assets/models/Playground/Kerb.fbx": "8d9365a66824d22d3b11df20171d53d324d218ce8c4c4c5567d1d429830ab618",
       "assets/models/Playground/Ladder.fbx": "13fdd3df6a9979dd2d5fc0d5f3ba5c8182421355e8affdf583b60fd48db085e0",
       "assets/models/Playground/LavaBed.fbx": "0f342c29fcc0dee896d5b3d1658f34620659947b2a472332729a7457b34cfa29",
-      "assets/models/Playground/Leaderboard.fbx": "348f9fcec230358ae5ff8e247d539d4a528f36084582bcf7fc1d8d9f1373fd37",
+      "assets/models/Playground/Leaderboard.fbx": "4786c1d96169107f270554c242d6a653d8ce2ba6079e041ce47c253e765ca57a",
       "assets/models/Playground/LeverPost.fbx": "c4abd20cbb80d074e6f07932c3d48758892ccb1741af02daed3885d2a6e5c66c",
       "assets/models/Playground/LogBench.fbx": "5fd96746fe45a31947d97c6f82ce09e196a22f0b3a2cf6eb6749810298533042",
       "assets/models/Playground/Lookout.fbx": "216efc98911c4d9dc5b9121a21096d581f8fad063cde57794ec17364230c3859",
@@ -164,7 +164,7 @@
       "assets/models/Playground/SlideTower.fbx": "10675215e8e9d3c622a03dde34f02312cf5c99fc5f241579d0bb8cf901f81a7a",
       "assets/models/Playground/Slingshot.fbx": "29c70af594a4143639f8463bfd5ad76f6aa6c172df58f0cc6de252719b34b039",
       "assets/models/Playground/SnakeTrench.fbx": "4ba385e184911d9aa5f2278c1a54cf967fa8001203b9a88b3677519a209313e4",
-      "assets/models/Playground/SpawnPlaza.fbx": "b23c80131278f3a66f29399c3af398b46b75564d257aca3bd40070bcf24672b0",
+      "assets/models/Playground/SpawnPlaza.fbx": "311765207d093eb244101edd4dbb2909f250c029357126c748607e86aed53f62",
       "assets/models/Playground/SpiderPit.fbx": "c7561bbce388949ab4ed01182d444da23191bf5e3f2ce790440139364f65511d",
       "assets/models/Playground/SpikeWall.fbx": "8ba6a3af8c1b8e7f3fba05f850fc1cb430334c3bd526ea1f4fd9a5d07259d4bd",
       "assets/models/Playground/SpinArm.fbx": "c4953baadd13036c738aa1fb943cc39ca4f83abb5c44a45c32ee9a35b7a81a8f",

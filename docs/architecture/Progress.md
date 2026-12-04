@@ -14,15 +14,15 @@
 
 - Product and pass ids in `Store.Setup` are the live ones, on sale at the config prices; `tests/Progress.luau` fails on a missing or repeated id. Live names are buyer-facing (`Nuke x3`, `Gift: Tank`) and say `Knockouts`, because Roblox's filter hashes `KOs`. Config keys: `FirstEvent`, `TrialTool`, `TrialAll`, `Kos500`, `Kos1500`, `Kos4000`, `StarterPack`, `WelcomeBack`, `AllEvents`, `Skip.<ToolKey>`, `Tool.<ToolKey>`, `Event.<EventKey>.<1|3|6|10>`, `Gift.<PassKey>`.
 - `Progress.GroupId` is 0, so the group reward refuses until it is set.
-- OrderedDataStores `Board_Time`, `Board_VipTime`, `Board_Kos`, `Board_VipKos` and `Board_FlingWeek_<week>` (suffix `_Studio` in Studio).
-- Replica `Boards`, replicated to everyone: one row list per board (`UserId`, `Name`, `Value`) plus `Server`, the server's best fling. World board models with SurfaceGuis that render it are placed in the playground.
+- OrderedDataStores `Board_<Name>` for `Time`, `VipTime`, `Kos`, `VipKos` and the park boards in `Progress.Boards.World` (data paths; a list means its best), plus `Board_FlingWeek_<week>`; suffix `_Studio` in Studio.
+- Replica `Boards` (to everyone): rows (`UserId`, username, `Value`), top 10 (journal) or 100 (park), plus `Server` (best fling). Lists resend on change; deleted or banned users drop out.
 - Player attributes: `Passes` (bitmask over `Store.Passes`, decode with `Ladder.Unmask`), `Gold` (VIP gold tools switched on) and `Title` (the equipped title's name). An earned title is equipped when it ranks above the current one; a player who never chose gets their best owned title on join.
 
 ## Invariants
 
 - KOs are cumulative and never spent; crossing a ladder row adds the tool to `Tools.Owned` (and the hotbar when `AutoAdd`), so a ladder change never takes a tool away. Missing milestones are granted on join.
-- Saved tools, loadouts and trials use tool keys, never catalogue ids. Slot 1 is always `Hand`.
-- KOs come only from `NpcService.Knocked`/`Killed`, credited to `by`, once per dummy per `KoRepeatSeconds`, batched every `KoFlushSeconds`; the Double KOs pass doubles earned KOs, never bought or reward KOs.
+- Saved tools, loadouts and trials use tool keys, never catalogue ids; slot 1 is always `Hand`. UI shows `Name`s, never keys; rename names only.
+- KOs come only from `NpcService.Knocked`/`Killed`, credited to `by`, once per dummy per `KoRepeatSeconds`, batched every `KoFlushSeconds`; the 2x KOs pass (`DoubleKos`) doubles earned KOs, never bought or reward KOs.
 - NpcService, CityFolkService, PlaygroundService and VehicleService never call ProgressService (it listens to their signals). CombatService, GadgetService, FlightService and EventService call it.
 - Stunt sources (all through `Stunts.Report`):
 
@@ -39,14 +39,14 @@
 | Toys, vehicles, Kennel, PaddockGate, Grave (graveyard), Rescue (hazard pull-out) | `PlaygroundService.Stunt`/`VehicleService.Stunt` via `stuntAliases` |
 | Cpr, Heart; ShakeRip; Pull, Grave (shovel); BowPin; HarpoonPull | CombatService `Medic`, `Hand.Tear`, `Melee.Alt`, `Shots.Pierce`, `Launcher.reel` |
 | Portal, Giant, Shrink, BalloonLift, Singularity, Magnet, Arc, Lasso, Cuff | that tool's GadgetService module |
-| HeroLanding | `FlightService` ground-impact shock |
+| HeroLanding, [feats](FlightFeats.md) | `FlightService` |
 | Rescue, Revive / Event, `Event<Key>` | `:Rescue` (medic tools) / `:UseEvent` |
 | Score, Alive, Crowd, Launch | derived in `Stunts` |
 
 - Flights track at most `Flight.Limit` limp bodies, sampled every `Flight.Sample` s by one Heartbeat that idles when empty; a flight ends when the body rests, gets up, is grabbed, leaves or after `Flight.Seconds`. A hit on an airborne tracked body is a juggle.
 - Product grants never yield. A gift is written to the buyer's `Gifting.Out` with the receipt, applied once to the receiver (deduped by `Gifting.In`) and removed from the outbox only after the receiver's save confirms it.
 - Play time, gift minutes and trials fold into data every `FoldSeconds`, on claims, at trial expiry and on release, never per frame. Trials burn play seconds only.
-- DataStore budget: reads every 120 s (5 GetSortedAsync, 2.5 a minute against 5 + 2 per player), writes per player at most every 300 s and only on change (2 boards, 4 with VIP), weekly fling at most every 60 s per player, plus one final write on leave; each call keeps a reserve of `Boards.Reserve` budget.
+- DataStore budget: 8 GetSortedAsync every 120 s (against 5 + 2 per player a minute); writes per player every 300 s on change (5 boards, 7 with VIP), early (throttled by `Early`) for a new weekly fling or record, and once on leave; calls keep `Reserve` budget.
 - Client packets: `ProgressAction` (8 per 2 s) and `ProgressSetting` (30 per 3 s); every value is validated, settings are clamped and colours snap to swatches without the wardrobe pass.
 
 ## Common changes

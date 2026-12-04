@@ -8,7 +8,8 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 - `Recipes.luau` (particle recipes), `Emitters.luau` (emitters pooled per recipe and quarter-step scale, live-particle budget), `Flats.luau` (pooled flat primitives and fades), `Pools.luau`, `Splats.luau`, `Marks.luau`, `Status.luau`, `Pieces.luau`, `Shots.luau`, `Shapes.luau`, `Stuck.luau`, `Goo.luau`, `Impacts.luau`, `Blasts.luau`.
 - `src/client/Controllers/FxController/GoreRules.luau`: pure gore numbers (pool growth and merge, mop, bruise steps, burn and acid ramps, hole and slash sizes, jolt falloff, red-band check), tested by `tests/GoreRules.luau`.
 - `src/client/Controllers/FxController/Cues.luau`: every sound key the effects play.
-- `src/client/Controllers/AudioController`: pooled voices from `SoundService.Sfx`, rolloff tiers, buses and loops; category defaults in `Mix.luau`.
+- `src/client/Controllers/AudioController`: pooled voices from `SoundService.Sfx`, rolloff tiers, buses, loops, levelled 2D beds (`Bed`, `SetLevel`), caller-tuned positional loops (`Drone`, `SetPitch`), a key's tier range (`Reach`); category defaults in `Mix.luau`.
+- `src/client/Components/ShowcaseGlow.luau`: the pillar, twinkles, motes and stand ring around a `SandboxShowcase` tool, tinted by its price tier; tiers and reach in `Sandbox.Showcase`.
 - `assets/images/Goo` (spray and drop sheets) and the `HitStar`, `Lightning`, `Muzzle` and `Sparkle` sheets in `assets/images/Effects`, all white so code tints them.
 
 ## Outside the code
@@ -27,6 +28,7 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 ## Invariants
 
 - Everything here is client-only, pooled and capped (pools 60, splats 30, world holes 40, ground marks 8, body marks 180, gore pieces 60, debris 40, casings 24, stuck items 40/30 nails/16 stars, flights 24, tracers 32, bolt segments 64, live particles 450); low-effects mode halves them.
+- A showcase glow has at most four emitters or beams and runs only within `Sandbox.Showcase.Reach` of the camera; one shared 2 Hz check toggles every glow and stops when none exist.
 - Gore surfaces are tinted primitives sharing one material, never decals, so they instance; no FX casts shadows.
 - Tint marks (`Bruise` to `Infect` in `Wire.luau`) carry their level in the offset's X; bruise is per part, the rest are body-wide.
 - `Wire.Shot` carries the tool id as its amount; `Wire.Break` carries a `Wire.Debris` material plus 16 times a size step.

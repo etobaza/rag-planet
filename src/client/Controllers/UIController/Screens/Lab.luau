@@ -76,8 +76,8 @@ local Lab: Types.Screen = {
 					then function()
 						return if not locked(name)
 							then ""
-							elseif name == "Barrel" then "Needs the Lab Controls or Rocket Launcher pass"
-							else "Needs the Lab Controls pass"
+							elseif name == "Barrel" then "Needs the Admin Panel or Rocket Launcher pass"
+							else "Needs the Admin Panel pass"
 					end
 					else nil,
 				Children = {
@@ -210,12 +210,12 @@ local Lab: Types.Screen = {
 		)
 		return Modal({
 			Context = context,
-			Title = "Lab",
+			Title = "Sandbox",
 			Icon = "Lab",
 			Tint = tint,
 			Size = Vector2.new(620, 400),
 			Stat = function()
-				return if locked() then "Lab pass: locked" else "Lab pass: owned"
+				return if locked() then "Admin Panel: locked" else "Admin Panel: owned"
 			end,
 			Children = {
 				create("ScrollingFrame")({

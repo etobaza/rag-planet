@@ -6,7 +6,16 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Flight = require(ReplicatedStorage.World.Flight)
 local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Pilot = require(script.Parent.Pilot)
-type Peer = { Rig: Pilot.Rig?, State: Flight.State, Stamp: number, Frame: CFrame? }
+local Poses = require(script.Parent.Poses)
+local Soar = require(script.Parent.Soar)
+type Peer = {
+	Rig: Pilot.Rig?,
+	State: Flight.State,
+	Stamp: number,
+	Frame: CFrame?,
+	Heading: number,
+	Turn: number,
+}
 export type Group = { [number]: Peer }
 local Wingmates = {}
 
@@ -24,7 +33,7 @@ function Wingmates.Receive(
 	if peer then
 		peer.State, peer.Stamp = state, os.clock()
 	else
-		group[id] = { Rig = nil, State = state, Stamp = os.clock(), Frame = nil }
+		group[id] = { Rig = nil, State = state, Stamp = os.clock(), Frame = nil, Heading = 0, Turn = 0 }
 	end
 end
 
@@ -90,16 +99,25 @@ function Wingmates.Update(group: Group, parent: Instance, viewer: Flight.State, 
 		local offset = Vector3.new(x, other.Altitude - viewer.Altitude, -n)
 			+ other.Velocity * math.min(age, Planet.PeerInterval)
 		local pos = anchor + offset * Planet.SurfaceScale
-		local dir = if other.Velocity.Magnitude > 2 then other.Velocity.Unit else Vector3.new(0, 0, -1)
-		local right = if math.abs(dir.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
-		local target = CFrame.lookAt(pos, pos + dir, right)
-			* CFrame.Angles(-math.min(1, other.Velocity.Magnitude / 45) * 1.24, 0, 0)
+		local velocity = other.Velocity
+		local speed = velocity.Magnitude
+		local power = Flight.PowerAt(other.Altitude, speed)
+		local tumble = other.Tumble > 0
+		if not tumble then
+			peer.Heading, peer.Turn = Soar.Steer(peer.Heading, peer.Turn, velocity, nil, dt)
+		end
+		local target = CFrame.new(pos) * Soar.Attitude(velocity, peer.Heading, power, peer.Turn, 0)
 		local prior = peer.Frame
 		local frame = if prior and (prior.Position - pos).Magnitude < 450
 			then prior:Lerp(target, 1 - math.exp(-dt * 20))
 			else target
 		peer.Frame = frame
-		Pilot.Update(rig, frame, other.Tumble, other.Velocity.Magnitude, dt)
+		if (pos - anchor).Magnitude > Poses.Range then
+			rig.Root.CFrame = frame
+		else
+			Pilot.Update(rig, frame, Pilot.Sample(frame, velocity, power, peer.Turn, false, 0, tumble), dt)
+		end
+		Pilot.Plume(rig, if other.Altitude < Planet.AuraCeiling then 0 else speed)
 	end
 end
 

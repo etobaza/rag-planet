@@ -352,4 +352,8 @@ function EventController.Weather(_self: any): string
 	return Weather.Current(workspace:GetServerTimeNow())
 end
 
+function EventController.Climate(_self: any, into: { [string]: number })
+	Weather.Read(into)
+end
+
 return EventController

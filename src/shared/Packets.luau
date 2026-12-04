@@ -5,7 +5,7 @@ local Packet = require(ReplicatedStorage.Packages.Packet)
 
 local Packets = {
 	Ping = Packet("Ping"):Response(Packet.NumberF64),
-	FlightInput = Packet("FlightInput", Packet.Vector3F32, Packet.Boolean8, Packet.Boolean8),
+	FlightInput = Packet("FlightInput", Packet.Vector3F32, Packet.Boolean8, Packet.Boolean8, Packet.NumberU8),
 	FlightAction = Packet("FlightAction", Packet.NumberU8),
 	DistrictSync = Packet("DistrictSync", Packet.NumberU8),
 	ShockFront = Packet("ShockFront", Packet.NumberU8, Packet.Vector3F32, Packet.NumberF32),
@@ -127,6 +127,7 @@ local Packets = {
 	TrafficPark = Packet("TrafficPark", Packet.NumberS8, Packet.NumberS8, Packet.NumberU16):Response(
 		Packet.Boolean8
 	),
+	FlightFeat = Packet("FlightFeat", Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),
 }
 
 return Packets

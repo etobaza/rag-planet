@@ -9,6 +9,7 @@ The driver's client: input, camera, FOV, turret aim and recovery. Vehicles, seat
 
 ## Invariants
 
+- The driver binds only a whole rig: every axle of the row plus the steer, grip and upright constraints it uses. A seat can replicate before its vehicle has arrived (a traffic take spawns and seats in one step), so `VehicleController` retries every 0.1 s; until it binds the driver is a passenger.
 - Cockpit view uses the avatar's eye and shows the body below; scope mode views from above the tank hull.
 - Driving input is the `Throttle`, `Steer`, `Stick`, `Gas`, `Reverse` actions in `VehicleController/Inputs` (raw, never camera-relative); the seat's `ThrottleFloat`/`SteerFloat` are a touch fallback.
 - The sandbox camera never fades vehicle parts; seated, it hides the crosshair and the hint shows vehicle controls. Driving (`Camera.Ride`), it skips sprint zoom, shoulder, peek and root facing (which would turn the vehicle) and leaves FOV to the vehicle, easing back on exit.

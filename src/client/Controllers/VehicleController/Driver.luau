@@ -56,12 +56,17 @@ local function zoom(distance: number)
 	end)
 end
 
+local function whole(rig: Drive.Rig, row: Vehicles.Row): boolean
+	local steered = not (row.Tracked or row.Upright) or (rig.Turn ~= nil and rig.Grip ~= nil)
+	return #rig.Wheels == #row.Wheels and steered and (rig.Align ~= nil or not row.Upright)
+end
+
 function Driver.Begin(model: Model, seat: VehicleSeat, baseFov: number): State?
 	local kind = model:GetAttribute("Kind")
 	local row = if type(kind) == "string" then Vehicles.Rows[kind] else nil
 	local rig = Drive.Bind(model)
 	local camera = workspace.CurrentCamera
-	if not row or not rig or not camera then
+	if not row or not rig or not camera or not whole(rig, row) then
 		return nil
 	end
 	local player = Players.LocalPlayer

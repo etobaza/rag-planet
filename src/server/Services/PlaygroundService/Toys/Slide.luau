@@ -263,9 +263,9 @@ function Slide.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	end
 
 	local ladderMarker = Shape.Attachment(model, "Ladder") or root
-	Shape.Prompt(ladderMarker, "Send a dummy", "Tower slide", 0.3, 14, send)
+	Shape.Prompt(ladderMarker, "Send a dummy", "Mega slide", 0.3, 14, send)
 	local topMarker = Shape.Attachment(model, "SlideStart") or Shape.Attachment(model, "Top") or root
-	Shape.Prompt(topMarker, "Slide down", "Tower slide", 0.2, 7, ride)
+	Shape.Prompt(topMarker, "Slide down", "Mega slide", 0.2, 7, ride)
 
 	local function reset()
 		token += 1

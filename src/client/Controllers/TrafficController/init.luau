@@ -16,6 +16,7 @@ local Pace = require(script.Parent.FlightController.Pace)
 local Host = require(script.Host)
 local Show = require(script.Show)
 local Take = require(script.Take)
+local Voices = require(script.Voices)
 
 local TrafficController = { Name = "TrafficController" }
 local controllers: { [string]: any } = {}
@@ -23,12 +24,13 @@ local trove: typeof(Trove.new())? = nil
 local host: Host.State? = nil
 local show: Show.State? = nil
 local take: Take.State? = nil
+local voices: Voices.State? = nil
 local s = Planet.SurfaceScale
 local cell = Planet.Cell
 local road = Planet.RenderHeight - 0.15 * s
 local kinds = Config.Kinds
 local active = false
-local spawnClock, detailClock, obstacleClock, pilotClock, aimClock = 0, 0, 0, 0, 0
+local spawnClock, detailClock, obstacleClock, pilotClock, aimClock, voiceClock = 0, 0, 0, 0, 0, 0
 local hornAt, knockAt = 0, 0
 local closures: { [number]: number } = {}
 local empties: { Fleet.Agent } = {}
@@ -418,6 +420,9 @@ local function clear(state: Host.State, view: Show.State)
 		veil(entry.Model, 0)
 	end
 	table.clear(handoffs)
+	if voices then
+		Voices.Clear(voices)
+	end
 	Show.Step(view, 0, os.clock())
 end
 
@@ -555,6 +560,21 @@ local function leave(state: Host.State, view: Show.State, east: number, south: n
 	end
 end
 
+local function hum(view: Show.State, dt: number, eye: Vector3, ranked: boolean)
+	local held = voices
+	if not held then
+		return
+	end
+	if ranked then
+		Voices.Assign(held, view, Config.Voices.Count[Pace.Tier()])
+	end
+	voiceClock += dt
+	if voiceClock >= Config.Voices.Rate then
+		Voices.Step(held, voiceClock, eye, Config.DetailReach[Pace.Tier()])
+		voiceClock = 0
+	end
+end
+
 local function step(dt: number)
 	local state, view, flight = host, show, controllers.FlightController
 	local camera = workspace.CurrentCamera
@@ -626,6 +646,7 @@ local function step(dt: number)
 			Config.Coarse[tier]
 		)
 	end
+	hum(view, dt, eye.Position, detailClock == 0)
 	if not refitted and detailClock == 0 and Show.Adopt(view) then
 		refitted = refit(view)
 	end
@@ -712,13 +733,16 @@ function TrafficController.Start(_self: any)
 	local state, view = Host.New(), Show.New(workspace)
 	host, show = state, view
 	take = Take.New(view.Root)
+	local heard = Voices.New(controllers.AudioController)
+	voices = heard
 	state.Fleet.Closed = function(axis: number, a: number, b: number): boolean
 		local expires = closures[segment(axis, a, b)]
 		return expires ~= nil and expires > workspace:GetServerTimeNow()
 	end
 	cleanup:Add(function()
+		Voices.Clear(heard)
 		Show.Destroy(view)
-		host, show, take, active, refitted = nil, nil, nil, false, false
+		host, show, take, voices, active, refitted = nil, nil, nil, nil, false, false
 		table.clear(closures)
 	end)
 	cleanup:Add(task.spawn(Show.Bake, view))

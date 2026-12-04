@@ -83,32 +83,14 @@ local builders: { [string]: Builder } = {
 			false
 		).Transparency =
 			0.7
-		for _, x in { -26, 26 } do
-			Shape.Part(model, "Planter", Vector3.new(6, 3, 6), CFrame.new(x, 4.5, 18), colors.Stone, concrete)
-			Shape.Ball(model, "Shrub", 5, CFrame.new(x, 7, 18), colors.Green, Enum.Material.Grass, false)
-			Shape.Cylinder(
-				model,
-				"Flagpole",
-				26,
-				0.6,
-				upright(26, Vector3.new(x, 3, -18)),
-				colors.Steel,
-				metal
-			)
-			Shape.Part(
-				model,
-				"Flag",
-				Vector3.new(0.2, 4, 7),
-				CFrame.new(x, 26, -14.5),
-				colors.Blue,
-				Enum.Material.Fabric,
-				false
-			)
-		end
 		for index, x in { -12, -4, 4, 12 } do
 			Shape.Marker(model, "Spawn" .. index, CFrame.new(x, 3, 0) * CFrame.Angles(0, math.pi, 0))
 		end
-		Shape.Marker(model, "Sign", CFrame.new(0, 8, 21))
+		for index, corner in
+			{ Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) }
+		do
+			Shape.Marker(model, "Stand" .. index, CFrame.new(corner.X * 24.5, 3, corner.Y * 16.5))
+		end
 	end,
 	Leaderboard = function(model)
 		for _, x in { -7.5, 7.5 } do
@@ -387,14 +369,17 @@ local function harvest(context: Types.Context, model: Model, zone: Types.Zone)
 		for _, at in Shape.Numbered(model, "Spawn") do
 			Shape.Spot(context, "Plaza", at)
 		end
+		for index, at in Shape.Numbered(model, "Stand") do
+			local stand = Shape.Spawn(context, "DisplayStand", at, context.Root, function(made: Model)
+				builders.DisplayStand(made, zone)
+			end)
+			stand.Name = `DisplayStand{index}`
+			CollectionService:AddTag(stand, "SandboxShowcase")
+			Shape.Spot(context, "Showcase", Shape.At(stand, "Item"))
+		end
 	elseif name == "Leaderboard" then
-		local kind = zone.Options.Board :: string
-		model:SetAttribute("Board", kind)
-		context.Boards[kind] = model
+		model:SetAttribute("Board", zone.Options.Board :: string)
 		CollectionService:AddTag(model, "SandboxBoard")
-	elseif name == "DisplayStand" then
-		CollectionService:AddTag(model, "SandboxShowcase")
-		Shape.Spot(context, "Showcase", Shape.At(model, "Item"))
 	elseif name == "VehiclePad" then
 		local spawn = Shape.Place(context, zone) * CFrame.Angles(0, math.pi, 0)
 		local vehicles = context.Services.VehicleService
