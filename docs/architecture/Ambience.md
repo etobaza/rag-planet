@@ -22,7 +22,7 @@ Every looping background sound: weather, nature and city beds that follow the ca
 ## Invariants
 
 - `AmbienceController` is the only owner of looping ambience. Weather keeps its particles, grades and thunder ([World events](Events.md)) and hands over its eased weather and time weights through `EventController:Climate`.
-- Dusk is the sky with no time override, so its weight is what the morning, day and night weights leave.
+- Morning is the sky with no time override: `EventController:Climate` reports its weight as what the dusk, day and night overrides leave, so the soundscape's leftover share is the dusk override.
 - One tick at the config rate does everything; nothing runs per frame. Place weights and the emitter choice are recomputed only after the camera moves past the config distance, or when the downed or blast sets change.
 - Place weights blend the four cells around the camera, so they never step at a cell edge. City weights fall to zero toward the middle of the park clearing.
 - A bed level only eases toward its goal, slower near silence, so a change of district, weather or setting never jumps. A bed under the audible level is stopped, not left playing at zero.

@@ -7,9 +7,10 @@ local CloudConfig = require(ReplicatedStorage.Config.Clouds)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local SkyLight = require(script.Parent.SkyLight)
 local Atmosphere = {}
+local morning, brightness, saturation = 8.6, 2, 0.1
 
 function Atmosphere.Create(cleanup: typeof(Trove.new())): (alt: number, murk: number, vapor: number) -> ()
-	local clock, ambient, outdoor, brightness =
+	local clock, ambient, outdoor, shine =
 		Lighting.ClockTime, Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness
 	local prior = Lighting:FindFirstChildOfClass("Atmosphere")
 	if prior then
@@ -23,7 +24,7 @@ function Atmosphere.Create(cleanup: typeof(Trove.new())): (alt: number, murk: nu
 			table.insert(oldEffects, obj)
 		end
 	end
-	Lighting.ClockTime = 17.73
+	Lighting.ClockTime = morning
 	local sky = SkyLight.Create(cleanup, Lighting:GetSunDirection())
 	local air = Instance.new("Atmosphere")
 	air.Name = "FlightAir"
@@ -41,7 +42,7 @@ function Atmosphere.Create(cleanup: typeof(Trove.new())): (alt: number, murk: nu
 	cleanup:Add(grade)
 	cleanup:Add(function()
 		Lighting.ClockTime, Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness =
-			clock, ambient, outdoor, brightness
+			clock, ambient, outdoor, shine
 		Lighting.ExposureCompensation = exposure
 		if prior then
 			prior.Parent = Lighting
@@ -66,27 +67,27 @@ function Atmosphere.Create(cleanup: typeof(Trove.new())): (alt: number, murk: nu
 		end
 		last, wet, thick, damp = t, submerged, haze, cloud
 		sky(t > 0.78)
-		Lighting.ClockTime = 17.73 + 5.3 * t
-		Lighting.Ambient = Color3.fromRGB(71, 63, 76):Lerp(Color3.fromRGB(66, 70, 88), t)
-		Lighting.OutdoorAmbient = Color3.fromRGB(108, 96, 102):Lerp(Color3.fromRGB(90, 95, 106), t)
-		Lighting.Brightness = 2.6 - t * 0.5
+		Lighting.ClockTime = morning - 5.3 * t
+		Lighting.Ambient = Color3.fromRGB(84, 90, 102):Lerp(Color3.fromRGB(66, 70, 88), t)
+		Lighting.OutdoorAmbient = Color3.fromRGB(122, 128, 138):Lerp(Color3.fromRGB(90, 95, 106), t)
+		Lighting.Brightness = brightness - t * 0.5
 		Lighting.ExposureCompensation = -0.22
 		air.Color = if wet
 			then Color3.fromRGB(57, 145, 155)
-			else Color3.fromRGB(241, 182, 163)
+			else Color3.fromRGB(212, 222, 234)
 				:Lerp(pall, haze * 0.8)
 				:Lerp(vaporDay:Lerp(vaporDusk, CloudConfig.Dusk * t), cloud)
-		air.Decay = if wet then Color3.fromRGB(18, 54, 75) else Color3.fromRGB(145, 104, 124)
+		air.Decay = if wet then Color3.fromRGB(18, 54, 75) else Color3.fromRGB(128, 152, 186)
 		local density, veil = 0.16 * (1 - t) + haze * 0.2, 1.14 * (1 - t) + haze * 2
 		air.Density = if wet then 0.54 else density + (math.max(density, fog.Density) - density) * cloud
 		air.Haze = if wet then 4 else veil + (math.max(veil, fog.Haze) - veil) * cloud
 		air.Glare = 0.15 * (1 - t)
 		grade.TintColor = if wet
 			then Color3.fromRGB(112, 194, 196)
-			else Color3.fromRGB(255, 225, 213):Lerp(Color3.new(1, 1, 1), t):Lerp(pall, haze * 0.3)
+			else Color3.fromRGB(255, 248, 240):Lerp(Color3.new(1, 1, 1), t):Lerp(pall, haze * 0.3)
 		grade.Contrast = 0.08
 		grade.Brightness = if wet then 0 else fog.Lift * cloud
-		grade.Saturation = 0.02 - haze * 0.28
+		grade.Saturation = saturation - haze * 0.28
 	end
 end
 

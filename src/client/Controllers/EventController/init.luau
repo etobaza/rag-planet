@@ -255,8 +255,8 @@ local function applySettings(settings: { [string]: any }?)
 	local current = settings or {}
 	local weather = Events.WeatherChoices[setting(current, "Weather") :: number? or 1]
 	Weather.SetOverride(if weather == "Auto" then nil else weather)
-	local hour = Events.TimeChoices[setting(current, "TimeOfDay") :: number? or 2]
-	Weather.SetTime(if hour == "Dusk" then nil else hour)
+	local hour = Events.TimeChoices[setting(current, "TimeOfDay") :: number? or 1]
+	Weather.SetTime(if hour == "Morning" then nil else hour)
 	Kit.SetLow(if setting(current, "LowMode") == true then true else nil)
 	for _, name in Events.PhobiaSettings do
 		phobias[name] = setting(current, name) == true

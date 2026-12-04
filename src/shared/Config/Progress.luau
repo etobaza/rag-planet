@@ -653,7 +653,7 @@ local settings: { Setting } = {
 	switch("DamageNumbers", false),
 	switch("LowMode", false),
 	choice("Title", 0, 0, #titles),
-	choice("TimeOfDay", 2, 1, 4),
+	choice("TimeOfDay", 1, 1, 4),
 	choice("Weather", 1, 1, 7),
 	switch("SpiderFree", false),
 	switch("SnakeFree", false),

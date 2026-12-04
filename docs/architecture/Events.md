@@ -18,7 +18,7 @@ One-tap park events (the reference's 24 plus earthquake, lightning storm, firewo
 - Sounds under `SoundService.Sfx`: `Event/<event key>` stingers, `Event/*` loops and one-shots named in the scenes (siren, thunder, quake, giant and T-rex steps, fireworks), `Blast/*`, `Animal/*`, `Music/Disco`, `Music/Fireworks`. A missing sound is skipped.
 - The giant clones `ReplicatedStorage.Rigs.Dummy` and plays `Walk`, `Idle`, `Kick`, `Throw` and `SwingTwoHand` from `Rigs.Animations`.
 - Without `NpcService` `Emote` and `Scare` methods, dance, cheer and scare set the NPC `Pose` attribute (`Dance`, `Cheer`, `Cower`) for their length.
-- Player settings read on the client: `Weather` (1 Auto, 2 Clear, 3 Rain, 4 Fog, 5 Storm, 6 Wind, 7 Snow), `TimeOfDay` (1 Morning, 2 Dusk, 3 Day, 4 Night), `LowMode`, `SpiderFree`, `SnakeFree`.
+- Player settings read on the client: `Weather` (1 Auto, 2 Clear, 3 Rain, 4 Fog, 5 Storm, 6 Wind, 7 Snow), `TimeOfDay` (1 Morning, the default and no override, 2 Dusk, 3 Day, 4 Night), `LowMode`, `SpiderFree`, `SnakeFree`.
 - Studio Play tests use the `Workspace.OnlyGoodWeather` Boolean attribute. `true` forces clear weather and `false` restores normal weather selection.
 
 ## Invariants
@@ -41,5 +41,5 @@ One-tap park events (the reference's 24 plus earthquake, lightning storm, firewo
 
 - No animal service exists, so animal events draw part-built animals on seeded paths and the server bites whatever is in reach of those paths.
 - Dummy rain, mini dummies and the rescue alarm spawn real NPCs only up to `NpcLimit`, and despawn them 75 s after the event ends.
-- Time of day is a colour grade over the flight sunset sky, not a moving sun.
+- Time of day is a colour grade over the fixed flight sky (morning clock, set in `src/client/Controllers/FlightController/Atmosphere.luau`), not a moving sun.
 - Lightning chains pick their bodies separately on client and server and can differ by a body.

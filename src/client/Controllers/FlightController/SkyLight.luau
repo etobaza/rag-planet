@@ -25,11 +25,11 @@ end
 local function skyColor(dir: Vector3, sun: Vector3): Color3
 	local up = math.max(0, dir.Y)
 	local forward = math.max(0, dir:Dot(sun))
-	local horizon = Color3.fromRGB(222, 157, 142):Lerp(Color3.fromRGB(255, 191, 126), forward ^ 5)
-	local zenith = Color3.fromRGB(58, 70, 108)
+	local horizon = Color3.fromRGB(196, 214, 232):Lerp(Color3.fromRGB(255, 238, 210), forward ^ 5)
+	local zenith = Color3.fromRGB(70, 124, 196)
 	local sky = horizon:Lerp(zenith, math.clamp(up ^ 0.69, 0, 1))
 	if dir.Y < 0 then
-		return horizon:Lerp(Color3.fromRGB(99, 83, 98), math.min(1, -dir.Y * 3))
+		return horizon:Lerp(Color3.fromRGB(118, 136, 156), math.min(1, -dir.Y * 3))
 	end
 	local x, z = dir.X / (up + 0.12) * 1.13 + 7.3, dir.Z / (up + 0.12) * 1.13 - 4.8
 	local field = vapor(x, z)
@@ -37,11 +37,11 @@ local function skyColor(dir: Vector3, sun: Vector3): Color3
 	local dense = math.clamp((field - cutoff) * 9, 0, 1) * math.clamp(up * 25, 0, 1)
 	local light = math.clamp((field - vapor(x - sun.X * 0.12, z - sun.Z * 0.12)) * 3 + 0.18, 0, 1)
 	local rim = math.clamp(1 - (field - cutoff) * 7, 0, 1) * forward ^ 2
-	local cloud = Color3.fromRGB(79, 71, 91)
-		:Lerp(Color3.fromRGB(185, 146, 151), light)
-		:Lerp(Color3.fromRGB(255, 190, 135), rim * 0.82)
+	local cloud = Color3.fromRGB(156, 168, 190)
+		:Lerp(Color3.fromRGB(240, 242, 246), light)
+		:Lerp(Color3.fromRGB(255, 250, 236), rim * 0.82)
 	local halo = forward ^ 180 * 0.68 + math.clamp((forward - 0.99945) * 4600, 0, 1)
-	return sky:Lerp(Color3.fromRGB(255, 244, 196), math.min(1, halo)):Lerp(cloud, dense)
+	return sky:Lerp(Color3.fromRGB(255, 250, 230), math.min(1, halo)):Lerp(cloud, dense)
 end
 
 local function assign(sky: Sky, images: { Content })
@@ -63,9 +63,9 @@ local function panorama(cleanup: typeof(Trove.new()), sun: Vector3, hub: Part)
 		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
 		local colors: { ColorSequenceKeypoint } = {}
 		local warmth = math.max(0, dir:Dot(sun)) ^ 4
-		local horizon = Color3.fromRGB(183, 132, 141):Lerp(Color3.fromRGB(255, 187, 135), warmth)
-		local base = Color3.fromRGB(101, 96, 124)
-		local top = Color3.fromRGB(48, 53, 86)
+		local horizon = Color3.fromRGB(190, 208, 228):Lerp(Color3.fromRGB(255, 236, 206), warmth)
+		local base = Color3.fromRGB(122, 140, 160)
+		local top = Color3.fromRGB(66, 116, 186)
 		for i = 0, 15 do
 			local t = i / 15
 			local h = t * 2 - 0.4
@@ -109,7 +109,7 @@ local function panorama(cleanup: typeof(Trove.new()), sun: Vector3, hub: Part)
 		emitter.Size = NumberSequence.new(random:NextNumber(1100, 3100))
 		emitter.Squash = NumberSequence.new(-0.7)
 		emitter.Color = ColorSequence.new(
-			Color3.fromRGB(135, 113, 137):Lerp(Color3.fromRGB(237, 179, 154), math.max(0, ray:Dot(sun)) ^ 6)
+			Color3.fromRGB(184, 194, 212):Lerp(Color3.fromRGB(250, 246, 236), math.max(0, ray:Dot(sun)) ^ 6)
 		)
 		emitter.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
@@ -156,7 +156,7 @@ function SkyLight.Create(cleanup: typeof(Trove.new()), sun: Vector3): (boolean) 
 	hub.Transparency = 1
 	cleanup:Add(hub)
 	local fallback = false
-	local sunset: { Content } = {}
+	local daylight: { Content } = {}
 	local night: { Content } = {}
 	local ready = false
 	local orbit = false
@@ -168,7 +168,7 @@ function SkyLight.Create(cleanup: typeof(Trove.new()), sun: Vector3): (boolean) 
 			dark.Parent = if space then Lighting else nil
 		end
 		if ready then
-			assign(sky, if space then night else sunset)
+			assign(sky, if space then night else daylight)
 		end
 	end
 	local function bake()
@@ -186,7 +186,7 @@ function SkyLight.Create(cleanup: typeof(Trove.new()), sun: Vector3): (boolean) 
 		)
 		for i, frame in dirs do
 			local img = AssetService:CreateEditableImage({ Size = Vector2.new(size, size) })
-			assert(img, "Sunset sky image unavailable")
+			assert(img, "Sky image unavailable")
 			cleanup:Add(function()
 				img:Destroy()
 			end)
@@ -210,7 +210,7 @@ function SkyLight.Create(cleanup: typeof(Trove.new()), sun: Vector3): (boolean) 
 				end
 			end
 			img:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), pixels)
-			sunset[i] = Content.fromObject(img)
+			daylight[i] = Content.fromObject(img)
 			night[i] = Content.fromObject(black)
 		end
 		ready = true

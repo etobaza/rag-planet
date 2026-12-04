@@ -17,7 +17,7 @@ local isStudio = RunService:IsStudio()
 local kinds = { "Rain", "Storm", "Fog", "Wind", "Snow" }
 local odds = { Clear = 0.55, Rain = 0.14, Wind = 0.12, Fog = 0.09, Storm = 0.05, Snow = 0.05 }
 local weights: { [string]: number } = { Rain = 0, Storm = 0, Fog = 0, Wind = 0, Snow = 0 }
-local timeWeights: { [string]: number } = { Morning = 0, Day = 0, Night = 0 }
+local timeWeights: { [string]: number } = { Dusk = 0, Day = 0, Night = 0 }
 local pushed: { { Serial: number, Kind: string } } = {}
 local override: string? = nil
 local timeOverride: string? = nil
@@ -238,9 +238,8 @@ function Weather.Read(into: { [string]: number })
 	for kind, weight in weights do
 		into[kind] = weight
 	end
-	for name, weight in timeWeights do
-		into[name] = weight
-	end
+	into.Day, into.Night = timeWeights.Day, timeWeights.Night
+	into.Morning = math.max(0, 1 - timeWeights.Dusk - timeWeights.Day - timeWeights.Night)
 end
 
 function Weather.Reach(): number
