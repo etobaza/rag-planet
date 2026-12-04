@@ -198,17 +198,31 @@ function PlaygroundService.Destroy(_self: any)
 	end
 end
 
-function PlaygroundService.Reset(_self: any): boolean
+function PlaygroundService.Reset(_self: any, by: Player?): boolean
 	local now = os.clock()
 	if now - lastReset < 1 then
 		return false
 	end
 	lastReset = now
+	local kept: { [Model]: boolean } = {}
+	local idle: { Types.Machine } = {}
+	for _, machine in context.Machines do
+		local held = if machine.Kept then machine.Kept(by) else nil
+		if held then
+			for _, model in held do
+				kept[model] = true
+			end
+		else
+			table.insert(idle, machine)
+		end
+	end
 	for model in context.Busy do
-		Crowd.Free(context, model)
+		if not kept[model] then
+			Crowd.Free(context, model)
+		end
 	end
 	table.clear(context.Flights)
-	for _, machine in context.Machines do
+	for _, machine in idle do
 		local reset = machine.Reset
 		if reset then
 			task.spawn(reset)

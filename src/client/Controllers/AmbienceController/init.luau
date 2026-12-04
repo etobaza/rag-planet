@@ -6,12 +6,14 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Soundscape = require(ReplicatedStorage.World.Soundscape)
 local Beds = require(script.Beds)
 local Emitters = require(script.Emitters)
+local Rush = require(script.Rush)
 
 local AmbienceController = { Name = "AmbienceController" }
 
 local controllers: { [string]: any } = {}
 local beds = Beds.Create()
 local emitters = Emitters.Create()
+local rush = Rush.Create()
 local place: Soundscape.Place = { Urban = 0, Busy = 0, Industrial = 0, Shore = 0, Nature = 0 }
 local climate: Soundscape.Climate =
 	{ Rain = 0, Storm = 0, Fog = 0, Wind = 0, Snow = 0, Morning = 0, Day = 0, Night = 0 }
@@ -20,6 +22,7 @@ local sampled: Vector3? = nil
 local lowMode = false
 local settings: { Disconnect: (any) -> () }? = nil
 local ticker: thread? = nil
+local rusher: thread? = nil
 
 local function step(dt: number, now: number)
 	local camera = workspace.CurrentCamera
@@ -52,6 +55,23 @@ local function run()
 	end
 end
 
+local function flow()
+	local last, busy = os.clock(), false
+	while true do
+		task.wait(if busy then Ambience.Rush.Tick else Ambience.Rush.Idle)
+		local now = os.clock()
+		local _, _, altitude, velocity = controllers.FlightController:GetFocus()
+		busy = Rush.Step(
+			rush,
+			controllers.AudioController,
+			velocity.Magnitude,
+			altitude,
+			math.min(now - last, 1)
+		)
+		last = now
+	end
+end
+
 function AmbienceController.Init(_self: any, registry: { [string]: any })
 	controllers = registry
 end
@@ -61,6 +81,7 @@ function AmbienceController.Start(_self: any)
 		lowMode = type(saved) == "table" and saved.LowMode == true
 	end)
 	ticker = task.spawn(run)
+	rusher = task.spawn(flow)
 end
 
 function AmbienceController.Destroy(_self: any)
@@ -68,6 +89,10 @@ function AmbienceController.Destroy(_self: any)
 		task.cancel(ticker)
 	end
 	ticker = nil
+	if rusher and coroutine.status(rusher) ~= "dead" then
+		task.cancel(rusher)
+	end
+	rusher = nil
 	if settings then
 		settings:Disconnect()
 		settings = nil
@@ -75,6 +100,7 @@ function AmbienceController.Destroy(_self: any)
 	local audio = controllers.AudioController
 	Beds.Clear(beds, audio)
 	Emitters.Clear(emitters, audio)
+	Rush.Clear(rush, audio)
 	sampled = nil
 end
 

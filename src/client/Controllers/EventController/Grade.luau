@@ -194,7 +194,11 @@ end
 
 function Grade.Step(dt: number, reach: number)
 	local now = os.clock()
-	if flash > 0 or math.abs(reach - lastReach) > 1e-3 then
+	local mine, atmosphere = written, air
+	local rewritten = mine ~= nil
+		and atmosphere ~= nil
+		and (atmosphere.Density ~= mine.Density or atmosphere.Haze ~= mine.Haze)
+	if flash > 0 or rewritten or math.abs(reach - lastReach) > 1e-3 then
 		dirty = true
 	end
 	if not dirty and now < nudgeAt then

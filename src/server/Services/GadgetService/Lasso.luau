@@ -87,7 +87,7 @@ local function catch(context: Context, player: Player, lasso: Types.Lasso, model
 	rope.Parent = context.Folder
 	lasso.Rope = rope
 	lasso.Model = model
-	context.Fx(Gadgets.Fx.Grip, part, part.Position, Vector3.zero, nil)
+	context.Grip(player, part, Vector3.zero)
 	context.Services.ProgressService:Stunt(player, "Lasso", 1)
 end
 

@@ -69,9 +69,21 @@ local function home(entry: Folk): any
 		Away = function(at: Vector3, threat: Vector3?)
 			return Routes.Away(router, entry.Walker, at, threat)
 		end,
-		Owner = function(at: Vector3)
+		Owner = function(at: Vector3, current: Player?): Player?
 			local gap, player = nearest(at)
-			return if gap <= Config.OwnerReach then player else nil
+			if gap > Config.OwnerReach then
+				return nil
+			end
+			for _, anchor in anchors do
+				if anchor.Player == current then
+					local flat = Vector2.new(anchor.Position.X - at.X, anchor.Position.Z - at.Z)
+					local held = flat.Magnitude
+					return if held <= Config.OwnerReach and held < gap + Config.OwnerSwitch
+						then current
+						else player
+				end
+			end
+			return player
 		end,
 	}
 end

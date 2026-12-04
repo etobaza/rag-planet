@@ -5,6 +5,13 @@ assert(layout.Contact(-500, 40, 0, 1000, 0, 0, 0, 0, 30, 100, 50), "Fast horizon
 assert(not layout.Contact(-500, 102, 0, 1000, 0, 0, 0, 0, 30, 100, 50), "Above-roof pass hit a tower")
 assert(not layout.Contact(25, 120, 0, 0, -1000, 0, 0, 0, 30, 100, 50), "Street dive hit a tower")
 assert(layout.Contact(0, 120, 0, 0, -1000, 0, 0, 0, 30, 100, 50), "Roof dive missed")
+local entered, left = layout.Contact(-115.65, 40, 0, 200, 0, 0, 0, 0, 30, 100, 50)
+assert(entered and math.abs(entered - 0.5) < 1e-9, "A sweep must enter at the near wall")
+assert(math.abs(left - 0.6565) < 1e-9, "A sweep must leave at the far wall")
+assert(
+	select(2, layout.Contact(0, 40, 0, 10, 0, 0, 0, 0, 30, 100, 50)) > 1,
+	"A sweep that ends inside has not left"
+)
 assert(layout.Kind(-60, 0, 11, 48) == "Wild", "Outside city footprint")
 local widths = {}
 for i = -48, 48 do

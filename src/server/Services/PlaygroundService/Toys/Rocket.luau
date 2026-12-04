@@ -725,6 +725,10 @@ function Rocket.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Name = zone.Name,
 		Model = pad,
 		Reset = reset,
+		Kept = function(by: Player?): { Model }?
+			local player = rider and rider.Player
+			return if player and player ~= by then {} else nil
+		end,
 		Stop = function()
 			token += 1
 			Jobs.Stop(job)

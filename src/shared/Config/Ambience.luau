@@ -2,6 +2,16 @@
 
 export type Landmark = { Key: string, Industrial: number }
 export type Emitter = { Height: number, Limit: number }
+export type Layer = {
+	Key: string,
+	From: number,
+	Full: number,
+	Floor: number,
+	Low: number,
+	High: number,
+	PitchFrom: number,
+	PitchTo: number,
+}
 
 local function range(full: number, gone: number): { number }
 	return table.freeze({ full, gone })
@@ -13,6 +23,19 @@ end
 
 local function emitter(height: number, limit: number): Emitter
 	return table.freeze({ Height = height, Limit = limit })
+end
+
+local function layer(key: string, from: number, full: number, floor: number, pitch: { number }): Layer
+	return table.freeze({
+		Key = key,
+		From = from,
+		Full = full,
+		Floor = floor,
+		Low = pitch[1],
+		High = pitch[2],
+		PitchFrom = pitch[3],
+		PitchTo = pitch[4],
+	})
 end
 
 return table.freeze({
@@ -106,4 +129,16 @@ return table.freeze({
 	EmitterSpare = 3,
 	PropCeiling = 250,
 	CellStore = 40,
+	Rush = table.freeze({
+		Tick = 1 / 15,
+		Idle = 0.25,
+		Thin = 25000,
+		Rise = 1.6,
+		Fall = 0.9,
+		Layers = table.freeze({
+			layer("Flight/Rush", 150, 700, 0, { 0.85, 1.2, 150, 1400 }),
+			layer("Flight/Sonic", 290, 860, 0.3, { 0.75, 1.15, 343, 2750 }),
+			layer("Flight/Hyper", 1370, 2750, 0.4, { 0.9, 1.15, 1370, 4000 }),
+		}),
+	}),
 })

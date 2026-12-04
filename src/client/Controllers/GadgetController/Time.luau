@@ -39,7 +39,8 @@ function Time.Alone(state: State): boolean
 	end
 	for _, other in Players:GetPlayers() do
 		local theirs = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
-		if other ~= player and theirs and theirs:IsA("BasePart") then
+		local present = other ~= player and other:GetAttribute("Walking") == true
+		if present and theirs and theirs:IsA("BasePart") then
 			if (theirs.Position - root.Position).Magnitude < lab.Alone then
 				return false
 			end

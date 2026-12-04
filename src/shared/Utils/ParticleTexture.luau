@@ -7,6 +7,7 @@ local ParticleTexture = {}
 local grid2 = Enum.ParticleFlipbookLayout.Grid2x2
 local grid4 = Enum.ParticleFlipbookLayout.Grid4x4
 local layouts: { [string]: Enum.ParticleFlipbookLayout } = {
+	[Images.Clouds.Mist] = grid2,
 	[Images.Effects.Debris] = grid4,
 	[Images.Effects.DustBillows] = grid2,
 	[Images.Effects.DustPuffs] = grid4,

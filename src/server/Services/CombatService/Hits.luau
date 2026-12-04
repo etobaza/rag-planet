@@ -67,7 +67,7 @@ function Hits.Player(
 	by: Player?
 ): boolean
 	local other = by ~= nil and by ~= victim
-	if other and not pvp(by :: Player, victim) then
+	if victim:GetAttribute("Walking") ~= true or (other and not pvp(by :: Player, victim)) then
 		return false
 	end
 	local character = victim.Character

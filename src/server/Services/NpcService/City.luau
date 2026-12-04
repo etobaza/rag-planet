@@ -14,7 +14,7 @@ export type Leg = { Points: { Vector3 }, Seat: CFrame?, Rest: number }
 export type Home = {
 	Leg: (at: Vector3) -> Leg?,
 	Away: (at: Vector3, threat: Vector3?) -> Vector3?,
-	Owner: (at: Vector3) -> Player?,
+	Owner: (at: Vector3, current: Player?) -> Player?,
 }
 type Walk = {
 	Home: Home,
@@ -59,7 +59,7 @@ local function own(walk: Walk, npc: Npc, at: Vector3, now: number)
 	if not auto and (not walk.Pinned or root:GetNetworkOwner() ~= walk.Owner) then
 		return
 	end
-	local want = walk.Home.Owner(at)
+	local want = walk.Home.Owner(at, walk.Owner)
 	if auto or want ~= walk.Owner then
 		pin(walk, npc, want)
 	end

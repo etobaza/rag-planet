@@ -65,9 +65,15 @@ local function skin(value: any): Color3?
 	return if entry then entry.Color else nil
 end
 
+local armed: Prefs = table.clone(defaults)
+armed.Armed = true
+table.freeze(armed)
+
 function Prefs.Read(progress: any, by: Player?, id: number): Prefs
-	if not by or not progress then
+	if not progress then
 		return defaults
+	elseif not by then
+		return if progress:Forced("Armed") == true then armed else defaults
 	end
 	local function get(name: string): any
 		return progress:Setting(by, name)

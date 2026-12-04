@@ -19,6 +19,8 @@ export type Bank = {
 
 local Bursts = {}
 local reach = 3200
+local rubble = Color3.fromRGB(176, 170, 162)
+local dust = Color3.fromRGB(212, 202, 186)
 local shots: { [string]: { number } } = {
 	Boom = { 3, 160, 4200 },
 	Ignite = { 2, 40, 900 },
@@ -65,17 +67,32 @@ function Bursts.New(root: BasePart): Bank
 	return bank
 end
 
-function Bursts.Emit(bank: Bank, kind: string, frame: CFrame, count: number): boolean
+function Bursts.Emit(
+	bank: Bank,
+	kind: string,
+	frame: CFrame,
+	count: number,
+	speed: number?,
+	tint: Color3?
+): boolean
 	local emitters = bank.Emitters[kind]
 	local index = bank.Next[kind]
 	local emitter = emitters[index]
 	if bank.Used[emitter] == bank.Frame then
 		return false
 	end
+	local recipe = Recipes.Burst[kind]
+	local carry = recipe.Carry
 	bank.Used[emitter] = bank.Frame
 	bank.Next[kind] = index % #emitters + 1
 	bank.Nozzles[kind][index].WorldCFrame = frame
-	emitter:Emit(if Recipes.Burst[kind].Exact then count else math.max(1, math.round(count * bank.Scale)))
+	if carry and speed then
+		emitter.Speed = NumberRange.new(carry[1] * speed, carry[2] * speed)
+	end
+	if tint then
+		emitter.Color = ColorSequence.new(tint)
+	end
+	emitter:Emit(if recipe.Exact then count else math.max(1, math.round(count * bank.Scale)))
 	return true
 end
 
@@ -148,6 +165,46 @@ function Bursts.Smash(bank: Bank, at: Vector3, strength: number)
 	Bursts.Emit(bank, "Chunks", frame, math.round(8 + 14 * strength))
 	Bursts.Emit(bank, "Sparks", frame, math.round(6 + 10 * strength))
 	Bursts.Emit(bank, "Spread", frame, math.round(6 + 10 * strength))
+end
+
+local function spray(bank: Bank, frame: CFrame, speed: number, amount: number, wall: Color3)
+	Bursts.Emit(bank, "Shrapnel", frame, math.round(8 + 16 * amount), speed, rubble:Lerp(wall, 0.5))
+	Bursts.Emit(bank, "Splinters", frame, math.round(5 + 8 * amount), speed)
+	Bursts.Emit(bank, "Tracers", frame, math.round(3 + 7 * amount), speed)
+	Bursts.Emit(bank, "Gust", frame, math.round(3 + 4 * amount), speed, dust:Lerp(wall, 0.35))
+end
+
+function Bursts.Breach(
+	bank: Bank,
+	at: Vector3,
+	forward: Vector3,
+	speed: number,
+	strength: number,
+	wall: Color3
+)
+	Bursts.Play(bank, "Smash", at, 0.5 + 0.5 * strength, 1)
+	Bursts.Emit(bank, "Flash", CFrame.new(at - forward * 2), 1)
+	Bursts.Emit(bank, "Shock", Aim.Around(at - forward * 2, -forward), 1)
+	Bursts.Emit(bank, "Spread", Aim.Around(at - forward * 3, forward), math.round(5 + 9 * strength))
+	spray(bank, Aim.Around(at, forward), speed, strength, wall)
+end
+
+function Bursts.Burstout(
+	bank: Bank,
+	at: Vector3,
+	forward: Vector3,
+	speed: number,
+	strength: number,
+	wall: Color3
+)
+	Bursts.Play(bank, "Smash", at, 0.3 + 0.4 * strength, 1.2)
+	Bursts.Emit(bank, "Shock", Aim.Around(at + forward * 2, forward), 1)
+	Bursts.Emit(bank, "Spread", Aim.Around(at + forward * 3, forward), math.round(5 + 9 * strength))
+	spray(bank, Aim.Around(at, forward), speed, strength * 1.2, wall)
+end
+
+function Bursts.Plough(bank: Bank, at: Vector3, forward: Vector3, speed: number, wall: Color3)
+	Bursts.Emit(bank, "Gust", Aim.Around(at, forward), 1, speed, dust:Lerp(wall, 0.35))
 end
 
 return table.freeze(Bursts)

@@ -14,6 +14,7 @@ local Layout = require(ReplicatedStorage.World.CityLayout)
 local Packets = require(ReplicatedStorage.Packets)
 local Atmosphere = require(script.Atmosphere)
 local CityScene = require(script.CityScene)
+local Clouds = require(script.Clouds)
 local Collapse = require(script.Collapse)
 local Controls = require(script.Controls)
 local Colliders = require(script.Colliders)
@@ -30,6 +31,7 @@ local Seabed = require(script.Seabed)
 local Sea = require(script.Sea)
 local Harbor = require(script.Harbor)
 local Blasts = require(script.Blasts)
+local Breach = require(script.Breach)
 local Waypoints = require(script.Waypoints)
 local DistantCity = require(script.DistantCity)
 local Impact = require(script.Impact)
@@ -301,6 +303,7 @@ function FlightController.Start(_self: any)
 	local hero = Walker.Create(cleanup)
 	local footing = Colliders.Create(root)
 	local atmosphere = Atmosphere.Create(cleanup)
+	local clouds = Clouds.Create(root)
 	local debris = Collapse.New(root)
 	cleanup:Add(Impact.Reset)
 	cleanup:Add(Blasts.Clear)
@@ -312,10 +315,12 @@ function FlightController.Start(_self: any)
 	cleanup:Add(function()
 		Aura.Destroy(aura)
 	end)
+	local breach = Breach.Create(aura, debris)
+	local rammed = 0
 	local function smashed(bytes: buffer)
 		local rig = hero.Rig
 		local speed = visual.Velocity.Magnitude
-		if mode ~= "Air" or not rig or speed < Planet.ImpactSpeed then
+		if mode ~= "Air" or not rig or speed < Planet.ImpactSpeed or os.clock() - rammed < 1 then
 			return
 		end
 		local _, east, south = Flight.District(visual)
@@ -987,6 +992,18 @@ function FlightController.Start(_self: any)
 			cam.CameraSubject = hero.Humanoid
 		end
 	end
+	local function ram(alt: number, speed: number, dt: number)
+		local fast = mode == "Air" and speed >= Planet.ImpactSpeed
+		local hit = Breach.Step(breach, scene.Wrecks, city, Vector3.new(east, alt, south), speed, fast, dt)
+		local sandbox = controllers.SandboxController
+		if hit > 0 or breach.Tower then
+			rammed = os.clock()
+		end
+		if hit > 0 and sandbox then
+			sandbox:Shake(Planet.BreachShake * hit)
+			sandbox:GetContext().Feedback.Punch(Planet.BreachPunch * hit)
+		end
+	end
 	local function overlook(cam: Camera, dt: number)
 		local zoom = (cam.CFrame.Position - cam.Focus.Position).Magnitude
 		local goal = if mode == "Walk" then 0 else math.clamp((zoom - 1.2) / 6, 0, 1)
@@ -1058,8 +1075,9 @@ function FlightController.Start(_self: any)
 		local eye = cam.CFrame.Position
 		heroPos = anchor
 		carry(cam, speed, dt)
+		ram(alt, speed, dt)
 		overlook(cam, dt)
-		atmosphere(alt, debris.Murk)
+		atmosphere(alt, debris.Murk, clouds(cam.CFrame, east, south, distance, alt, visual.Velocity, dt))
 		sea(eye, alt, dt)
 		harbor(alt)
 		local splash: Vector3?

@@ -632,7 +632,12 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		finish()
 	end
 
-	return { Name = zone.Name, Model = model, Reset = reset, Stop = reset }
+	local function kept(by: Player?): { Model }?
+		local player = rider and rider.Player
+		return if player and player ~= by then {} else nil
+	end
+
+	return { Name = zone.Name, Model = model, Reset = reset, Stop = reset, Kept = kept }
 end
 
 return CrashCar

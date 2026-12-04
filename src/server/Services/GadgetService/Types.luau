@@ -154,6 +154,7 @@ export type Context = {
 	Peels: { Peel },
 	Barrels: { Barrel },
 	Fx: (kind: number, subject: Instance?, a: Vector3, b: Vector3, except: Player?) -> (),
+	Grip: (player: Player, part: BasePart, detail: Vector3) -> (),
 }
 
 return nil

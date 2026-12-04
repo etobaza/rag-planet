@@ -18,6 +18,7 @@ export type Machine = {
 	Model: Model?,
 	Reset: (() -> ())?,
 	Stop: (() -> ())?,
+	Kept: ((by: Player?) -> { Model }?)?,
 }
 
 export type Job = {

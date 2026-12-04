@@ -389,7 +389,7 @@ local function strike(
 	if next(loose) then
 		settle(view, nil, now)
 	end
-	if now < knockAt or not sandbox then
+	if now < knockAt or not sandbox or (vehicle and vehicle:IsRiding()) then
 		return
 	end
 	local count = Fleet.Closest(state.Fleet, x, z, 5, candidates)

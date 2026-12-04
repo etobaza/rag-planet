@@ -20,7 +20,7 @@ local services: { Lifecycle.System } = {
 	require(script.Parent.Services.GadgetService),
 	require(script.Parent.Services.VehicleService),
 	require(script.Parent.Services.TrafficService),
-	require(script.Parent.Services.SocialService),
+	require(script.Parent.Services.MultiplayerService),
 	require(script.Parent.Services.ComponentService),
 }
 

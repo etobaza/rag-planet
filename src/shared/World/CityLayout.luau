@@ -495,12 +495,12 @@ function CityLayout.Contact(
 	width: number,
 	height: number,
 	depth: number
-): number?
+): (number?, number)
 	local a, b = slab(x - centerX, dx, -width / 2 - 0.65, width / 2 + 0.65)
 	local c, d = slab(y, dy, -1, height + 0.8)
 	local e, f = slab(z - centerZ, dz, -depth / 2 - 0.65, depth / 2 + 0.65)
-	local enter = math.max(a, c, e, 0)
-	return if enter <= math.min(b, d, f, 1) then enter else nil
+	local enter, leave = math.max(a, c, e, 0), math.min(b, d, f)
+	return if enter <= math.min(leave, 1) then enter else nil, leave
 end
 
 function CityLayout.Trace(

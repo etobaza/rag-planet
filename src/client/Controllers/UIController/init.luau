@@ -12,6 +12,7 @@ local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
 local Book = require(ReplicatedStorage.Progress.Book)
 local Progress = require(ReplicatedStorage.Config.Progress)
+local Multiplayer = require(ReplicatedStorage.Config.Multiplayer)
 local Apply = require(script.Apply)
 local ChatTags = require(script.ChatTags)
 local Icons = require(script.Icons)
@@ -35,7 +36,7 @@ local screens: { [string]: Types.Screen } = {
 	Lab = require(script.Screens.Lab),
 	Dummies = require(script.Screens.Dummies),
 	Travel = require(script.Screens.Travel),
-	Social = require(script.Screens.Social),
+	Multiplayer = require(script.Screens.Multiplayer),
 	Shop = require(script.Screens.Shop),
 	Progress = require(script.Screens.Progress),
 	Settings = require(script.Screens.Settings),
@@ -372,6 +373,15 @@ function UIController.Start(_self: any)
 			local notice = notices[code]
 			if notice then
 				UIController:Toast(notice[2], "Bad", notice[1])
+			end
+		end) :: any
+	)
+	table.insert(
+		connections,
+		Packets.MultiplayerNotice.OnClientEvent:Connect(function(result: number)
+			local text = Multiplayer.ResultText[result]
+			if text then
+				UIController:Toast(text, if result == Multiplayer.Results.Ok then "Good" else "Bad")
 			end
 		end) :: any
 	)

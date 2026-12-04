@@ -178,6 +178,9 @@ local context: Context = {
 	Peels = {},
 	Barrels = {},
 	Fx = send,
+	Grip = function(player: Player, part: BasePart, detail: Vector3)
+		Packets.GadgetFx:FireClient(player, Gadgets.Fx.Grip, part, part.Position, detail)
+	end,
 }
 
 local function finite(value: Vector3): boolean

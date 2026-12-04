@@ -93,9 +93,10 @@ end
 function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
 	stamp = not stamp
 	local grid: { [string]: { Entry } } = {}
-	local entries: { Entry } = {}
+	local readers: { Entry } = {}
+	local flying = 0
 	for player, pilot in pilots do
-		if not pilot.Ready or pilot.Walking then
+		if not pilot.Ready then
 			continue
 		end
 		local x, y, z = position(pilot.State)
@@ -103,22 +104,26 @@ function Neighbors.Publish(pilots: { [Player]: Types.Pilot })
 			math.floor(x / Planet.PeerRange),
 			math.floor(y / Planet.PeerRange),
 			math.floor(z / Planet.PeerRange)
-		local cell = `{i}/{j}/{k}`
 		local entry = { Player = player, State = pilot.State, X = x, Y = y, Z = z, I = i, J = j, K = k }
-		local bucket = grid[cell]
-		if not bucket then
-			bucket = {}
-			grid[cell] = bucket
+		table.insert(readers, entry)
+		if not pilot.Walking then
+			local cell = `{i}/{j}/{k}`
+			local bucket = grid[cell]
+			if not bucket then
+				bucket = {}
+				grid[cell] = bucket
+			end
+			table.insert(bucket, entry)
+			flying += 1
 		end
-		table.insert(bucket, entry)
-		table.insert(entries, entry)
 	end
-	if #entries < 2 then
+	if flying == 0 or #readers < 2 then
 		sweep()
 		return
 	end
-	for _, reader in entries do
-		local count = visit(reader, grid[`{reader.I}/{reader.J}/{reader.K}`], 0)
+	for _, reader in readers do
+		local own = grid[`{reader.I}/{reader.J}/{reader.K}`]
+		local count = if own then visit(reader, own, 0) else 0
 		for i = 0, 26 do
 			if count >= Planet.PeerLimit then
 				break

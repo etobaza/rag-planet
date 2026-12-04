@@ -134,7 +134,7 @@ function Cuffs.Hit(
 	end
 	model:SetAttribute("Cuffed", if random:NextNumber() < 0.5 then "Front" else "Back")
 	table.insert(context.Cuffs, { Owner = player, Model = model, Parts = parts })
-	context.Fx(Gadgets.Fx.Grip, right, right.Position, Vector3.zero, nil)
+	context.Grip(player, right, Vector3.zero)
 	context.Services.ProgressService:Stunt(player, "Cuff", 1)
 end
 

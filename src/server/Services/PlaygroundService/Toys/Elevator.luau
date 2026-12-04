@@ -957,7 +957,20 @@ function Elevator.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		table.clear(connections)
 	end
 
-	return { Name = zone.Name, Model = base, Reset = reset, Stop = stop }
+	local function kept(by: Player?): { Model }?
+		local models: { Model } = {}
+		local ridden = false
+		for _, rider in riders do
+			if rider.Model then
+				table.insert(models, rider.Model)
+			elseif rider.Player ~= by then
+				ridden = true
+			end
+		end
+		return if ridden then models else nil
+	end
+
+	return { Name = zone.Name, Model = base, Reset = reset, Stop = stop, Kept = kept }
 end
 
 return Elevator

@@ -25,7 +25,7 @@ return table.freeze({
 			"Lab",
 			"Dummies",
 			"Travel",
-			"Social",
+			"Multiplayer",
 			"Shop",
 			"Progress",
 			"Gift",

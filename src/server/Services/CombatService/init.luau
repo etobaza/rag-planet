@@ -344,7 +344,7 @@ local function release(player: Player, velocity: Vector3)
 end
 
 local function reviveAll(player: Player)
-	if reviving or not context.Services.PlaygroundService:Reset() then
+	if reviving or not context.Services.PlaygroundService:Reset(player) then
 		return
 	end
 	reviving = true

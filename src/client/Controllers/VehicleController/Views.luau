@@ -53,6 +53,7 @@ export type View = {
 	Stage: number,
 	Distance: number,
 	Skidding: boolean,
+	Marked: boolean,
 	Shown: boolean,
 }
 
@@ -242,6 +243,7 @@ local function create(model: Model): View?
 		Stage = 0,
 		Distance = math.huge,
 		Skidding = false,
+		Marked = false,
 		Shown = false,
 	}
 end
@@ -442,6 +444,7 @@ local function stepMarks(view: View)
 			item.Placed = false
 		end
 	end
+	view.Marked = down
 	if view.Row.Tracked then
 		return
 	end
@@ -569,7 +572,7 @@ function Views.Step(dt: number, origin: Vector3)
 		if view.Layers then
 			engineStep(view, dt)
 		end
-		if #view.Marks > 0 and (view.Skidding or view.Marks[1].Placed) then
+		if #view.Marks > 0 and (view.Skidding or view.Marked) then
 			stepMarks(view)
 		end
 	end

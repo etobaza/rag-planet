@@ -49,6 +49,7 @@ local limits: { [string]: typeof(RateLimit.new(1, 1)) } = {
 	Scan = RateLimit.new(4, 1),
 }
 local scanned: { [Player]: { [Model]: boolean } } = {}
+local forced: { [string]: number | boolean } = {}
 local scheduler: thread? = nil
 local refreshAt = 0
 
@@ -441,7 +442,22 @@ function ProgressService.Perk(_self: any, player: Player, perk: string): boolean
 end
 
 function ProgressService.Setting(_self: any, player: Player, name: string): (number | boolean)?
+	local value = forced[name]
+	if value ~= nil then
+		return value
+	end
 	return Settings.Value(context, player, name)
+end
+
+function ProgressService.Force(_self: any, name: string, value: (number | boolean)?)
+	if not Progress.SettingByName[name] then
+		error(`[ProgressService] Unknown setting {name}`, 2)
+	end
+	forced[name] = value :: any
+end
+
+function ProgressService.Forced(_self: any, name: string): (number | boolean)?
+	return forced[name]
 end
 
 function ProgressService.Boards(_self: any): { [string]: any }

@@ -251,9 +251,11 @@ local function voice(pool: Pool, crash: boolean, volume: number, pitch: number)
 end
 
 local function strike(pool: Pool, at: Vector3, power: number): number
-	local near = math.clamp(1 - (at - pool.Eye).Magnitude / 1500, 0, 1)
+	local gap = (at - pool.Eye).Magnitude
+	local near = math.clamp(1 - gap / 1500, 0, 1)
+	local close = math.clamp(1 - gap / 500, 0, 1)
 	pool.Jolt = math.max(pool.Jolt, power * near * near)
-	pool.Murk = math.max(pool.Murk, math.min(1, power * near ^ 3))
+	pool.Murk = math.max(pool.Murk, math.min(1, power * close * close))
 	return near
 end
 
@@ -278,7 +280,8 @@ local function throw(
 	count: number,
 	wall: Color3,
 	slow: number,
-	fast: number
+	fast: number,
+	trail: boolean
 )
 	local random = pool.Random
 	for _ = 1, math.round(count * pool.Bank.Scale) do
@@ -302,7 +305,7 @@ local function throw(
 		shard.Part.Transparency = 0
 		shard.Part.CFrame = origin
 		shard.Trail:Clear()
-		shard.Trail.Enabled = true
+		shard.Trail.Enabled = trail
 	end
 end
 
@@ -329,7 +332,7 @@ local function burst(
 	if shock then
 		cue(pool, 0, "Blast", CFrame.new(to), 1)
 	end
-	throw(pool, to, toward, 3 * heavy, wall, 60, 150)
+	throw(pool, to, toward, 3 * heavy, wall, 60, 150, true)
 	if amount >= 6 then
 		mark(pool, to, 25)
 	end
@@ -373,7 +376,7 @@ local function land(pool: Pool, piece: Piece)
 		cue(pool, 0, "Ring", aim(center + Vector3.yAxis * 2, Vector3.yAxis), 1)
 		cue(pool, 0.15, "Paper", aim(center + Vector3.yAxis * 25, Vector3.yAxis), 14 * mass)
 	end
-	throw(pool, center + Vector3.yAxis * 8, Vector3.yAxis, 6 * mass, piece.Wall, 70, 170)
+	throw(pool, center + Vector3.yAxis * 8, Vector3.yAxis, 6 * mass, piece.Wall, 70, 170, true)
 	local near = strike(pool, center, 0.7 + 0.5 * mass)
 	voice(pool, true, (0.5 + 0.4 * mass) * near, pool.Random:NextNumber(0.36, 0.48))
 end
@@ -632,6 +635,19 @@ end
 
 function Collapse.Puff(pool: Pool, kind: string, frame: CFrame, count: number, tint: Color3?, delay: number?)
 	cue(pool, delay or 0, kind, frame, count, tint)
+end
+
+function Collapse.Wound(pool: Pool, at: Vector3, toward: Vector3, power: number)
+	local frame = aim(at, toward)
+	pool.Murk = math.max(pool.Murk, Planet.BreachMurk * power)
+	cue(pool, 0.05, "Glass", frame, 6 * power)
+	cue(pool, 0.12, "Dust", frame, 3 * power)
+	cue(pool, 0.3, "Paper", frame, 4 * power)
+	cue(pool, 0.5, "Dust", frame, 2 * power)
+end
+
+function Collapse.Hurl(pool: Pool, at: Vector3, toward: Vector3, count: number, wall: Color3, speed: number)
+	throw(pool, at, toward, count, wall, speed * 0.6, speed * 1.15, false)
 end
 
 function Collapse.Shock(pool: Pool, at: Vector3, radius: number)

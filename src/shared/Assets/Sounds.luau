@@ -51,6 +51,11 @@ local Sounds = {
 	Event = {
 		DogPack = "rbxassetid://97162391584199",
 	},
+	Flight = {
+		Hyper1 = "rbxassetid://129033773298764",
+		Rush1 = "rbxassetid://104022093726623",
+		Sonic1 = "rbxassetid://71503052643730",
+	},
 	Voice = {
 		FemaleCough1 = "rbxassetid://133746752286232",
 		FemaleCough2 = "rbxassetid://89032305008334",

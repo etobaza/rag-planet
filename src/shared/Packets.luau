@@ -103,6 +103,12 @@ local Packets = {
 	AvatarAim = Packet("AvatarAim", Packet.NumberS8, Packet.NumberS8),
 	GiftNotice = Packet("GiftNotice", Packet.NumberF64, Packet.String),
 	SetPvp = Packet("SetPvp", Packet.Boolean8),
+	MultiplayerAction = Packet("MultiplayerAction", Packet.NumberU8, Packet.NumberU8, Packet.String):Response(
+		Packet.NumberU8
+	),
+	MultiplayerList = Packet("MultiplayerList"):Response(Packet.BufferLong),
+	MultiplayerFriends = Packet("MultiplayerFriends", Packet.BufferLong):Response(Packet.BufferLong),
+	MultiplayerNotice = Packet("MultiplayerNotice", Packet.NumberU8),
 	VehicleAct = Packet("VehicleAct", Packet.NumberU8, Packet.NumberF32, Packet.NumberF32),
 	VehicleCue = Packet("VehicleCue", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
 	NpcTalk = Packet("NpcTalk", Packet.Instance, Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),

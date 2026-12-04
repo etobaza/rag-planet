@@ -10,6 +10,7 @@ return table.freeze({
 	Fade = 0.3,
 	Tick = 0.5,
 	OwnerReach = 150,
+	OwnerSwitch = 40,
 	Cells = 48,
 	Parts = 1800,
 	PropReserve = 240,

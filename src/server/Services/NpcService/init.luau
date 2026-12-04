@@ -1806,7 +1806,7 @@ function NpcService.Start(_self: any)
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
 			talkLimit:Remove(player)
-			missing[player] = nil
+			NpcService:Clear(player)
 		end)
 	)
 	task.spawn(function()

@@ -21,7 +21,9 @@ for key in source:gmatch('\n%s*{%s*"([%w]+)",%s*"') do
 end
 assert(count > 0, "No tools found in Tools.luau")
 
-for _, name in { "Tools", "Lab", "Dummies", "Travel", "Social", "Shop", "Progress", "Events", "Settings" } do
+for _, name in
+	{ "Tools", "Lab", "Dummies", "Travel", "Multiplayer", "Shop", "Progress", "Events", "Settings" }
+do
 	assert(names[name], `Menu icon {name} is missing`)
 end
 

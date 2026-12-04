@@ -15,10 +15,11 @@ local entries = {
 	{ "Lab", "Lab", "Sandbox" },
 	{ "Dummies", "Dummies", "Dummies" },
 	{ "Travel", "Travel", "Travel" },
-	{ "Social", "Social", "Social" },
+	{ "Multiplayer", "Multiplayer", "Online" },
 	{ "Shop", "Shop", "Shop" },
 }
-local touchOrder: { [string]: number } = { Tools = 1, Lab = 2, Travel = 3, Social = 4, Dummies = 5, Shop = 6 }
+local touchOrder: { [string]: number } =
+	{ Tools = 1, Lab = 2, Travel = 3, Multiplayer = 4, Dummies = 5, Shop = 6 }
 
 local function count(map: any): number
 	local total = 0

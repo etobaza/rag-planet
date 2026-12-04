@@ -97,7 +97,7 @@ function Gravity.Hit(
 		return
 	end
 	context.Holds[player] = { Model = model, Part = held, Since = os.clock(), Visuals = tether(player, held) }
-	context.Fx(Gadgets.Fx.Grip, held, held.Position, Vector3.new(config.Hold, 0, 0), nil)
+	context.Grip(player, held, Vector3.new(config.Hold, 0, 0))
 end
 
 function Gravity.Fire(

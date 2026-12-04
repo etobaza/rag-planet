@@ -195,6 +195,26 @@ function Aura.Burst(aura: Aura, kind: "Slam" | "Smash", at: Vector3, strength: n
 	end
 end
 
+function Aura.Breach(
+	aura: Aura,
+	phase: "Enter" | "Inside" | "Exit",
+	at: Vector3,
+	forward: Vector3,
+	speed: number,
+	strength: number,
+	wall: Color3
+)
+	local bank = aura.Bank
+	bank.Frame += 1
+	if phase == "Enter" then
+		Bursts.Breach(bank, at, forward, speed, strength, wall)
+	elseif phase == "Exit" then
+		Bursts.Burstout(bank, at, forward, speed, strength, wall)
+	else
+		Bursts.Plough(bank, at, forward, speed, wall)
+	end
+end
+
 function Aura.Destroy(aura: Aura)
 	for _, slot in aura.Slots do
 		Rig.Clear(slot)

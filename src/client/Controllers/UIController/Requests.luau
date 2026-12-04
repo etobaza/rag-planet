@@ -3,14 +3,20 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
+local Multiplayer = require(ReplicatedStorage.Config.Multiplayer)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Store = require(ReplicatedStorage.Config.Store)
+local Code = require(ReplicatedStorage.Multiplayer.Code)
+local Directory = require(ReplicatedStorage.Multiplayer.Directory)
 local Talk = require(ReplicatedStorage.Sandbox.Talk)
 local Packets = require(ReplicatedStorage.Packets)
 local Vide = require(ReplicatedStorage.Packages.Vide)
 
 export type SandboxAction = "Revive" | "Spawn" | "Clear" | "Home"
+export type MultiplayerAction = "Quick" | "Make" | "Join" | "Leave"
+export type Friend = { UserId: number, Name: string, Row: Directory.Row }
 
 local Requests = {}
 
@@ -135,6 +141,86 @@ function Requests.Pvp(enabled: boolean)
 	if debounce("Pvp", 1) then
 		Packets.SetPvp:Fire(enabled)
 	end
+end
+
+function Requests.Multiplayer(action: MultiplayerAction, flags: number?, code: string?): (boolean, string)
+	local results = Multiplayer.Results
+	local result =
+		Packets.MultiplayerAction:Fire(Multiplayer.Actions[action], flags or 0, string.sub(code or "", 1, 32))
+	local status = if type(result) == "number" then result else results.Failed
+	return status == results.Ok, Multiplayer.ResultText[status] or Multiplayer.ResultText[results.Failed]
+end
+
+function Requests.Games(): (number, { Directory.Row })
+	local data = Packets.MultiplayerList:Fire()
+	if typeof(data) ~= "buffer" then
+		return Multiplayer.Results.Failed, {}
+	end
+	return Directory.Decode(data)
+end
+
+function Requests.Friends(): (number, { Friend })
+	local player = Players.LocalPlayer
+	local ok, online = pcall(function()
+		return player:GetFriendsOnlineAsync()
+	end)
+	if not ok then
+		return Multiplayer.Results.Failed, {}
+	end
+	local here = workspace:GetAttribute("MultiplayerCode")
+	local byCode: { [string]: { any } } = {}
+	local codes: { string } = {}
+	for _, friend in online do
+		local code = if friend.PlaceId == game.PlaceId and type(friend.GameId) == "string"
+			then Code.FromId(friend.GameId)
+			else nil
+		if code and code ~= here and (byCode[code] or #codes < Multiplayer.FriendCap) then
+			if not byCode[code] then
+				byCode[code] = {}
+				table.insert(codes, code)
+			end
+			table.insert(byCode[code], friend)
+		end
+	end
+	if #codes == 0 then
+		return Multiplayer.Results.Ok, {}
+	end
+	local data = Packets.MultiplayerFriends:Fire(Directory.EncodeCodes(codes))
+	if typeof(data) ~= "buffer" then
+		return Multiplayer.Results.Failed, {}
+	end
+	local status, rows = Directory.Decode(data)
+	local friends: { Friend } = {}
+	for _, row in rows do
+		local group = byCode[row.Code]
+		if group then
+			for _, friend in group do
+				table.insert(friends, { UserId = friend.VisitorId, Name = friend.DisplayName, Row = row })
+			end
+		end
+	end
+	table.sort(friends, function(first: Friend, second: Friend): boolean
+		return first.Name < second.Name
+	end)
+	return status, friends
+end
+
+function Requests.Invite(): boolean
+	local player = Players.LocalPlayer
+	local ok, allowed = pcall(function()
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if not ok or not allowed then
+		return false
+	end
+	local code = workspace:GetAttribute("MultiplayerCode")
+	local options = Instance.new("ExperienceInviteOptions")
+	if type(code) == "string" then
+		options.LaunchData = code
+	end
+	return (pcall(function()
+		SocialService:PromptGameInvite(player, options)
+	end))
 end
 
 return Requests
