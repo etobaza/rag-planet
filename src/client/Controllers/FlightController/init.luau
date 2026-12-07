@@ -844,6 +844,10 @@ function FlightController.Start(_self: any)
 				target = wanted
 			end
 		end
+		local vehicles = controllers.VehicleController
+		if target == "Air" and vehicles and vehicles:IsRiding() then
+			return
+		end
 		if target ~= mode and (hero.Rig or target == "High") then
 			shift(cam, target)
 		end

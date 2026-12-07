@@ -42,6 +42,7 @@ export type Input = {
 local Drive = {}
 local still: Input = table.freeze({ Throttle = 0, Steer = 0, Brake = true })
 local gripLimit = 60
+local parkBrake = 2.2
 
 function Drive.Bind(model: Model): Rig?
 	local chassis = model.PrimaryPart
@@ -334,6 +335,10 @@ function Drive.Park(rig: Rig, row: Vehicles.Row)
 		end
 	end
 	Drive.Apply(rig, row, still, 0)
+	local brake = rig.Chassis.AssemblyMass * row.Brake * parkBrake / #rig.Wheels
+	for _, wheel in rig.Wheels do
+		motor(wheel, 0, brake * wheel.Radius)
+	end
 	if rig.Turn then
 		rig.Turn.Torque = Vector3.zero
 	end

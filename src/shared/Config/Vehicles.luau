@@ -421,7 +421,9 @@ local Vehicles = {
 		PadRadius = 12,
 		Flip = 2,
 		Eject = 1.5,
+		Coast = 5,
 	}),
+	CoastReach = 300,
 	Damage = table.freeze({
 		Light = 0.4,
 		Heavy = 0.75,

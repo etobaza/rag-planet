@@ -75,6 +75,7 @@ export type Vehicle = {
 	EmptySince: number,
 	Frozen: boolean,
 	Loose: number?,
+	Coast: Player?,
 	Contacts: { [Model]: number },
 	Fired: number,
 	Yaw: number,

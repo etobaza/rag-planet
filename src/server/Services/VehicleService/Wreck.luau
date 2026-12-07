@@ -6,6 +6,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Packets = require(ReplicatedStorage.Packets)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
 local Impacts = require(script.Parent.Impacts)
@@ -128,7 +129,7 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	end
 	local culprit = by or vehicle.Driver or vehicle.LastDriver
 	Seating.Clear(context, vehicle, launcher(vehicle, center))
-	owner(vehicle, nil)
+	owner(vehicle, if Site.Inside(chassis.Position, 0) then nil else vehicle.Driver or vehicle.Coast)
 	Drive.Park(vehicle.Rig, row)
 	for _, panel in vehicle.Panels do
 		Wreck.Detach(context, vehicle, panel, 26)

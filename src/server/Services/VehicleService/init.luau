@@ -186,6 +186,41 @@ local function enforceClaims(player: Player, keep: Vehicle)
 	end
 end
 
+local function coasts(vehicle: Vehicle, player: Player): boolean
+	local chassis = vehicle.Chassis
+	local body = root(player)
+	local flat = chassis.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	return body ~= nil
+		and player:GetAttribute("Walking") == true
+		and (body.Position - chassis.Position).Magnitude < Vehicles.CoastReach
+		and flat.Magnitude <= Crash.Limit(vehicle.Row.Top, check.Slack, check.Extra)
+		and chassis:GetNetworkOwner() == player
+end
+
+local function settle(vehicle: Vehicle)
+	vehicle.Loose, vehicle.Coast = nil, nil
+	if supported(vehicle) then
+		Wreck.Owner(vehicle, nil)
+		Drive.Park(vehicle.Rig, vehicle.Row)
+	else
+		Build.Freeze(vehicle, true)
+	end
+end
+
+local function driverLeft(vehicle: Vehicle, player: Player)
+	if not coasts(vehicle, player) then
+		settle(vehicle)
+		return
+	end
+	local now = os.clock()
+	vehicle.Coast, vehicle.Loose = player, now + timing.Coast
+	Drive.Park(vehicle.Rig, vehicle.Row)
+	local character = player.Character
+	if character then
+		vehicle.Contacts[character] = now
+	end
+end
+
 local function driverChanged(vehicle: Vehicle)
 	local humanoid = vehicle.DriverSeat.Occupant
 	local player = humanoid and Players:GetPlayerFromCharacter(humanoid.Parent)
@@ -198,6 +233,7 @@ local function driverChanged(vehicle: Vehicle)
 		vehicle.Claimed, vehicle.ClaimedAt = player, os.clock()
 		vehicle.Strikes = 0
 		vehicle.Checked = vehicle.Chassis.Position
+		vehicle.Loose, vehicle.Coast = nil, nil
 		Wreck.Owner(vehicle, player)
 		vehicle.Model:SetAttribute("Driver", player.UserId)
 		if vehicle.Pad == nil and vehicle.Rider == nil and vehicle.Chair == nil then
@@ -207,12 +243,7 @@ local function driverChanged(vehicle: Vehicle)
 		vehicle.Driver = nil
 		vehicle.Model:SetAttribute("Driver", nil)
 		vehicle.EmptySince = os.clock()
-		if not supported(vehicle) then
-			Build.Freeze(vehicle, true)
-		else
-			Wreck.Owner(vehicle, nil)
-			Drive.Park(vehicle.Rig, vehicle.Row)
-		end
+		driverLeft(vehicle, previous)
 		local chair = vehicle.Chair
 		if chair then
 			chair.State = "Return"
@@ -349,7 +380,7 @@ local function spawnVehicle(kind: string, origin: CFrame, tint: Color3?, room: n
 	ready.Home = origin
 	ready.EmptySince = os.clock()
 	ready.Claimed, ready.Driver, ready.LastDriver = nil, nil, nil
-	ready.Loose = nil
+	ready.Loose, ready.Coast = nil, nil
 	context.ByModel[ready.Model] = ready
 	table.insert(context.Vehicles, ready)
 	Wreck.Owner(ready, nil)
@@ -620,11 +651,16 @@ local function mid(dt: number, now: number)
 		if vehicle.Frozen then
 			continue
 		end
+		if vehicle.Coast and not coasts(vehicle, vehicle.Coast) then
+			settle(vehicle)
+			continue
+		end
 		validate(vehicle, dt)
 		local npcDriven = vehicle.Rider ~= nil or vehicle.Chair ~= nil
 		if
 			npcDriven
 			and not vehicle.Driver
+			and not vehicle.Coast
 			and vehicle.Moving
 			and vehicle.Chassis:GetNetworkOwner() ~= nil
 		then
@@ -643,11 +679,7 @@ end
 
 local function retire(vehicle: Vehicle, now: number): boolean
 	if vehicle.Loose and now >= vehicle.Loose and not vehicle.Driver then
-		vehicle.Loose = nil
-		Wreck.Owner(vehicle, nil)
-		if not vehicle.Frozen and not supported(vehicle) then
-			Build.Freeze(vehicle, true)
-		end
+		settle(vehicle)
 	end
 	if vehicle.Wrecked and now - vehicle.WreckedAt >= timing.Wreck then
 		if vehicle.Rider or vehicle.Chair or vehicle.Pad then

@@ -33,8 +33,8 @@
 - Skid and track marks are trails on client markers raycast under the rear wheels, drawn only while a tyre touches the ground.
 - The driver's client owns and simulates the vehicle; the server checks speed and jumps every 0.1 s, takes it back after repeated breaches and re-asserts ownership.
 - Exits: the server picks a spot (`Seating.Exit`: seat side, other side, behind, front, 2 studs past the bounding box, on raycast ground with room for a character; else the roof), pivots there and cues the owner (`Exit`), whose client applies it once `SeatPart` is nil (else it snaps back).
-- `Drive.Park` zeroes yaw torque and grip after its last `Apply` (left set, they spin a parked vehicle); the driver's client parks on leaving too.
-- Idle vehicles are server-owned and sleep. One left without server ground under it (outside the playground, where the city is client-only) is anchored and removed after its timeout.
+- `Drive.Park` brakes every wheel and zeroes yaw torque and grip after its last `Apply` (left set, they spin a parked vehicle). The driver's client parks on leaving too, as its motor settings never reach the server. Takeoff waits until it is out of the seat, or flight lifts the vehicle.
+- A left vehicle coasts: its last driver's client, which has the city's ground, keeps it for `Timing.Coast` while that player is walking or in low flight within `CoastReach`. Then the server takes it, or anchors it at zero speed where it has no ground (outside the playground) until its removal timeout. A vehicle wrecked there stays with the client too.
 - A pad refills only once its spawn box is empty.
 - The server decides rams, crushes, crash damage and wrecks from replicated motion; players are knocked (`SandboxKnock`), dummies hurt via `NpcService:Hit`.
 - Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.

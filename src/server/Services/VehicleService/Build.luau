@@ -749,8 +749,11 @@ end
 
 function Build.Freeze(vehicle: Vehicle, on: boolean)
 	vehicle.Frozen = on
+	vehicle.Velocity = Vector3.zero
 	for item in vehicle.Rest do
 		item.Anchored = on
+		item.AssemblyLinearVelocity = Vector3.zero
+		item.AssemblyAngularVelocity = Vector3.zero
 	end
 end
 
