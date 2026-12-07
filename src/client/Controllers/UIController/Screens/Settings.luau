@@ -48,7 +48,6 @@ local groups: { [string]: { Entry } } = {
 	},
 	World = {
 		{ "TimeOfDay", "Time of day", { "Morning", "Dusk", "Day", "Night" } },
-		{ "Weather", "Weather", { "Auto", "Clear", "Rain", "Fog", "Storm", "Wind", "Snow" } },
 		{ "SpiderFree", "No spiders" },
 		{ "SnakeFree", "No snakes" },
 	},

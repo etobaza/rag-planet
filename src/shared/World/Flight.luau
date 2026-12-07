@@ -178,6 +178,14 @@ function Flight.Thrust(state: State, direction: Vector3, power: number, dt: numb
 	return state.Velocity:Lerp(goal, 1 - math.exp(-rate * dt))
 end
 
+function Flight.Brake(altitude: number, velocity: Vector3): Vector3
+	local limit = Planet.DiveBase + math.max(0, altitude) * Planet.DiveRate
+	if velocity.Y >= -limit then
+		return velocity
+	end
+	return velocity * (limit / -velocity.Y)
+end
+
 local landLat, landLon =
 	Geodesy.Offset(home.Latitude, home.Longitude, Planet.Cell * 0.5, -Planet.Cell * 4.6, Planet.Radius)
 

@@ -391,7 +391,7 @@ end
 
 local function step(player: Player, pilot: Pilot, dt: number)
 	local state = pilot.State
-	state.Velocity = velocity(pilot, dt)
+	state.Velocity = Flight.Brake(state.Altitude, velocity(pilot, dt))
 	local hit, crushed = Impacts.Sweep(state, dt, ruins)
 	if hit then
 		pilot.Course = 0

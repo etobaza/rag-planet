@@ -8,7 +8,7 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 - `Recipes.luau` (particle recipes), `Emitters.luau` (emitters pooled per recipe and quarter-step scale, live-particle budget), `Flats.luau` (pooled flat primitives and fades), `Pools.luau`, `Splats.luau`, `Marks.luau`, `Status.luau`, `Pieces.luau`, `Shots.luau`, `Shapes.luau`, `Stuck.luau`, `Goo.luau`, `Impacts.luau`, `Blasts.luau`.
 - `src/client/Controllers/FxController/GoreRules.luau`: pure gore numbers (pool growth and merge, mop, bruise steps, burn and acid ramps, hole and slash sizes, jolt falloff, red-band check), tested by `tests/GoreRules.luau`.
 - `src/client/Controllers/FxController/Cues.luau`: every sound key the effects play.
-- `src/client/Controllers/AudioController`: pooled voices from `SoundService.Sfx`, rolloff tiers, buses, loops, levelled 2D beds (`Bed`, `SetLevel`), caller-tuned positional loops (`Drone`, `SetPitch`), a key's tier range (`Reach`); category defaults in `Mix.luau`.
+- `src/client/Controllers/AudioController`: pooled voices from `SoundService.Sfx`, rolloff tiers, buses, loops, levelled 2D beds (`Bed`, `SetLevel`), caller-tuned positional loops (`Drone`, `SetPitch`), a key's tier range (`Reach`); category defaults in `Mix.luau`. A bus plays at its `Mix.BusTrim` times the player's volume setting, so the settings never undo the mix.
 - `src/client/Components/ShowcaseGlow.luau`: the pillar, twinkles, motes and stand ring around a `SandboxShowcase` tool, tinted by its price tier; tiers and reach in `Sandbox.Showcase`.
 - `assets/images/Goo` (spray and drop sheets) and the `HitStar`, `Lightning`, `Muzzle` and `Sparkle` sheets in `assets/images/Effects`, all white so code tints them.
 

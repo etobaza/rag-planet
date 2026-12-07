@@ -42,7 +42,7 @@ local voiceOf: { [Sound]: Voice } = {}
 local entryOf: { [Sound]: Entry } = {}
 local heads: { [Instance]: Voice } = {}
 local anchors: { Attachment } = {}
-local busVolume: { [Mix.Bus]: number } = table.clone(Mix.BusVolume)
+local busVolume: { [Mix.Bus]: number } = table.clone(Mix.BusTrim)
 local master = 1
 local heartbeat: RBXScriptConnection? = nil
 local random = Random.new()
@@ -387,7 +387,7 @@ function AudioController.SetVolume(_self: any, bus: Mix.Bus, value: number)
 	if bus == "Master" then
 		master = math.clamp(value, 0, 1)
 	else
-		busVolume[bus] = math.clamp(value, 0, 1)
+		busVolume[bus] = Mix.BusTrim[bus] * math.clamp(value, 0, 1)
 	end
 	for sound, voice in voiceOf do
 		sound.Volume = voice.Gain * busVolume[voice.Entry.Bus] * master

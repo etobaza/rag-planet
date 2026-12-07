@@ -406,7 +406,7 @@ local FlightHud: Types.Screen = {
 						}),
 						create("Frame")({
 							Name = "ModeRow",
-							Size = UDim2.fromOffset(0, 66),
+							Size = UDim2.fromOffset(0, 80),
 							AutomaticSize = Enum.AutomaticSize.X,
 							BackgroundTransparency = 1,
 							LayoutOrder = 1,
@@ -426,7 +426,7 @@ local FlightHud: Types.Screen = {
 									Text = function()
 										return if aloft() then "Land" else "Fly"
 									end,
-									Diameter = 66,
+									Diameter = 80,
 									AnchorPoint = Vector2.new(0, 0),
 									LayoutOrder = 2,
 									Activated = function()

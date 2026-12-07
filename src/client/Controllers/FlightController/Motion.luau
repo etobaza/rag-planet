@@ -54,7 +54,8 @@ function Motion.Receive(
 		while remaining > 1e-4 do
 			local dt = math.min(Planet.PhysicsStep, remaining)
 			charge = Flight.Charge(charge, boosting, dt, track.Limit)
-			target.Velocity = Flight.Thrust(target, track.Direction, charge, dt)
+			target.Velocity =
+				Flight.Brake(target.Altitude, Flight.Thrust(target, track.Direction, charge, dt))
 			Flight.Advance(target, target.Velocity, dt)
 			remaining -= dt
 		end
@@ -103,7 +104,7 @@ function Motion.Step(track: Track, direction: Vector3, boost: boolean, limit: nu
 	track.Boost, track.Limit = manual and boost and direction.Magnitude > 0.05, limit
 	track.Power = Flight.Charge(track.Power, track.Boost, dt, limit)
 	if manual then
-		visual.Velocity = Flight.Thrust(visual, direction, track.Power, dt)
+		visual.Velocity = Flight.Brake(visual.Altitude, Flight.Thrust(visual, direction, track.Power, dt))
 	else
 		visual.Velocity = visual.Velocity:Lerp(track.Velocity, 1 - math.exp(-dt * 18))
 	end

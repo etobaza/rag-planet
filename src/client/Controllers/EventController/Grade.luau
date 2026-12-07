@@ -45,27 +45,27 @@ local function look(
 end
 
 Grade.Moods = table.freeze({
-	Smoke = look(Color3.fromRGB(214, 200, 186), -0.06, 0.12, -0.18, 0.18, 1.2, Color3.fromRGB(120, 110, 104)),
+	Smoke = look(Color3.fromRGB(214, 200, 186), -0.06, 0.12, -0.18, 0.06, 0.5, Color3.fromRGB(120, 110, 104)),
 	Void = look(Color3.fromRGB(196, 184, 230), -0.14, 0.28, -0.45, 0.1, 0.6, Color3.fromRGB(40, 30, 60)),
 	Disco = look(Color3.fromRGB(255, 220, 255), -0.08, 0.18, 0.45, 0, 0),
 	Overcast = look(Color3.fromRGB(206, 208, 216), -0.08, 0.04, -0.14, 0.12, 0.8),
-	Ember = look(Color3.fromRGB(255, 196, 150), 0, 0.1, 0.1, 0.2, 1.6, Color3.fromRGB(230, 120, 60)),
+	Ember = look(Color3.fromRGB(255, 196, 150), 0, 0.1, 0.1, 0.07, 0.6, Color3.fromRGB(230, 120, 60)),
 	Frost = look(Color3.fromRGB(205, 228, 255), 0.05, 0.08, -0.38, 0.14, 1, Color3.fromRGB(200, 225, 245)),
-	Nuke = look(Color3.fromRGB(255, 206, 160), -0.04, 0.2, -0.22, 0.25, 2, Color3.fromRGB(220, 150, 100)),
-	Storm = look(Color3.fromRGB(176, 186, 204), -0.12, 0.06, -0.14, 0.3, 1.8, Color3.fromRGB(110, 120, 140)),
+	Nuke = look(Color3.fromRGB(255, 206, 160), -0.04, 0.2, -0.22, 0.08, 0.7, Color3.fromRGB(220, 150, 100)),
+	Storm = look(Color3.fromRGB(176, 186, 204), -0.12, 0.06, -0.14, 0.08, 0.5, Color3.fromRGB(110, 120, 140)),
 	Space = look(Color3.fromRGB(214, 218, 255), -0.04, 0.12, -0.2, -0.05, 0),
-	Toxic = look(Color3.fromRGB(196, 232, 172), -0.1, 0.08, -0.28, 0.3, 1.8, Color3.fromRGB(120, 150, 90)),
+	Toxic = look(Color3.fromRGB(196, 232, 172), -0.1, 0.08, -0.28, 0.08, 0.5, Color3.fromRGB(120, 150, 90)),
 	Party = look(Color3.fromRGB(186, 194, 255), -0.24, 0.16, 0.12, 0, 0),
-	Quake = look(Color3.fromRGB(232, 214, 186), -0.03, 0.1, -0.12, 0.2, 1.4, Color3.fromRGB(176, 150, 120)),
+	Quake = look(Color3.fromRGB(232, 214, 186), -0.03, 0.1, -0.12, 0.07, 0.6, Color3.fromRGB(176, 150, 120)),
 	Wave = look(Color3.fromRGB(196, 222, 236), -0.04, 0.06, -0.08, 0.15, 1, Color3.fromRGB(140, 180, 200)),
 	Siren = look(Color3.fromRGB(255, 214, 206), -0.02, 0.1, -0.05, 0, 0),
 	Dusk = look(Color3.fromRGB(255, 212, 190), -0.04, 0.08, 0.02, 0.06, 0.7, Color3.fromRGB(236, 176, 152)),
 	Day = look(Color3.fromRGB(250, 252, 255), 0.08, 0.04, 0.08, -0.06, -0.5),
 	Night = look(Color3.fromRGB(150, 170, 230), -0.32, 0.12, -0.3, 0.05, 0.5, Color3.fromRGB(30, 40, 70)),
 	Rain = look(Color3.fromRGB(200, 210, 224), -0.08, 0.02, -0.12, 0.22, 1.4, Color3.fromRGB(150, 160, 175)),
-	Fog = look(Color3.fromRGB(220, 222, 226), 0, -0.04, -0.16, 0.42, 2.6, Color3.fromRGB(200, 200, 205)),
+	Fog = look(Color3.fromRGB(220, 222, 226), 0, -0.04, -0.16, 0.1, 0.6, Color3.fromRGB(200, 200, 205)),
 	Wind = look(Color3.fromRGB(240, 232, 220), 0, 0.04, -0.04, 0.06, 0.6),
-	Snow = look(Color3.fromRGB(226, 236, 255), 0.06, 0.02, -0.22, 0.24, 1.6, Color3.fromRGB(225, 232, 245)),
+	Snow = look(Color3.fromRGB(226, 236, 255), 0.06, 0.02, -0.22, 0.08, 0.6, Color3.fromRGB(225, 232, 245)),
 } :: { [string]: Look })
 
 type Layer = { Look: Look, Weight: number, Order: number }

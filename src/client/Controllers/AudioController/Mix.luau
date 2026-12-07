@@ -49,12 +49,12 @@ local categories: { [string]: Category } = {
 }
 local fallback: Category = { Tier = "Mid", Bus = "Sfx" }
 
-Mix.BusVolume = table.freeze({
+Mix.BusTrim = table.freeze({
 	Master = 1,
-	Sfx = 0.8,
-	Voice = 0.9,
-	Ambience = 0.378,
-	Music = 0.8,
+	Sfx = 1,
+	Voice = 1,
+	Ambience = 0.35,
+	Music = 1,
 	UI = 0.9,
 } :: { [Bus]: number })
 

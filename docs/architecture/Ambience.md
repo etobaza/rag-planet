@@ -16,7 +16,7 @@ Every looping background sound: weather, nature and city beds that follow the ca
 - Emitter keys in the same folder, mono loops that need a `Tier` attribute: `Stadium`, `Port`, `Airport`, `PowerPlant`, `Ferry`, `Steam`, `Subway`, `FoodCart`, `Signal`, `Cafe`, `Buzz`, `Pond`. An emitter key without a `Tier` never plays, because its range is unknown.
 - Flight rush keys under `SoundService.Sfx.Flight` (Sfx bus): `Rush`, `Sonic`, `Hyper`, stereo loops.
 - A missing key is skipped and asked for again every few seconds; the audio controller remembers a missing key for the session, so a key added during Play needs a new session.
-- The instance `Volume` is the trim of a key; code levels run from 0 to 1 on top of it and of the `Ambience` bus.
+- The instance `Volume` is the trim of a key; code levels run from 0 to 1 on top of it and of the `Ambience` bus. Beds are mastered near -20 LUFS, so the bus trim (`Mix.BusTrim.Ambience`, 0.35) keeps several of them under the sound effects.
 - The `LowMode` setting lowers both voice caps.
 
 ## Invariants

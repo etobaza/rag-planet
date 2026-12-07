@@ -681,6 +681,10 @@ function FlightController.Start(_self: any)
 		if target == "Walk" then
 			power = 0
 		end
+		local boost = ReplicatedStorage.FlightInputs.Boost
+		if before == "Walk" and target ~= "Walk" and boost:GetState() == true then
+			boost:Fire(false)
+		end
 		mode = target
 		walking(target ~= "High")
 		flying(target ~= "Walk")

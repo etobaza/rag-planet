@@ -18,7 +18,7 @@ One-tap park events (the reference's 24 plus earthquake, lightning storm, firewo
 - Sounds under `SoundService.Sfx`: `Event/<event key>` stingers, `Event/*` loops and one-shots named in the scenes (siren, thunder, quake, giant and T-rex steps, fireworks), `Blast/*`, `Animal/*`, `Music/Disco`, `Music/Fireworks`. A missing sound is skipped.
 - The giant clones `ReplicatedStorage.Rigs.Dummy` and plays `Walk`, `Idle`, `Kick`, `Throw` and `SwingTwoHand` from `Rigs.Animations`.
 - Without `NpcService` `Emote` and `Scare` methods, dance, cheer and scare set the NPC `Pose` attribute (`Dance`, `Cheer`, `Cower`) for their length.
-- Player settings read on the client: `Weather` (1 Auto, 2 Clear, 3 Rain, 4 Fog, 5 Storm, 6 Wind, 7 Snow), `TimeOfDay` (1 Morning, the default and no override, 2 Dusk, 3 Day, 4 Night), `LowMode`, `SpiderFree`, `SnakeFree`.
+- Player settings read on the client: `Weather` (1 Auto, 2 Clear, 3 Rain, 4 retired (was Fog, acts as Auto), 5 Storm, 6 Wind, 7 Snow; saved ids never shift; hidden while only Clear is enabled), `TimeOfDay` (1 Morning, the default and no override, 2 Dusk, 3 Day, 4 Night), `LowMode`, `SpiderFree`, `SnakeFree`.
 - Studio Play tests use the `Workspace.OnlyGoodWeather` Boolean attribute. `true` forces clear weather and `false` restores normal weather selection.
 
 ## Invariants
@@ -27,7 +27,7 @@ One-tap park events (the reference's 24 plus earthquake, lightning storm, firewo
 - The server ticks events at 8 Hz and holds no Heartbeat when nothing is queued or running. The client loop runs only while a scene, weather, grade or shake is live; a 4 s poll wakes it for weather.
 - Players are only toppled and pushed. Blasts pass the event owner as `by`, so a non-PvP player takes no damage and the owner gets the KOs.
 - Flung bodies are steered to land inside the park (`Forces.Contain`), because the server has no city collision.
-- Weather is a function of server time (420 s slots) unless the `Weather` setting picks one; an event can push its own weather until it ends. Grades are an extra `ColorCorrectionEffect` plus a nudge on the flight `Atmosphere` that yields whenever flight lighting rewrites it.
+- Weather is a function of server time (420 s slots) unless the `Weather` setting picks one; an event can push its own weather until it ends. For now `Events.Weathers` holds only Clear, so the roll and the setting always give Clear; events still push their own weather (Fog, Storm, Snow), kept light so the view stays clear. Grades are an extra `ColorCorrectionEffect` plus a nudge on the flight `Atmosphere` that yields whenever flight lighting rewrites it.
 - Weather plays no loops of its own, only thunder. `EventController:Climate` hands the eased weather and time weights to [Ambience](Ambience.md), which owns every rain, wind and nature bed; an event that pushes weather changes those beds through the same weights.
 - Event keys match `Progress.Events`; the four extras not priced there start without a charge.
 - Zero gravity scales the workspace gravity that was set when it began and restores it.

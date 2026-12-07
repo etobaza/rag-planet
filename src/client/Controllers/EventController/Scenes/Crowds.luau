@@ -328,7 +328,7 @@ local function zombieStart(scene: Scene)
 	fog.Size = NumberSequence.new(24, 40)
 	fog.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.3, 0.72),
+		NumberSequenceKeypoint.new(0.3, 0.88),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	fog.Lifetime = NumberRange.new(8, 12)
@@ -339,7 +339,7 @@ end
 
 local function zombieStep(scene: Scene, t: number, previous: number)
 	local tune = scene.Def.Tune
-	scene.Store.Fog.Rate = 6 * Kit.Scale() * Seeded.Envelope(t, 3, scene.Def.Length - 9, 6)
+	scene.Store.Fog.Rate = 3 * Kit.Scale() * Seeded.Envelope(t, 3, scene.Def.Length - 9, 6)
 	if Seeded.Crossed(previous, t, 1) then
 		Kit.Play("Event/Bell", nil, 1)
 	end

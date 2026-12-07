@@ -43,6 +43,8 @@ return table.freeze({
 	DashFadeSeconds = 6,
 	DashGears = { 0.35, 0.55, 0.8, 1 },
 	DashCurve = 2.6,
+	DiveBase = 40,
+	DiveRate = 1,
 	AirCeiling = 760,
 	LiftSeconds = 0.4,
 	ImpactSpeed = 88,
