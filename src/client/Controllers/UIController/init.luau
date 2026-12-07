@@ -343,7 +343,16 @@ function UIController.Start(_self: any)
 		end)
 		local sandbox = registry.SandboxController
 		Vide.effect(function()
-			sandbox:SetBlocked(modal() ~= nil)
+			local blocked = modal() ~= nil
+			Vide.untrack(function()
+				sandbox:SetBlocked(blocked)
+			end)
+		end)
+		Vide.effect(function()
+			local freed = opened.Talk() or opened.Pet()
+			Vide.untrack(function()
+				sandbox:SetFreed(freed)
+			end)
 		end)
 		local seenToast = 0
 		Vide.effect(function()

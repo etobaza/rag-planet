@@ -126,6 +126,7 @@ local function Modal(props: Props): GuiObject
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
+		Modal = docked,
 		Selectable = false,
 		SelectionGroup = true,
 		SelectionBehaviorUp = Enum.SelectionBehavior.Stop,

@@ -26,7 +26,7 @@
 ## Invariants
 
 - Screens read controller state (`SandboxController`, `FlightController`, `NpcController`, `GadgetController`, `EventController`) and player data; they never own game state.
-- While a window is open the HUD ScreenGuis are disabled, touch movement is off, `SandboxController:SetBlocked(true)` swallows gameplay input and gamepad B closes it.
+- While a window is open the HUD ScreenGuis are disabled, touch movement is off, `SandboxController:SetBlocked(true)` swallows gameplay input and gamepad B closes it. Any open window, docked Talk and Pet included (`SetFreed`), suspends the mouse lock until it closes.
 - Tool previews clone their model only while the card is on screen in an open window and drop it 120 s after the window closes.
 - Nothing in the HUD writes a source every frame; only tweens, springs and the 10 Hz scan readout animate, and looping tweens (ECG, heartbeat) run only while shown.
 - A setting with a `Perk` shows Locked and the pass that grants it until the player owns it. The Track tab's Title row cycles owned titles only.

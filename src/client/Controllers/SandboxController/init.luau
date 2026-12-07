@@ -88,6 +88,7 @@ local viewState = Viewmodel.New()
 local aimSentAt, aimSent = 0, Vector2.new(1000, 1000)
 local zoomedIn = false
 local walking, blocked, bound, locked, aiming, using, homing = false, false, false, false, false, false, false
+local freed = false
 local previousAt, equipSentAt, equipPending = 0, 0, false
 local pressedAt: { [string]: number } = {}
 local stopHeart: (() -> ())? = nil
@@ -132,6 +133,7 @@ end
 local wake: () -> ()
 local refreshHint: () -> ()
 local aimMode: () -> ()
+local release: () -> ()
 local speed: () -> ()
 local feedbackState: Feedback.State
 local footingState: Footing.State
@@ -312,7 +314,9 @@ end
 local function face()
 	local tool = current()
 	local hands = tool == nil or tool.Family == "Hand"
-	cameraState.Facing = locked or (aiming and not hands) or (using and not hands and aimState.Centered)
+	cameraState.Facing = cameraState.Locked
+		or (aiming and not hands)
+		or (using and not hands and aimState.Centered)
 	wake()
 end
 
@@ -337,9 +341,13 @@ end
 aimMode = function()
 	local mode = device()
 	local first = (cameraState.FirstPerson or zoomedIn) and not cameraState.ForceThird
-	local fixed = locked or mode ~= "Keys" or first
+	local held = locked and not blocked and not freed
+	local fixed = held or mode ~= "Keys" or (first and not freed)
+	if cameraState.Locked and not held then
+		Camera.Unlock()
+	end
 	aimState.Centered, aimState.Touch = fixed, mode == "Touch"
-	cameraState.Centered, cameraState.Locked = fixed, locked
+	cameraState.Centered, cameraState.Locked = fixed, held
 	centered(fixed)
 	face()
 	pointer()
@@ -469,6 +477,7 @@ local function enterFree()
 	if freeState.Active or not walking then
 		return
 	end
+	release()
 	Hand.Drop(handState, aimState)
 	FreeCam.Enter(freeState, cameraState.BaseFov)
 	freeCam(true)
@@ -505,6 +514,7 @@ local function setWalking(on: boolean)
 		if active and tool and active.Unequip then
 			active.Unequip(context, tool)
 		end
+		using, aiming = false, false
 		if avatarState.Ragdolled then
 			Avatar.Up(avatarState, true)
 		end
@@ -555,6 +565,11 @@ local function alt(down: boolean)
 		active.Alt(context, tool, down)
 	end
 	face()
+end
+
+release = function()
+	use(false)
+	alt(false)
 end
 
 local function cycle(direction: number)
@@ -718,9 +733,6 @@ local function toggleLock()
 		return
 	end
 	locked = not locked
-	if not locked then
-		Camera.Unlock()
-	end
 	aimMode()
 end
 
@@ -1048,9 +1060,8 @@ local function connect(cleanup: typeof(Trove.new()))
 		end
 	end))
 	cleanup:Add(UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-		if locked and device() ~= "Keys" then
+		if device() ~= "Keys" then
 			locked = false
-			Camera.Unlock()
 		end
 		aimMode()
 		refreshHint()
@@ -1427,12 +1438,16 @@ end
 
 function SandboxController.SetBlocked(_self: any, on: boolean)
 	blocked = on
-	pointer()
+	aimMode()
 	inputs.Enabled = walking and not on and not freeState.Active
 	if on then
-		use(false)
-		alt(false)
+		release()
 	end
+end
+
+function SandboxController.SetFreed(_self: any, on: boolean)
+	freed = on
+	aimMode()
 end
 
 function SandboxController.IsFacing(_self: any): boolean
