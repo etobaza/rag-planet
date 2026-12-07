@@ -18,8 +18,7 @@ local entries = {
 	{ "Multiplayer", "Multiplayer", "Online" },
 	{ "Shop", "Shop", "Shop" },
 }
-local touchOrder: { [string]: number } =
-	{ Tools = 1, Lab = 2, Travel = 3, Multiplayer = 4, Dummies = 5, Shop = 6 }
+local offTouch: { [string]: boolean } = { Dummies = true, Travel = true }
 
 local function count(map: any): number
 	local total = 0
@@ -61,10 +60,11 @@ function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layo
 				Name = screen,
 				Icon = entry[2],
 				Text = entry[3],
-				LayoutOrder = function()
-					return if state.Device() == "Touch" then touchOrder[screen] else index
-				end,
+				LayoutOrder = index,
 				Size = UDim2.fromOffset(84, 76),
+				Visible = function()
+					return state.Device() ~= "Touch" or not offTouch[screen]
+				end,
 				Selected = function()
 					return context.Modal() == screen
 				end,

@@ -35,6 +35,7 @@ export type Floor = {
 	Ruin: Ruin,
 	Owed: boolean,
 	Trimmed: number,
+	Pending: boolean,
 }
 
 local Floor = { Group = "CityFloor" }
@@ -159,6 +160,7 @@ function Floor.New(root: Folder, ruin: Ruin): Floor
 		Ruin = ruin,
 		Owed = false,
 		Trimmed = 0,
+		Pending = false,
 	}
 end
 
@@ -244,7 +246,31 @@ function Floor.Furnish(floor: Floor, position: Vector3, radius: number, expiry: 
 	end
 end
 
-function Floor.Step(floor: Floor, now: number, builds: number, refresh: boolean)
+local function extend(floor: Floor, now: number, near: (position: Vector3) -> number)
+	local count = 0
+	for _ in floor.Blocks do
+		count += 1
+	end
+	local best, score, waiting = nil :: number?, math.huge, 0
+	for id, expiry in floor.Wanted do
+		if expiry < now then
+			floor.Wanted[id] = nil
+		elseif not floor.Blocks[id] then
+			waiting += 1
+			local x, z = id // 1024 - limit - 1, id % 1024 - limit - 1
+			local gap = near(Vector3.new(x * cell * s, 0, z * cell * s))
+			if gap < score then
+				best, score = id, gap
+			end
+		end
+	end
+	floor.Pending = waiting > 1 and count < Config.Cells
+	if best and count < Config.Cells then
+		floor.Blocks[best] = build(floor, best // 1024 - limit - 1, best % 1024 - limit - 1)
+	end
+end
+
+function Floor.Step(floor: Floor, now: number, near: (position: Vector3) -> number, refresh: boolean)
 	for id in floor.Blocks do
 		local expiry = floor.Wanted[id]
 		if not expiry or expiry < now then
@@ -260,19 +286,7 @@ function Floor.Step(floor: Floor, now: number, builds: number, refresh: boolean)
 			floor.Props[propId] = nil
 		end
 	end
-	local count = 0
-	for _ in floor.Blocks do
-		count += 1
-	end
-	for id, expiry in floor.Wanted do
-		if expiry < now then
-			floor.Wanted[id] = nil
-		elseif builds > 0 and count < Config.Cells and not floor.Blocks[id] then
-			floor.Blocks[id] = build(floor, id // 1024 - limit - 1, id % 1024 - limit - 1)
-			builds -= 1
-			count += 1
-		end
-	end
+	extend(floor, now, near)
 	if not refresh and not floor.Owed then
 		return
 	end

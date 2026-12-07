@@ -88,4 +88,7 @@ return table.freeze({
 	SkylineChunk = 6,
 	SkylineBudget = 0.00065,
 	SkylineFill = 0.004,
+	SkylineMend = table.freeze({ 0.002, 0.003, 0.004 }),
+	SkylineClose = 2,
+	FootingSlice = 0.0008,
 })

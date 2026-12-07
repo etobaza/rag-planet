@@ -4,8 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Config = require(ReplicatedStorage.Config.CityFolk)
-local Layout = require(ReplicatedStorage.World.CityLayout)
 local Site = require(ReplicatedStorage.Sandbox.Site)
+local TowerBetween = require(ReplicatedStorage.Utils.TowerBetween)
 local Footpaths = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Footpaths)
 
 type Paths = Footpaths.Paths
@@ -16,17 +16,28 @@ export type Walker = {
 	Came: Footpaths.Node?,
 	Flee: Vector3?,
 	SatAt: number,
+	Bound: boolean,
+}
+export type Spawn = {
+	At: Vector3,
+	Eye: Vector3,
+	Look: Vector3?,
+	Near: number,
+	Far: number,
+	Open: number,
+	Others: { Vector3 },
+	Taken: { Vector3 },
 }
 export type Context = {
 	Book: Footpaths.Book,
 	Ready: (x: number, z: number) -> boolean,
 	Near: (position: Vector3) -> number,
+	Kept: (position: Vector3) -> number,
 	Random: Random,
 }
 
 local Routes = {}
-local s, base, cell, limit = Planet.SurfaceScale, Planet.RenderHeight, Planet.Cell, Planet.CityRadius
-local seed = Planet.Cities[1].Seed
+local s, base, cell = Planet.SurfaceScale, Planet.RenderHeight, Planet.Cell
 local lingering = { [Footpaths.Hub] = true, [Footpaths.Corner] = true, [Footpaths.Gate] = true }
 
 function Routes.World(paths: Footpaths.Paths, x: number, y: number, z: number): Vector3
@@ -54,78 +65,86 @@ end
 
 Routes.Locate = locate
 
-local function hidden(from: Vector3, to: Vector3): boolean
-	local a = Vector3.new(from.X / s, (from.Y - base) / s, from.Z / s)
-	local b = Vector3.new(to.X / s, (to.Y - base) / s, to.Z / s)
-	local delta = b - a
-	local blocked = false
-	Layout.Trace(a.X, a.Z, delta.X, delta.Z, cell, limit, function(x, z)
-		if Layout.Kind(x, z, seed, limit) ~= "Tower" then
+function Routes.Walker(paths: Paths, node: Footpaths.Node, bound: boolean): Walker
+	return { Paths = paths, Node = node, Came = nil, Flee = nil, SatAt = -math.huge, Bound = bound }
+end
+
+local function suits(site: Spawn, spot: Vector3): boolean
+	if Site.Inside(spot, Config.Margin) or flat(spot, site.Eye) < site.Near then
+		return false
+	end
+	for _, other in site.Others do
+		if flat(spot, other) < Config.SpawnNear then
 			return false
 		end
-		local w, h, d = Layout.Tower(x, z, seed, limit, cell)
-		local ox, oz = Layout.Lot(x, z, seed, limit, cell)
-		blocked = Layout.Contact(
-			a.X,
-			a.Y,
-			a.Z,
-			delta.X,
-			delta.Y,
-			delta.Z,
-			x * cell + ox,
-			z * cell + oz,
-			w,
-			h,
-			d
-		) ~= nil
-		return blocked
-	end)
-	return blocked
+	end
+	for _, other in site.Taken do
+		if flat(spot, other) < Config.Spacing then
+			return false
+		end
+	end
+	local eye = site.Eye + Vector3.yAxis * 2
+	return (spot - eye).Magnitude >= site.Open or TowerBetween(eye, spot + Vector3.yAxis * 3)
 end
 
-function Routes.Walker(paths: Paths, node: Footpaths.Node): Walker
-	return { Paths = paths, Node = node, Came = nil, Flee = nil, SatAt = -math.huge }
-end
-
-function Routes.Spot(
-	context: Context,
-	anchor: Vector3,
-	taken: { Vector3 },
-	eye: Vector3?
-): (Paths?, Footpaths.Node?)
-	local random = context.Random
-	for attempt = 1, 8 do
-		local angle = random:NextNumber(0, math.pi * 2)
-		local distance = if attempt <= 5
-			then random:NextNumber(Config.SpawnNear, Config.SpawnFar)
-			else random:NextNumber(Config.SpawnOpen[1], Config.SpawnOpen[2])
-		local guess = anchor + Vector3.new(math.cos(angle), 0, math.sin(angle)) * distance
-		local paths, node = locate(context, guess)
-		if not paths or not node or node.Kind == Footpaths.Seat then
-			continue
-		end
-		local spot = at(paths, node)
-		if Site.Inside(spot, Config.Margin) or context.Near(spot) < Config.SpawnNear * 0.8 then
-			continue
-		end
-		local crowded = false
-		for _, other in taken do
-			crowded = crowded or flat(other, spot) < Config.Spacing
-		end
+function Routes.Lane(context: Context, guess: Vector3): (Vector3?, Paths?, Footpaths.Node?)
+	local paths, node = locate(context, guess)
+	if not paths or not node then
+		return nil, nil, nil
+	end
+	local best, home, goal = at(paths, node), paths, node
+	local gap = flat(best, guess)
+	for _, link in node.Links do
+		local port = link.Port
 		if
-			crowded
-			or (attempt <= 5 and not hidden((eye or anchor) + Vector3.yAxis * 2, spot + Vector3.yAxis * 3))
+			link.Kind ~= Footpaths.Walk
+			or (port and not context.Ready(paths.X + port.DX, paths.Z + port.DZ))
 		then
 			continue
 		end
-		return paths, node
+		local other, target = Footpaths.Resolve(context.Book, paths, link, true)
+		if not other or not target or target.Kind == Footpaths.Seat then
+			continue
+		end
+		local bend = link.Bend
+		local last = if bend then #bend else 0
+		local from = if bend
+			then Routes.World(paths, bend[last - 2], bend[last - 1], bend[last])
+			else at(paths, node)
+		local span = at(other, target) - from
+		local along = math.clamp((guess - from):Dot(span) / math.max(span:Dot(span), 1e-3), 0, 1)
+		local point = from + span * along
+		if flat(point, guess) < gap then
+			best, home, goal, gap = point, other, target, flat(point, guess)
+		end
 	end
-	return nil, nil
+	return best, home, goal
+end
+
+function Routes.Spot(context: Context, site: Spawn): (Vector3?, Paths?, Footpaths.Node?)
+	local random = context.Random
+	local inner = math.max(0, site.Near - flat(site.At, site.Eye))
+	local look = site.Look
+	for try = 1, 10 do
+		local angle = if look and try <= 6
+			then math.atan2(look.Z, look.X) + random:NextNumber(-0.8, 0.8)
+			else random:NextNumber(0, math.pi * 2)
+		local distance = random:NextNumber(inner, site.Far)
+		local guess = site.At + Vector3.new(math.cos(angle), 0, math.sin(angle)) * distance
+		local point, paths, node = Routes.Lane(context, guess)
+		if point and suits(site, point) then
+			return point, paths, node
+		end
+	end
+	return nil, nil, nil
 end
 
 function Routes.Leg(context: Context, walker: Walker, position: Vector3, now: number): Leg?
 	walker.Flee = nil
-	if flat(at(walker.Paths, walker.Node), position) > 16 then
+	if walker.Bound then
+		walker.Bound = false
+		return { Points = { at(walker.Paths, walker.Node) }, Seat = nil, Rest = 0 }
+	elseif flat(at(walker.Paths, walker.Node), position) > 16 then
 		local paths, node = locate(context, position)
 		if not paths or not node then
 			return nil
@@ -135,7 +154,8 @@ function Routes.Leg(context: Context, walker: Walker, position: Vector3, now: nu
 	end
 	local random = context.Random
 	local paths, node = walker.Paths, walker.Node
-	for _ = 1, 3 do
+	local gap = context.Near(position)
+	for try = 1, 3 do
 		local sitting = now - walker.SatAt > 60
 		local other, target, link =
 			Footpaths.Choose(context.Book, paths, node, walker.Came, random, sitting, true)
@@ -143,7 +163,8 @@ function Routes.Leg(context: Context, walker: Walker, position: Vector3, now: nu
 			return nil
 		end
 		local goal = at(other, target)
-		if not context.Ready(other.X, other.Z) or context.Near(goal) > Config.Keep * 0.85 then
+		local strays = try < 3 and gap > Config.Gather and context.Near(goal) > gap
+		if strays or not context.Ready(other.X, other.Z) or context.Kept(goal) > Config.Keep * 0.85 then
 			continue
 		end
 		local points: { Vector3 } = {}

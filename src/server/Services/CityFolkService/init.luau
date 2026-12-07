@@ -14,6 +14,7 @@ local Site = require(ReplicatedStorage.Sandbox.Site)
 local Toss = require(ReplicatedStorage.Sandbox.Toss)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Packets = require(ReplicatedStorage.Packets)
+local Cruising = require(ReplicatedStorage.Utils.Cruising)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Footpaths = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Footpaths)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
@@ -21,8 +22,19 @@ local Arcs = require(script.Arcs)
 local Floor = require(script.Floor)
 local Routes = require(script.Routes)
 
-type Folk = { Model: Model, Walker: Routes.Walker, Leaving: boolean }
-type Anchor = { Player: Player, Position: Vector3, Ahead: Vector3 }
+type Spot = { Position: Vector3, Paths: Footpaths.Paths, Node: Footpaths.Node }
+type Folk = { Model: Model, Walker: Routes.Walker, Leaving: boolean, Next: Spot?, Rested: number? }
+type Anchor = {
+	Player: Player,
+	Position: Vector3,
+	Ahead: Vector3,
+	Cruising: boolean,
+	Look: Vector3?,
+	Near: number,
+	Far: number,
+	Open: number,
+}
+type Trace = { Position: Vector3, Cruising: boolean, Arrived: number }
 
 local CityFolkService = { Name = "CityFolkService", Landed = Signal.new() }
 local services: { [string]: any } = {}
@@ -30,6 +42,9 @@ local connections: { RBXScriptConnection } = {}
 local folk: { [Model]: Folk } = {}
 local strays: { [Model]: number } = {}
 local anchors: { Anchor } = {}
+local traces: { [Player]: Trace } = {}
+local queue: { Anchor } = {}
+local taken: { Vector3 } = {}
 local random = Random.new()
 local promoteLimit = RateLimit.new(4, 2)
 local promoted: { [Player]: number } = {}
@@ -37,7 +52,8 @@ local arcs = Arcs.New()
 local floor: Floor.Floor? = nil
 local context: Arcs.Context? = nil
 local routes: Routes.Context? = nil
-local tickAt, floorAt, watchAt, refreshAt = 0, 0, 0, 0
+local tickAt, floorAt, watchAt, refreshAt, spawnAt = 0, 0, 0, 0, 0
+local level = Vector3.new(1, 0, 1)
 local seed, limit, cell = Planet.Cities[1].Seed, Planet.CityRadius, Planet.Cell
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Include
@@ -58,6 +74,16 @@ local function nearest(position: Vector3): (number, Player?)
 		end
 	end
 	return best, owner
+end
+
+local function kept(position: Vector3): number
+	local best = math.huge
+	for _, anchor in anchors do
+		local offset, lead = (position - anchor.Position) * level, (anchor.Ahead - anchor.Position) * level
+		local along = math.clamp(offset:Dot(lead) / math.max(lead:Dot(lead), 1e-3), 0, 1)
+		best = math.min(best, (offset - lead * along).Magnitude)
+	end
+	return best
 end
 
 local function home(entry: Folk): any
@@ -88,38 +114,148 @@ local function home(entry: Folk): any
 	}
 end
 
-local function adopt(model: Model, paths: Footpaths.Paths, node: Footpaths.Node)
+local function adopt(model: Model, paths: Footpaths.Paths, node: Footpaths.Node, bound: boolean)
 	model:SetAttribute("City", true)
-	local entry: Folk = { Model = model, Walker = Routes.Walker(paths, node), Leaving = false }
+	local entry: Folk = {
+		Model = model,
+		Walker = Routes.Walker(paths, node, bound),
+		Leaving = false,
+		Next = nil,
+		Rested = nil,
+	}
 	folk[model] = entry
 	services.NpcService:Home(model, home(entry))
 end
 
-local function leave(entry: Folk)
-	entry.Leaving = true
+local function discard(entry: Folk)
+	folk[entry.Model] = nil
+	services.NpcService:Remove(entry.Model)
+end
+
+local function reuse(entry: Folk, spot: Spot): boolean
+	if not services.NpcService:Relocate(entry.Model, spot.Position) then
+		discard(entry)
+		return false
+	end
+	entry.Walker = Routes.Walker(spot.Paths, spot.Node, true)
+	entry.Leaving, entry.Next, entry.Rested = false, nil, nil
+	services.NpcService:Home(entry.Model, home(entry))
+	return true
+end
+
+local function bring(spot: Spot): boolean
+	for _, entry in folk do
+		if entry.Rested and reuse(entry, spot) then
+			return true
+		end
+	end
+	local model = services.NpcService:Spawn(spot.Position, nil, true)
+	if not model then
+		return false
+	end
+	adopt(model, spot.Paths, spot.Node, true)
+	return true
+end
+
+local function leave(entry: Folk, spot: Spot?)
+	entry.Leaving, entry.Next, entry.Rested = true, spot, nil
 	local model = entry.Model
 	model:SetAttribute("Despawn", true)
 	task.delay(Config.Fade + 0.05, function()
-		if folk[model] == entry then
-			folk[model] = nil
-			services.NpcService:Remove(model)
+		if folk[model] ~= entry then
+			return
+		elseif not services.NpcService:Pristine(model) then
+			discard(entry)
+			if spot then
+				bring(spot)
+			end
+		elseif not spot then
+			entry.Rested = os.clock()
+		else
+			reuse(entry, spot)
 		end
 	end)
 end
 
-local function spawn(anchor: Anchor, taken: { Vector3 }): boolean
-	local paths, node = Routes.Spot(routes :: Routes.Context, anchor.Ahead, taken, anchor.Position)
-	if not paths or not node then
-		return false
+local function fading(): boolean
+	for _, entry in folk do
+		if entry.Rested then
+			return false
+		end
 	end
-	local position = Routes.World(paths, node.X, node.Y, node.Z)
-	local model = services.NpcService:Spawn(position, nil, true)
-	if not model then
-		return false
+	for _, entry in folk do
+		if entry.Leaving and not entry.Next then
+			return true
+		end
 	end
-	adopt(model, paths, node)
-	table.insert(taken, position)
-	return true
+	return false
+end
+
+local function fill()
+	if #queue == 0 or fading() then
+		return
+	end
+	local anchor = table.remove(queue, 1) :: Anchor
+	local others: { Vector3 } = {}
+	for _, other in anchors do
+		if other.Player ~= anchor.Player and not other.Cruising then
+			table.insert(others, other.Position)
+		end
+	end
+	local position, paths, node = Routes.Spot(routes :: Routes.Context, {
+		At = anchor.Ahead,
+		Eye = anchor.Position,
+		Look = anchor.Look,
+		Near = anchor.Near,
+		Far = anchor.Far,
+		Open = anchor.Open,
+		Others = others,
+		Taken = taken,
+	})
+	if not position or not paths or not node then
+		return
+	end
+	if bring({ Position = position, Paths = paths, Node = node }) then
+		table.insert(taken, position)
+	end
+end
+
+local function arrived(player: Player, root: BasePart, cruising: boolean): boolean
+	local clock, position = os.clock(), root.Position
+	local trace = traces[player]
+	local stride = Config.ArriveJump + root.AssemblyLinearVelocity.Magnitude
+	local jumped = not trace
+		or (not cruising and not trace.Cruising and (position - trace.Position).Magnitude > stride)
+	local since = if jumped then clock elseif trace then trace.Arrived else clock
+	traces[player] = { Position = position, Cruising = cruising, Arrived = since }
+	return clock - since < Config.ArriveSeconds
+end
+
+local function anchorOf(player: Player, root: BasePart): Anchor
+	local cruising = Cruising(player, root)
+	local velocity = root.AssemblyLinearVelocity
+	local drift = velocity * level
+	local fall = (root.Position.Y - Planet.RenderHeight) / math.max(-velocity.Y, 1)
+	local landing = cruising and fall < Config.LandSeconds and drift.Magnitude < Config.FlySpeed
+	local afoot = not cruising
+		and drift.Magnitude > Config.StrollSpeed
+		and drift.Magnitude < Config.DriveSpeed
+	local heading = if afoot then drift.Unit else nil
+	drift *= if landing then fall else Config.SpawnLead
+	if drift.Magnitude > Config.Keep then
+		drift = drift.Unit * Config.Keep
+	end
+	local fresh = arrived(player, root, cruising)
+	return {
+		Player = player,
+		Position = root.Position,
+		Ahead = root.Position + drift,
+		Cruising = cruising and not landing,
+		Look = if fresh then root.CFrame.LookVector else heading,
+		Near = if fresh then Config.ArriveNear elseif landing then Config.LandNear else Config.SpawnNear,
+		Far = if fresh then Config.ArriveFar else Config.SpawnFar,
+		Open = if fresh then Config.ArriveNear else Config.SpawnOpen,
+	}
 end
 
 local function anchorsNow()
@@ -128,14 +264,9 @@ local function anchorsNow()
 		local character = player.Character
 		local root = character and character.PrimaryPart
 		if root and player:GetAttribute("Walking") == true then
-			local drift = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1) * Config.SpawnLead
-			if drift.Magnitude > Config.Keep then
-				drift = drift.Unit * Config.Keep
-			end
-			table.insert(
-				anchors,
-				{ Player = player, Position = root.Position, Ahead = root.Position + drift }
-			)
+			table.insert(anchors, anchorOf(player, root))
+		else
+			traces[player] = nil
 		end
 	end
 end
@@ -144,12 +275,16 @@ local function ground(now: number)
 	local land = floor :: Floor.Floor
 	local expiry = now + Config.Linger
 	for _, anchor in anchors do
+		if anchor.Cruising then
+			continue
+		end
 		local x, z = Floor.Cell(anchor.Position)
 		for dx = -1, 1 do
 			for dz = -1, 1 do
 				Floor.Want(land, x + dx, z + dz, expiry)
 			end
 		end
+		Floor.Around(land, anchor.Ahead, expiry)
 	end
 	for model in strays do
 		if not model.Parent then
@@ -179,30 +314,93 @@ local function ground(now: number)
 	end
 end
 
-local function populate()
+local function survey(clock: number): ({ [Player]: number }, { Folk }, { Folk })
 	local counts: { [Player]: number } = {}
-	local taken: { Vector3 } = {}
 	local spare: { Folk } = {}
+	local idle: { Folk } = {}
+	table.clear(taken)
 	for model, entry in folk do
 		local body = torso(model)
 		if not model.Parent or not body then
 			folk[model] = nil
 			continue
-		elseif entry.Leaving then
-			continue
 		end
-		local gap, owner = nearest(body.Position)
-		if gap > Config.Keep and not body.Anchored and model:GetAttribute("Mode") ~= "Held" then
+		local _, owner = nearest(if entry.Next then entry.Next.Position else body.Position)
+		if entry.Leaving and not entry.Next then
+			local rested = entry.Rested
+			if rested and clock - rested > Config.RestSeconds then
+				discard(entry)
+			elseif rested then
+				table.insert(idle, entry)
+			end
+			continue
+		elseif
+			not entry.Next
+			and kept(body.Position) > Config.Keep
+			and not body.Anchored
+			and model:GetAttribute("Mode") ~= "Held"
+		then
 			leave(entry)
 			continue
 		end
 		if owner then
 			counts[owner] = (counts[owner] or 0) + 1
 		end
-		table.insert(taken, body.Position)
-		table.insert(spare, entry)
+		if not entry.Next then
+			table.insert(taken, body.Position)
+			table.insert(spare, entry)
+		end
 	end
-	local headroom = Sandbox.NpcLimit - Config.Reserve - services.NpcService:Count()
+	return counts, spare, idle
+end
+
+local function share(): number
+	local city, crowd = 0, 0
+	for _ in folk do
+		city += 1
+	end
+	for _, anchor in anchors do
+		if not anchor.Cruising then
+			crowd += 1
+		end
+	end
+	local slots = Sandbox.NpcLimit - Config.Reserve - (services.NpcService:Count() - city)
+	return math.clamp(slots // math.max(crowd, 1), 1, Config.PerPlayer)
+end
+
+local function yield(counts: { [Player]: number }, spare: { Folk }, quota: number)
+	local starved = false
+	for _, anchor in anchors do
+		starved = starved or (not anchor.Cruising and (counts[anchor.Player] or 0) * 2 < quota)
+	end
+	if not starved then
+		return
+	end
+	local farthest: Folk?, best = nil, 0
+	for _, entry in spare do
+		local body = torso(entry.Model)
+		if body and not body.Anchored and entry.Model:GetAttribute("Mode") ~= "Held" then
+			local gap, owner = nearest(body.Position)
+			if owner and (counts[owner] or 0) > quota and gap > best then
+				farthest, best = entry, gap
+			end
+		end
+	end
+	if farthest then
+		leave(farthest)
+	end
+end
+
+local function populate()
+	local clock = os.clock()
+	local counts, spare, idle = survey(clock)
+	table.clear(queue)
+	local headroom = Sandbox.NpcLimit - Config.Reserve - services.NpcService:Count() + #idle
+	if headroom < #idle then
+		for index = math.max(headroom, 0) + 1, #idle do
+			discard(idle[index])
+		end
+	end
 	if headroom < 0 then
 		table.sort(spare, function(a, b)
 			local first, second = torso(a.Model), torso(b.Model)
@@ -214,20 +412,26 @@ local function populate()
 		end
 		return
 	end
-	local clock = os.clock()
+	local quota = share()
+	if headroom == 0 then
+		yield(counts, spare, quota)
+	end
 	for _, anchor in anchors do
 		local count = counts[anchor.Player] or 0
-		local wanted = math.min(headroom, if count < Config.PerPlayer / 2 then 2 else 1)
 		local fresh = clock - (promoted[anchor.Player] or -math.huge) < 8
-		if count >= Config.PerPlayer or wanted <= 0 or (fresh and count >= Config.PerPlayer / 2) then
+		local full = count >= quota or (fresh and count >= quota * 0.75)
+		if anchor.Cruising or full then
 			continue
 		end
-		for _ = 1, wanted do
-			if spawn(anchor, taken) then
-				headroom -= 1
+		for _ = 1, math.min(quota - count, if count < quota / 2 then 4 else 2) do
+			if #queue < headroom then
+				table.insert(queue, anchor)
 			end
 		end
 	end
+	table.sort(queue, function(a, b)
+		return (counts[a.Player] or 0) < (counts[b.Player] or 0)
+	end)
 end
 
 local function watch(now: number)
@@ -281,14 +485,20 @@ local function heartbeat()
 		populate()
 		debug.profileend()
 	end
+	if now >= spawnAt and #queue > 0 then
+		spawnAt = now + Config.SpawnGap
+		debug.profilebegin("Sandbox CityFolk spawn")
+		fill()
+		debug.profileend()
+	end
 	if now >= floorAt then
-		floorAt = now + 0.25
+		floorAt = now + (if land.Pending then 0.1 else 0.25)
 		local refresh = now >= refreshAt
 		if refresh then
 			refreshAt = now + 1
 		end
 		debug.profilebegin("Sandbox CityFolk floor")
-		Floor.Step(land, now, 1, refresh)
+		Floor.Step(land, now, kept, refresh)
 		debug.profileend()
 		local root = land.Root
 		if root:GetAttribute("Live") ~= land.Live then
@@ -311,46 +521,42 @@ local function promote(player: Player, position: any): boolean
 	end
 	local character = player.Character
 	local root = character and character.PrimaryPart
-	if not root or Site.Inside(position, Config.Margin) then
+	if not root or Cruising(player, root) or Site.Inside(position, Config.Margin) then
 		return false
 	end
 	local reach = Vector2.new(root.Position.X - position.X, root.Position.Z - position.Z).Magnitude
-	local paths, node = Routes.Locate(router, position)
-	if reach > Config.Promote + 40 or not paths or not node then
+	local point, paths, node = Routes.Lane(router, position)
+	if reach > Config.Promote + 40 or not point or not paths or not node then
+		return false
+	elseif (point - position).Magnitude > 20 then
 		return false
 	end
-	local spot = Routes.World(paths, node.X, node.Y, node.Z)
-	if (spot - position).Magnitude > 20 then
-		return false
-	end
+	local spot: Spot = { Position = position, Paths = paths, Node = node }
 	local mine, gap = 0, reach + 40
 	local farthest: Folk? = nil
 	for model, entry in folk do
 		local body = torso(model)
-		if not body or entry.Leaving then
+		if not body or (entry.Leaving and not entry.Next) then
 			continue
 		end
-		local far, owner = nearest(body.Position)
+		local far, owner = nearest(if entry.Next then entry.Next.Position else body.Position)
 		if owner == player then
 			mine += 1
-			local held = body.Anchored or model:GetAttribute("Mode") == "Held"
+			local held = entry.Next ~= nil or body.Anchored or model:GetAttribute("Mode") == "Held"
 			if far > gap and not held then
 				farthest, gap = entry, far
 			end
 		end
 	end
-	local full = mine >= Config.PerPlayer or services.NpcService:Count() >= Sandbox.NpcLimit - Config.Reserve
+	local full = mine >= share() or services.NpcService:Count() >= Sandbox.NpcLimit - Config.Reserve
 	if full then
 		if not farthest then
 			return false
 		end
-		leave(farthest)
-	end
-	local model = services.NpcService:Spawn(position, nil, true)
-	if not model then
+		leave(farthest, spot)
+	elseif not bring(spot) then
 		return false
 	end
-	adopt(model, paths, node)
 	promoted[player] = os.clock()
 	return true
 end
@@ -398,6 +604,7 @@ function CityFolkService.Start(_self: any)
 		Near = function(position: Vector3)
 			return (nearest(position))
 		end,
+		Kept = kept,
 		Random = random,
 	}
 	table.insert(connections, RunService.Heartbeat:Connect(heartbeat))
@@ -410,7 +617,7 @@ function CityFolkService.Start(_self: any)
 				entry.Model = fresh
 				services.NpcService:Home(fresh, home(entry))
 				if entry.Leaving then
-					leave(entry)
+					leave(entry, entry.Next)
 				end
 			end
 		end)
@@ -423,6 +630,12 @@ function CityFolkService.Start(_self: any)
 					table.remove(anchors, index)
 				end
 			end
+			for index = #queue, 1, -1 do
+				if queue[index].Player == player then
+					table.remove(queue, index)
+				end
+			end
+			traces[player] = nil
 			promoteLimit:Remove(player)
 			promoted[player] = nil
 		end)
@@ -445,6 +658,8 @@ function CityFolkService.Destroy(_self: any)
 	table.clear(folk)
 	table.clear(strays)
 	table.clear(anchors)
+	table.clear(traces)
+	table.clear(queue)
 end
 
 function CityFolkService.Launch(_self: any, model: Model, velocity: Vector3): boolean
@@ -469,7 +684,7 @@ function CityFolkService.Adopt(self: any, position: Vector3): Model?
 	if not model then
 		return nil
 	end
-	adopt(model, paths, node)
+	adopt(model, paths, node, false)
 	return model
 end
 
@@ -505,7 +720,7 @@ function CityFolkService.Summon(_self: any, spot: Vector3, by: Player): Model?
 	end
 	local model = services.NpcService:Spawn(spot, by)
 	if model then
-		adopt(model, paths, node)
+		adopt(model, paths, node, false)
 	end
 	return model
 end

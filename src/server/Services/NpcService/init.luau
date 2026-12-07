@@ -406,6 +406,20 @@ local function detach(npc: Npc, replacing: boolean?)
 	end
 end
 
+local function release(npc: Npc, replacing: boolean)
+	Care.Release(world, npc)
+	local holder = npc.Holder
+	if holder then
+		Care.Release(world, holder)
+	end
+	detach(npc, replacing)
+	local finish = npc.Errand
+	if finish then
+		npc.Errand = nil
+		task.spawn(finish, false)
+	end
+end
+
 local function remove(npc: Npc, reason: ("Replace" | "Lost")?)
 	local model = npc.Rig.Model
 	if byModel[model] ~= npc then
@@ -433,17 +447,7 @@ local function remove(npc: Npc, reason: ("Replace" | "Lost")?)
 	if index then
 		table.remove(ordered, index)
 	end
-	Care.Release(world, npc)
-	local holder = npc.Holder
-	if holder then
-		Care.Release(world, holder)
-	end
-	detach(npc, replacing)
-	local finish = npc.Errand
-	if finish then
-		npc.Errand = nil
-		task.spawn(finish, false)
-	end
+	release(npc, replacing)
 	if replacing then
 		model:Destroy()
 	else
@@ -2529,6 +2533,59 @@ function NpcService.Remove(_self: any, model: Model)
 	if npc then
 		remove(npc, "Lost")
 	end
+end
+
+local function pristine(npc: Npc): boolean
+	local attributes = npc.Attrs
+	return npc.TouchedAt == npc.Born
+		and npc.HurtAt == 0
+		and npc.Spawner == nil
+		and npc.HeldBy == nil
+		and npc.Holder == nil
+		and npc.Carried == nil
+		and npc.Hold == nil
+		and not npc.Ambient
+		and not npc.Zombie
+		and not npc.Asleep
+		and not npc.Rig.Ragdolled
+		and (npc.Seat ~= nil or not npc.Rig.Root.Anchored)
+		and attributes.GetUp == nil
+		and attributes.Limbs == "......"
+		and attributes.Blood == 100
+		and npc.Rig.Model:GetAttribute("Busy") == nil
+		and Brain.Calm(npc)
+end
+
+function NpcService.Pristine(_self: any, model: Model): boolean
+	local npc = byModel[model]
+	return npc ~= nil and pristine(npc)
+end
+
+function NpcService.Relocate(_self: any, model: Model, spot: Vector3): boolean
+	local npc = byModel[model]
+	if not npc or not pristine(npc) then
+		return false
+	end
+	local now, rig = os.clock(), npc.Rig
+	Benches.Leave(world, npc, true)
+	Ring.Forget(world, npc)
+	release(npc, true)
+	Move.Stop(npc)
+	setOwner(npc, nil)
+	model:PivotTo(
+		CFrame.new(spot + Vector3.new(0, 3.2 * npc.Scale, 0))
+			* CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
+	)
+	placeRoot(rig, rig.Root.CFrame)
+	autoOwner(npc)
+	npc.LastSpot, npc.SpawnSpot = spot, spot
+	npc.LastVelocity, npc.Air, npc.Stuck = Vector3.zero, 0, 0
+	npc.Threat, npc.Target, npc.Grudge, npc.AngryAt, npc.Follow, npc.OrderBy = nil, nil, nil, nil, nil, nil
+	npc.Fear, npc.Anger, npc.Home = 0, 0, nil
+	table.clear(npc.Fears)
+	Brain.Idle(world, npc, now, 1)
+	model:SetAttribute("Despawn", nil)
+	return true
 end
 
 function NpcService.Say(_self: any, model: Model, key: string, force: boolean?)

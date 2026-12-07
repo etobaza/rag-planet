@@ -28,7 +28,7 @@ for step = 0, headings - 1 do
 	table.insert(directions, Vector3.new(math.cos(angle), 0, math.sin(angle)))
 end
 local outward = { 2, 3, 4, 1 }
-local slice = 1024
+local slice = 512
 local quota = 9000
 local white = Color3.new(1, 1, 1)
 local simple = {
@@ -554,11 +554,14 @@ local function fill(batch: Batch, center: Vector3, importScale: number)
 	local normals = mesh:BatchAdd(Enum.MeshAttribute.Normal, directions)
 	local palette, alphas = {}, {}
 	local slots: { [Color3]: number } = {}
-	for _, tint in batch.Tints do
+	for index, tint in batch.Tints do
 		if not slots[tint] then
 			table.insert(palette, tint)
 			table.insert(alphas, 1)
 			slots[tint] = #palette
+		end
+		if index % (slice * 4) == 0 then
+			Pace.Pause(Planet.SkylineBudget)
 		end
 	end
 	local colors = (mesh :: any):BatchAdd(Enum.MeshAttribute.Color, palette, alphas)
@@ -606,8 +609,11 @@ function CityMesh.Bake(
 		return nil
 	end
 	local low, high = points[1], points[1]
-	for _, point in points do
-		low, high = low:Min(point), high:Max(point)
+	for first = 1, #points, slice * 4 do
+		for index = first, math.min(#points, first + slice * 4 - 1) do
+			low, high = low:Min(points[index]), high:Max(points[index])
+		end
+		Pace.Pause(Planet.SkylineBudget)
 	end
 	local center, extent = (low + high) / 2, high - low
 	fill(batch, center, math.min(1, 1800 / math.max(extent.X, extent.Y, extent.Z)))

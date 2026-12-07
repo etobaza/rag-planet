@@ -32,7 +32,7 @@
 - A setting with a `Perk` shows Locked and the pass that grants it until the player owns it. The Track tab's Title row cycles owned titles only.
 - One glyph per meaning: a setting row shows the glyph named after its key (`Widgets/Setting`), choice settings can pass `ChoiceIcons`, toasts default to `Notice`, `Success` or `Warning` by tone, and the legend and touch Use and Alt icons follow the held tool (`Hud/State.UseIcon`, `AltIcon`).
 - Badges, NEW and TRIAL tags sit at `ZIndex` 4 above their icon. The hotbar scroller pads its slots so scaled and tagged slots never clip.
-- The walking Fly button sits under the top-right menu row on every device, so the touch cluster's right column stops at Jump and Fall; View, Slow and the other one-shot actions are in the top-left round row (`Touch.Row`). Right-centre belongs to the scan panel and hit card off touch.
+- The walking Fly button sits under the top-right menu row on every device, so the touch cluster's right column stops at Jump and Fall; View, Slow and the other one-shot actions are in the top-left round row (`Touch.Row`). On touch the menu is two rows of two, as a third row sat over the joystick: Travel has no tile and the round Dummy button opens the Dummies window. Right-centre belongs to the scan panel and hit card off touch.
 
 ## Common changes
 

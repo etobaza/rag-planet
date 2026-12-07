@@ -35,7 +35,8 @@ Knocking over and breaking the kit furniture of city streets: lamps, signs, hydr
 - A piece is a pooled rig of one root and two spare blocks joined by welds that are never re-made; a knock only resizes the blocks and moves the weld offsets, because re-enabling weld constraints costs several frames of render cluster rebuilds. The rigs are made one per frame at start, so a contact frame creates nothing.
 - The pooled module meshes follow the rig root through one bulk move a frame and only while it moves. Nothing is cloned per knock.
 - Pieces never anchor while their ground exists; they sleep. A piece outside the collider cells, or while the player flies, is frozen in place.
-- A downed prop is skipped by the pool, loses its walking collider at once, and its far box is rebaked out. Far boxes are baked per stand of two by two cells, so a knock rebakes one stand, after a per-tier delay that coalesces a burst. A prop the pool was showing flushes the burst at once. Rebakes run in their own lane (`mend` in `Skyline.luau`), nearest first.
+- A downed prop is skipped by the pool, loses its walking collider at once, and its far box is rebaked out. Far boxes are baked per stand of two by two cells, so a knock rebakes one stand, after a per-tier delay that coalesces a burst. A prop the pool was showing flushes the burst at once.
+- Rebakes run in their own lane (`mend` in `Skyline.luau`), nearest first, `SkylineMend` a frame. Tower repairs go before stands past `SkylineClose`; an unchanged stand is skipped.
 - A knocked prop's pooled meshes stay standing until that stand's rebake lands (`Skyline.Settled`, capped by `RebakeWait`), then fly, so the far box inside them never shows; the prediction lead hides the wait. A shockwave's cells wait the same way, capped by `ShockWait`.
 - A rebaked stand swaps its mesh into the existing part with `ApplyMesh`; adding and destroying mesh parts costs two rounds of cluster rebuilds. A prop whose module has no far box triggers no rebake.
 - The server restores a prop after the restore time, and only once no walking player is within the clear distance; a hidden prop restores on its own timer.
@@ -49,13 +50,13 @@ Knocking over and breaking the kit furniture of city streets: lamps, signs, hydr
 - Make a prop tougher, lighter or fixed: its row in the config; `tests/Knock.luau` fails a street module without a row.
 - Add a hit source: call `StreetPropService:Strike(point, radius, velocity, by, weight)` or `:Blast(center, radius, by)`; both return the number knocked.
 - Hide or restore one prop: `StreetPropService:Hide(x, z, index, seconds)`, `:Restore(x, z, index)`, `:Down(x, z, index)`; `:Stats()` reports the downed count and cached cells.
-- Change how a piece collides: the block picker in the knock module (stem plus the two largest blocks, or the whole bounds).
+- Change how a piece collides: the block picker in the knock module.
 
 ## Known limitations
 
 - Pieces exist per client: server bodies and vehicles pass through them, and resting poses differ per player.
 - Melee and thrown tools do not hit props; guns, explosions, vehicles, bodies and pilots do.
-- A prop too tough for the mover's speed still stands as its static collider. A knocked prop the pool was not showing keeps its far box until its stand rebake lands, after the per-tier delay; one whose rebake misses `RebakeWait` shows its far box until it lands.
+- A prop too tough for the mover's speed still stands as its static collider. A knocked prop the pool was not showing, or whose rebake misses `RebakeWait`, keeps its far box until its stand rebake lands.
 - A piece stays rigid; props do not split.
 - A restored prop pops back for flying players in view; only walkers hold it down.
 - Shockwaves still clear furniture by footprint, not through the ledger, so those props return with the towers.

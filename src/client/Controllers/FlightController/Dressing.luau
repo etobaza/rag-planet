@@ -72,6 +72,7 @@ export type State = {
 	Cursor: { [MeshPart]: number },
 	Victim: MeshPart?,
 	Touched: { [number]: boolean },
+	Due: { [number]: boolean },
 	Reach: number,
 	Moves: number,
 	Total: number,
@@ -82,6 +83,8 @@ export type State = {
 	Vents: { Vector3 },
 	Steam: { Attachment },
 	Generation: number,
+	Mark: number,
+	Patches: number,
 	Radius: number,
 	Budget: number,
 	Count: number,
@@ -91,7 +94,6 @@ export type State = {
 	Settled: boolean,
 	Starved: boolean,
 	Shifted: boolean,
-	Urgent: boolean,
 	Pass: thread?,
 	Deadline: number,
 	Credit: number,
@@ -145,6 +147,8 @@ local neutral: { [string]: Color3 } = {
 local gravity, bounce, rested, sinking, flights = 370, 0.32, 3.5, 0.9, 64
 local probeBudget = 6
 local unlimited = 1e9
+local patchCells = 3
+local around = { 0, 0, 0, 1, 1, 0, 0, -1, -1, 0, 1, 1, 1, -1, -1, 1, -1, -1 }
 local parked = CFrame.new(0, -4000, 0)
 local turns = {
 	CFrame.identity,
@@ -221,6 +225,7 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Cursor = {},
 		Victim = nil,
 		Touched = {},
+		Due = {},
 		Reach = Planet.DressMinRadius,
 		Moves = 0,
 		Total = 0,
@@ -231,6 +236,8 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Vents = {},
 		Steam = steam,
 		Generation = 0,
+		Mark = 0,
+		Patches = 0,
 		Radius = Planet.DressMinRadius,
 		Budget = 0,
 		Count = 0,
@@ -240,7 +247,6 @@ function Dressing.Create(parent: Instance, kit: Foundry.Kit): State
 		Settled = false,
 		Starved = false,
 		Shifted = false,
-		Urgent = false,
 		Pass = nil,
 		Deadline = 0,
 		Credit = 0,
@@ -428,7 +434,7 @@ local function place(
 		local active = state.Active[id]
 		if active then
 			if state.Source[active] == piece.Proto then
-				state.Stamp[id] = state.Generation
+				state.Stamp[id] = state.Mark
 				continue
 			end
 			detach(state, id)
@@ -476,7 +482,7 @@ local function place(
 		)
 		local order = state.Order[piece.Proto]
 		table.insert(order, id)
-		state.Active[id], state.Stamp[id], state.Place[id] = part, state.Generation, #order
+		state.Active[id], state.Stamp[id], state.Place[id] = part, state.Mark, #order
 		local lit = if name == "Signal" then lamps[piece.Slot] else nil
 		if lit then
 			local at, facing = anchor.Position, anchor.RightVector
@@ -733,7 +739,7 @@ local function sweep(state: State)
 	local room = state.Moves + 24
 	for id, part in state.Active do
 		local site = id // (placements * 8)
-		if not state.Touched[site] or state.Stamp[id] == state.Generation then
+		if not state.Due[site] or state.Stamp[id] == state.Mark then
 			continue
 		end
 		if room <= 0 then
@@ -757,9 +763,12 @@ local function sweep(state: State)
 		shift(state, part, parked)
 		table.insert(state.Free[state.Source[part]], part)
 	end
-	table.clear(state.Touched)
-	table.clear(state.Wave)
-	state.BlastSite = -1
+	for site in state.Due do
+		state.Touched[site], state.Wave[site] = nil, nil
+		if state.BlastSite == site then
+			state.BlastSite = -1
+		end
+	end
 end
 
 function Dressing.Touch(state: State, city: number, x: number, z: number)
@@ -816,9 +825,6 @@ local function pass(
 			end
 		end
 	end
-	if next(state.Touched) and not state.Dirty then
-		sweep(state)
-	end
 	flush(state)
 	if not fast then
 		if state.Count > state.Budget or state.Starved then
@@ -852,23 +858,20 @@ local function begin(
 	registry: Wrecks.Registry,
 	revision: number
 ): thread?
-	if state.Clock < 0.1 and not state.Dirty then
+	if state.Clock < 0.1 then
 		return nil
 	end
-	local changed = state.Dirty
-		or next(state.Touched) ~= nil
-		or revision ~= state.Revision
-		or state.Ready ~= state.Kit.Ready
+	local changed = revision ~= state.Revision or state.Ready ~= state.Kit.Ready
 	if state.Settled and not changed and (eye - state.Eye).Magnitude < 1.5 then
 		return nil
 	end
 	local tier = Pace.Tier()
 	local fast = speed > Planet.DressSpeed
 	local radius = state.Radius
-	state.Urgent = state.Dirty
-	state.Clock, state.Dirty, state.Starved, state.Shifted = 0, false, false, false
+	state.Clock, state.Starved, state.Shifted = 0, false, false
 	state.Eye, state.Revision, state.Ready = eye, revision, state.Kit.Ready
 	state.Generation += 1
+	state.Mark = state.Generation
 	state.Budget = math.floor(Planet.DressBudgets[tier] * Pace.Scale)
 	state.Cap = math.ceil(Planet.DressBudgets[tier] * 1.2)
 	state.Count, state.Clones = 0, Planet.DressClones[tier]
@@ -879,6 +882,62 @@ local function begin(
 	return coroutine.create(function()
 		pass(state, city, eye, registry, fast, radius)
 	end)
+end
+
+local function redress(
+	state: State,
+	city: number,
+	cells: { number },
+	eye: Vector3,
+	speed: number,
+	registry: Wrecks.Registry
+)
+	local running = state.Pass
+	if running then
+		coroutine.close(running)
+		state.Pass = nil
+		state.Generation -= 1
+	end
+	local tier = Pace.Tier()
+	local fast = speed > Planet.DressSpeed
+	state.Deadline, state.Credit, state.Spare = math.huge, unlimited, unlimited
+	state.Count, state.Clones = 0, Planet.DressClones[tier]
+	state.Moves = if fast then Planet.DressMoves[tier] // 4 else Planet.DressMoves[tier]
+	state.Reach = if fast then Planet.DressMinRadius else state.Radius
+	for at = 1, #cells, 2 do
+		furnish(state, city, cells[at], cells[at + 1], eye)
+		dress(state, city, cells[at], cells[at + 1], eye, registry)
+	end
+end
+
+local function patch(state: State, city: number, eye: Vector3, speed: number, registry: Wrecks.Registry)
+	local x, z = math.round(eye.X / cell), math.round(eye.Z / cell)
+	local touched, due = state.Touched, state.Due
+	local cells: { number } = {}
+	table.clear(due)
+	for id in touched do
+		due[id] = true
+	end
+	for at = 1, #around, 2 do
+		local cx, cz = x + around[at], z + around[at + 1]
+		local id = address(city, cx, cz)
+		if math.abs(cx) > limit or math.abs(cz) > limit or not touched[id] then
+			continue
+		elseif #cells < patchCells * 2 then
+			table.insert(cells, cx)
+			table.insert(cells, cz)
+		else
+			due[id] = nil
+		end
+	end
+	state.Patches = state.Patches % 1000 + 1
+	state.Mark = state.Generation + state.Patches / 1024
+	if #cells > 0 and eye.Y < Planet.DressCeiling then
+		redress(state, city, cells, eye, speed, registry)
+	end
+	sweep(state)
+	flush(state)
+	state.Dirty, state.Settled = next(touched) ~= nil, false
 end
 
 function Dressing.Update(
@@ -896,18 +955,17 @@ function Dressing.Update(
 	if not state.Kit.Supported then
 		return
 	end
-	local running = state.Pass
-		or begin(state, city, Vector3.new(east, altitude, south), speed, registry, revision)
+	local eye = Vector3.new(east, altitude, south)
+	if state.Dirty then
+		patch(state, city, eye, speed, registry)
+	end
+	local running = state.Pass or begin(state, city, eye, speed, registry, revision)
 	if not running then
 		return
 	end
-	if state.Urgent or state.Dirty then
-		state.Deadline, state.Credit, state.Spare = math.huge, unlimited, unlimited
-	else
-		state.Deadline = os.clock() + Pace.Slice(Planet.DressSlice)
-		state.Credit = state.Credit % 1 + state.MoveRate * dt
-		state.Spare = state.Spare % 1 + state.CloneRate * dt
-	end
+	state.Deadline = os.clock() + Pace.Slice(Planet.DressSlice)
+	state.Credit = state.Credit % 1 + state.MoveRate * dt
+	state.Spare = state.Spare % 1 + state.CloneRate * dt
 	state.Pass = running
 	local ok, problem = coroutine.resume(running)
 	if not ok or coroutine.status(running) == "dead" then

@@ -36,8 +36,8 @@
 - The verifier fails the check when a module exceeds its triangle or slot budget, leaves its socket envelope, shows the wall through, sits closer than the clearance to the wall, has an edge under the minimum, has two same-facing faces overlapping closer than the flicker distance, or leaves holes in its tile image.
 - The verifier also fuzzes recipes and shells: every name must exist with the right socket, facades must be fully tiled, every exposed cut face and floor must be drawn once, a damaged tower must leave rubble in its lot and off the ground, and the smallest view must fit the lowest instance budget.
 - The pool releases a placed instance only when its module was refitted. It reuses the stalest of the same mesh, clones up to its cap, and fills near first, furniture before facades. Above the dress speed it only fills the minimum radius.
-- A pool pass yields when its time slice or per-frame share of moves and clones is spent. A pass started by damage finishes in its own frame; detached pieces are swept only by a pass started after the damage.
-- All chunk baking shares one per-frame slice. It and the pool slice scale with frame time, from half to double the configured value. Falling sections, damage repairs and each chunk's first far mesh go first and use the larger fill slice, so the city shows soon after joining and a destroyed tower is not left drawn.
+- A pool pass yields when its time slice or per-frame share of moves and clones is spent. Damage never waits for a pass: each frame redresses up to three damaged cells by the pilot and sweeps or hurls leftover pieces.
+- All chunk baking shares one per-frame slice. It and the pool slice scale with frame time, from half to double the configured value. Falling sections, damage repairs and each chunk's first far mesh go first and use the larger fill slice. Only first far meshes may double it; doubled repairs made long frames on slow devices.
 - Chunk meshes are swapped whole, never staged with temporary parts.
 - A chunk gains the tile-exact shell only if it is inside the near reach now and still will be after the near dwell at the pilot's velocity, and keeps it until it leaves the reach. Its tile-exact meshes stay hidden until all are baked, then replace the flat shell in one frame.
 - Slots map to built-in materials coloured from the tower's palette, so the kit needs no uploads; a module may fix its own per slot, as street furniture does.
@@ -60,5 +60,4 @@
 - Interiors are a relief on the cut face, not rooms with depth. Real floor furniture is placed only below a tower's setback.
 - Wall remnants are drawn only in the tile-exact shell but still collide.
 - Published games need the experience setting that allows mesh and image APIs, or towers are plain coloured boxes.
-- Costs were measured in desktop Studio, never on a phone.
-- Mesh part creation is one unsplittable engine call, so fast flight still shows occasional 6-9 ms frames.
+- Costs were measured in desktop Studio, never on a phone. Mesh part creation is one unsplittable call of several milliseconds.

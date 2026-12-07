@@ -33,13 +33,17 @@ function Pace.Slice(seconds: number): number
 end
 
 function Pace.Pause(seconds: number)
-	local budget = math.max(seconds, Pace.Rush)
-	if frame ~= seen then
-		seen, due = frame, os.clock() + Pace.Slice(budget)
-	elseif os.clock() >= due then
+	local opened = seen
+	if frame == opened then
+		if os.clock() < due then
+			return
+		end
 		task.wait()
-		seen, due = frame, os.clock() + Pace.Slice(budget)
+		if seen ~= opened and seen == frame then
+			return
+		end
 	end
+	seen, due = frame, os.clock() + math.max(Pace.Slice(seconds), Pace.Rush)
 end
 
 return Pace

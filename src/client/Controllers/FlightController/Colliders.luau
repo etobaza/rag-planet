@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Works = require(ReplicatedStorage.World.Works)
+local Pace = require(script.Parent.Pace)
 local Wrecks = require(script.Parent.Wrecks)
 local Blasts = require(script.Parent.Blasts)
 local Downed = require(script.Parent.Downed)
@@ -11,21 +12,21 @@ local Solids = require(script.Parent.Solids)
 
 type Block = {
 	Lot: Layout.Site,
-	Ground: { Part },
-	Tower: { Part },
-	Works: { Part },
+	Parts: { [string]: { Part } },
+	Stale: { [string]: boolean },
 	Names: { string },
 	Spots: { number },
 	Origin: CFrame,
 	Mask: buffer?,
 	Alive: number,
 	Sign: string,
-	StaleTower: boolean,
-	StaleWorks: boolean,
 }
+type Fill = { Block: Block, Kind: string, Sizes: { Vector3 }, Frames: { CFrame }, Parts: { Part } }
 export type State = {
 	Root: Folder,
 	Idle: { Part },
+	Spent: { Part },
+	Fill: Fill?,
 	Blocks: { [number]: Block },
 	Props: { [number]: { Part } },
 	Seen: { [number]: boolean },
@@ -43,6 +44,8 @@ local s = Planet.SurfaceScale
 local cell, limit = Planet.Cell, Planet.CityRadius
 local base = Planet.RenderHeight
 local reach = 34
+local batch = 16
+local kinds = { "Ground", "Tower", "Works" }
 
 local function fresh(state: State): Part
 	local part = Instance.new("Part")
@@ -67,6 +70,18 @@ local function release(state: State, list: { Part })
 	table.clear(list)
 end
 
+local function spend(state: State, list: { Part })
+	table.move(list, 1, #list, #state.Spent + 1, state.Spent)
+end
+
+local function retire(state: State)
+	for _ = 1, math.min(batch, #state.Spent) do
+		local part = table.remove(state.Spent) :: Part
+		part.CanCollide = false
+		table.insert(state.Idle, part)
+	end
+end
+
 local function sign(lot: Layout.Site, city: number, wrecks: Wrecks.Registry): string
 	local marks: { string } = {}
 	for _, site in Works.Covering(Planet.Cities[city].Seed, limit, lot.X, lot.Z) do
@@ -76,51 +91,95 @@ local function sign(lot: Layout.Site, city: number, wrecks: Wrecks.Registry): st
 	return table.concat(marks, ",")
 end
 
-local function tower(state: State, block: Block, city: number, wrecks: Wrecks.Registry)
-	local lot = block.Lot
-	local wreck = Wrecks.Standing(wrecks, city, lot.X, lot.Z)
-	block.Mask, block.Alive, block.StaleTower =
-		if wreck then wreck.Mask else nil, if wreck then wreck.Alive else -1, false
-	release(state, block.Tower)
-	Solids.Tower(lot, city, block.Origin, wreck, function(size, frame)
-		take(state, block.Tower, size, frame)
-	end)
-end
-
-local function works(state: State, block: Block, city: number, wrecks: Wrecks.Registry)
-	local lot = block.Lot
-	block.Sign, block.StaleWorks = sign(lot, city, wrecks), false
-	release(state, block.Works)
-	Solids.Works(lot, city, block.Origin, function(x, z)
-		return Wrecks.Standing(wrecks, city, x, z)
-	end, function(size, frame)
-		take(state, block.Works, size, frame)
-	end)
-end
-
-local function build(state: State, city: number, x: number, z: number, wrecks: Wrecks.Registry): Block
+local function survey(city: number, x: number, z: number): Block
 	local lot = Layout.Describe(x, z, Planet.Cities[city].Seed, limit, cell)
 	local block: Block = {
 		Lot = lot,
-		Ground = {},
-		Tower = {},
-		Works = {},
+		Parts = {},
+		Stale = { Ground = true, Tower = true, Works = true },
 		Names = {},
 		Spots = {},
 		Origin = Solids.Origin(x, z),
 		Mask = nil,
 		Alive = -1,
 		Sign = "",
-		StaleTower = false,
-		StaleWorks = false,
 	}
-	Solids.Ground(lot, block.Origin, function(size, frame)
-		take(state, block.Ground, size, frame)
-	end)
 	Solids.Spots(lot, block.Names, block.Spots)
-	tower(state, block, city, wrecks)
-	works(state, block, city, wrecks)
 	return block
+end
+
+local function gather(block: Block, kind: string, city: number, wrecks: Wrecks.Registry): Fill
+	local lot, origin = block.Lot, block.Origin
+	local sizes: { Vector3 }, frames: { CFrame } = {}, {}
+	local function emit(size: Vector3, frame: CFrame)
+		table.insert(sizes, size)
+		table.insert(frames, frame)
+	end
+	block.Stale[kind] = false
+	if kind == "Ground" then
+		Solids.Ground(lot, origin, emit)
+	elseif kind == "Tower" then
+		local wreck = Wrecks.Standing(wrecks, city, lot.X, lot.Z)
+		block.Mask, block.Alive = if wreck then wreck.Mask else nil, if wreck then wreck.Alive else -1
+		Solids.Tower(lot, city, origin, wreck, emit)
+	else
+		block.Sign = sign(lot, city, wrecks)
+		Solids.Works(lot, city, origin, function(x, z)
+			return Wrecks.Standing(wrecks, city, x, z)
+		end, emit)
+	end
+	return { Block = block, Kind = kind, Sizes = sizes, Frames = frames, Parts = {} }
+end
+
+local function lay(state: State, fill: Fill, count: number)
+	local parts, sizes, frames = fill.Parts, fill.Sizes, fill.Frames
+	local last = math.min(#sizes, #parts + count)
+	for index = #parts + 1, last do
+		take(state, parts, sizes[index], frames[index])
+	end
+	if last < #sizes then
+		return
+	end
+	local old = fill.Block.Parts[fill.Kind]
+	if old then
+		spend(state, old)
+	end
+	fill.Block.Parts[fill.Kind] = parts
+	if state.Fill == fill then
+		state.Fill = nil
+	end
+end
+
+local function built(block: Block): boolean
+	local parts = block.Parts
+	return parts.Ground ~= nil and parts.Tower ~= nil and parts.Works ~= nil
+end
+
+local function finish(state: State, block: Block, city: number, wrecks: Wrecks.Registry)
+	if built(block) then
+		return
+	end
+	local fill = state.Fill
+	if fill and fill.Block == block then
+		lay(state, fill, #fill.Sizes)
+	end
+	for _, kind in kinds do
+		if not block.Parts[kind] then
+			local rest = gather(block, kind, city, wrecks)
+			lay(state, rest, #rest.Sizes)
+		end
+	end
+end
+
+local function forget(state: State, block: Block)
+	for _, list in block.Parts do
+		spend(state, list)
+	end
+	local fill = state.Fill
+	if fill and fill.Block == block then
+		spend(state, fill.Parts)
+		state.Fill = nil
+	end
 end
 
 local function inspect(state: State, city: number, wrecks: Wrecks.Registry)
@@ -128,8 +187,9 @@ local function inspect(state: State, city: number, wrecks: Wrecks.Registry)
 		local lot = block.Lot
 		local wreck = Wrecks.Standing(wrecks, city, lot.X, lot.Z)
 		local mask, alive = if wreck then wreck.Mask else nil, if wreck then wreck.Alive else -1
-		block.StaleTower = block.StaleTower or mask ~= block.Mask or alive ~= block.Alive
-		block.StaleWorks = block.StaleWorks or sign(lot, city, wrecks) ~= block.Sign
+		local stale = block.Stale
+		stale.Tower = stale.Tower or mask ~= block.Mask or alive ~= block.Alive
+		stale.Works = stale.Works or sign(lot, city, wrecks) ~= block.Sign
 	end
 end
 
@@ -183,6 +243,8 @@ function Colliders.Create(parent: Instance): State
 	return {
 		Root = root,
 		Idle = {},
+		Spent = {},
+		Fill = nil,
 		Blocks = {},
 		Props = {},
 		Seen = {},
@@ -217,16 +279,16 @@ function Colliders.Update(
 		for id, block in state.Blocks do
 			local bx, bz = id // 1024 - limit - 1, id % 1024 - limit - 1
 			if math.abs(bx - x) > 1 or math.abs(bz - z) > 1 then
-				release(state, block.Ground)
-				release(state, block.Tower)
-				release(state, block.Works)
+				forget(state, block)
 				state.Blocks[id] = nil
 			end
 		end
 	end
-	local home = (x + limit + 1) * 1024 + z + limit + 1
-	if not state.Blocks[home] and math.abs(x) <= limit and math.abs(z) <= limit then
-		state.Blocks[home] = build(state, city, x, z, wrecks)
+	if math.abs(x) <= limit and math.abs(z) <= limit then
+		local home = (x + limit + 1) * 1024 + z + limit + 1
+		local block = state.Blocks[home] or survey(city, x, z)
+		state.Blocks[home] = block
+		finish(state, block, city, wrecks)
 	end
 	if revision ~= state.Revision then
 		state.Revision = revision
@@ -250,15 +312,18 @@ local function shed(state: State)
 	end
 end
 
-function Colliders.Step(state: State, city: number, wrecks: Wrecks.Registry)
+local function due(block: Block): string?
+	for _, kind in kinds do
+		if block.Stale[kind] then
+			return kind
+		end
+	end
+	return nil
+end
+
+local function seek(state: State, city: number, wrecks: Wrecks.Registry): boolean
 	local x, z = state.X, state.Z
-	if state.Fallen ~= Downed.Revision then
-		shed(state)
-	end
-	if x == math.huge then
-		return
-	end
-	local nearest: Block?, gap = nil, math.huge
+	local nearest: Block?, wanted, gap = nil, "Ground", math.huge
 	for bx = x - 1, x + 1 do
 		for bz = z - 1, z + 1 do
 			if math.abs(bx) > limit or math.abs(bz) > limit then
@@ -267,30 +332,50 @@ function Colliders.Step(state: State, city: number, wrecks: Wrecks.Registry)
 			local id = (bx + limit + 1) * 1024 + bz + limit + 1
 			local block = state.Blocks[id]
 			if not block then
-				state.Blocks[id] = build(state, city, bx, bz, wrecks)
+				state.Blocks[id] = survey(city, bx, bz)
 				state.PropX = math.huge
-				return
+				return true
 			end
+			local kind = due(block)
 			local far = math.abs(bx - x) + math.abs(bz - z)
-			if (block.StaleTower or block.StaleWorks) and far < gap then
-				nearest, gap = block, far
+			if kind and far < gap then
+				nearest, wanted, gap = block, kind, far
 			end
 		end
 	end
-	if nearest and nearest.StaleTower then
-		tower(state, nearest, city, wrecks)
-	elseif nearest then
-		works(state, nearest, city, wrecks)
+	if not nearest then
+		return false
 	end
+	state.Fill = gather(nearest, wanted, city, wrecks)
+	return true
+end
+
+function Colliders.Step(state: State, city: number, wrecks: Wrecks.Registry)
+	if state.Fallen ~= Downed.Revision then
+		shed(state)
+	end
+	if state.X == math.huge then
+		return
+	end
+	local deadline = os.clock() + math.min(Planet.FootingSlice, Pace.Slice(Planet.FootingSlice))
+	repeat
+		local fill = state.Fill
+		if #state.Spent > 0 then
+			retire(state)
+		elseif fill then
+			lay(state, fill, batch)
+		elseif not seek(state, city, wrecks) then
+			return
+		end
+	until os.clock() >= deadline
 end
 
 function Colliders.Clear(state: State)
 	for _, block in state.Blocks do
-		release(state, block.Ground)
-		release(state, block.Tower)
-		release(state, block.Works)
+		forget(state, block)
 	end
 	table.clear(state.Blocks)
+	release(state, state.Spent)
 	for _, list in state.Props do
 		release(state, list)
 	end
@@ -322,7 +407,8 @@ function Colliders.Refresh(state: State)
 end
 
 function Colliders.Covers(state: State, x: number, z: number): boolean
-	return state.Blocks[(x + limit + 1) * 1024 + z + limit + 1] ~= nil
+	local block = state.Blocks[(x + limit + 1) * 1024 + z + limit + 1]
+	return block ~= nil and built(block)
 end
 
 return Colliders

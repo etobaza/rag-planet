@@ -44,7 +44,7 @@ type Section = {
 	Done: (part: MeshPart?) -> (),
 	Site: Works.Site?,
 }
-type Stand = { Parts: { MeshPart }, Stamp: number, Want: number }
+type Stand = { Parts: { MeshPart }, Stamp: number, Want: number, Mark: number }
 type Chunk = {
 	X: number,
 	Z: number,
@@ -86,6 +86,7 @@ export type District = {
 	Scrap: { MeshPart },
 	Running: boolean,
 	Rush: boolean,
+	Close: boolean,
 	Mender: thread?,
 	Meshes: boolean,
 	EyeX: number,
@@ -109,7 +110,8 @@ local function mending(district: District): boolean
 end
 
 local function rest(district: District)
-	while mending(district) and district.Mender ~= coroutine.running() do
+	local mender = district.Mender == coroutine.running()
+	while mending(district) and mender ~= (district.Close or not district.Rush) do
 		task.wait()
 	end
 	Pace.Pause(Planet.SkylineBudget)
@@ -123,9 +125,16 @@ local function breathe(district: District)
 	end
 end
 
-local function pace(district: District, rush: boolean)
-	district.Rush = rush
-	Pace.Rush = if rush or mending(district) then Planet.SkylineFill else 0
+local function pace(district: District, rush: boolean, loading: boolean)
+	district.Rush = rush or loading
+	local full = Pace.Slice(Planet.SkylineFill)
+	if loading then
+		Pace.Rush = full
+	elseif rush then
+		Pace.Rush = math.min(full, Planet.SkylineFill)
+	else
+		Pace.Rush = if mending(district) then Planet.SkylineMend[Pace.Tier()] else 0
+	end
 end
 
 local function survey(district: District, chunk: Chunk): { Plot }
@@ -404,17 +413,17 @@ local function tower(district: District, plot: Plot): Sheath.Tower
 	}
 end
 
-local function sheets(district: District, plot: Plot): (CityMesh.Sheet, CityMesh.Sheet, boolean)
+local function sheets(district: District, plot: Plot): (CityMesh.Sheet, CityMesh.Sheet)
 	local sheet, ruin = plot.Sheet, plot.Ruin
 	if sheet and ruin and plot.Drawn == plot.Revision then
-		return sheet, ruin, false
+		return sheet, ruin
 	end
 	local built, wreckage = CityMesh.Sheath(tower(district, plot), false)
 	if not plot.Wreck then
 		CityMesh.Crest(built, Vector3.zero, plot.W, plot.H, plot.D, plot.N, plot.Plan, CityMesh.Plain())
 	end
 	plot.Sheet, plot.Ruin, plot.Drawn = built, wreckage, plot.Revision
-	return built, wreckage, true
+	return built, wreckage
 end
 
 local function gather(district: District, chunk: Chunk, layer: number, batch: CityMesh.Batch): boolean
@@ -423,15 +432,13 @@ local function gather(district: District, chunk: Chunk, layer: number, batch: Ci
 		if if layer == ruinLayer then plot.Alive < 0 else plot.Plan.Tone ~= layer then
 			continue
 		end
-		local sheet, ruin, fresh = sheets(district, plot)
-		if fresh then
-			rest(district)
-		end
+		local sheet, ruin = sheets(district, plot)
 		CityMesh.Append(
 			batch,
 			Vector3.new(plot.East, 0, plot.South) - chunk.Origin,
 			if layer == ruinLayer then ruin else sheet
 		)
+		rest(district)
 		if not district.Active or not chunk.Wanted then
 			return false
 		end
@@ -630,16 +637,29 @@ local function stock(district: District, chunk: Chunk, stand: Stand, column: num
 	local seed = Planet.Cities[district.City].Seed
 	local sheet = CityMesh.Blank()
 	local stamp = stand.Want
+	local mark, count = 0, 0
+	local function gone(x: number, z: number): boolean
+		count += 1
+		local hit = cleared(x, z)
+		if hit then
+			mark = (mark * 31 + count) % 1e12
+		end
+		return hit
+	end
 	for dz = row * patch, math.min(width, row * patch + patch) - 1 do
 		for dx = column * patch, math.min(width, column * patch + patch) - 1 do
 			local x, z = chunk.X - width / 2 + 0.5 + dx, chunk.Z - width / 2 + 0.5 + dz
 			local site = Layout.Describe(x, z, seed, Planet.CityRadius, cell)
-			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, cleared)
+			CityMesh.Props(sheet, Vector3.new(x * cell, 0, z * cell) - chunk.Origin, site, gone)
 			rest(district)
 			if not district.Active then
 				return false
 			end
 		end
+	end
+	if mark == stand.Mark then
+		stand.Stamp = stamp
+		return true
 	end
 	local parts: { MeshPart } = {}
 	if #sheet.Sides > 0 then
@@ -648,6 +668,7 @@ local function stock(district: District, chunk: Chunk, stand: Stand, column: num
 			return false
 		end
 		parts = laid
+		task.wait()
 	end
 	if chunk.Props[row * stands + column + 1] ~= stand then
 		for _, part in parts do
@@ -671,7 +692,7 @@ local function stock(district: District, chunk: Chunk, stand: Stand, column: num
 	for index = #parts + 1, #kept do
 		scrap(district, kept[index])
 	end
-	stand.Parts, stand.Stamp = parts, stamp
+	stand.Parts, stand.Stamp, stand.Mark = parts, stamp, mark
 	return true
 end
 
@@ -680,7 +701,7 @@ local function scatter(district: District, chunk: Chunk)
 	for index = 1, stands * stands do
 		local stand = chunk.Props[index]
 		if not stand then
-			stand = { Parts = {}, Stamp = -1, Want = 0 }
+			stand = { Parts = {}, Stamp = -1, Want = 0, Mark = -1 }
 			chunk.Props[index] = stand
 		end
 		local ready = stand.Stamp == stand.Want
@@ -877,7 +898,6 @@ local function job(district: District, chunk: Chunk): number
 end
 
 local function mend(district: District)
-	Pace.Rush = Planet.SkylineFill
 	while district.Active and district.Meshes do
 		local best: Chunk?, slot, range = nil, 0, math.huge
 		for _, chunk in district.Chunks do
@@ -903,11 +923,17 @@ local function mend(district: District)
 		if not best then
 			break
 		end
-		stock(district, best, best.Props[slot], (slot - 1) % stands, (slot - 1) // stands)
-		Pace.Pause(Planet.SkylineBudget)
+		district.Close = range < Planet.SkylineClose ^ 2
+		if district.Close or not district.Rush then
+			Pace.Rush = Planet.SkylineMend[Pace.Tier()]
+			stock(district, best, best.Props[slot], (slot - 1) % stands, (slot - 1) // stands)
+		else
+			pace(district, true, false)
+		end
+		task.wait()
 	end
 	district.Mender = nil
-	Pace.Rush = if district.Rush then Planet.SkylineFill else 0
+	pace(district, district.Rush, false)
 end
 
 local function tend(district: District)
@@ -924,7 +950,7 @@ local function work(district: District)
 		end
 		local section = table.remove(district.Sections, 1)
 		if section then
-			pace(district, true)
+			pace(district, true, false)
 			carve(district, section)
 			rest(district)
 			continue
@@ -958,7 +984,7 @@ local function work(district: District)
 				best, kind, range, urgent = chunk, wanted, distance, repair
 			end
 		end
-		pace(district, urgent or bare ~= nil)
+		pace(district, urgent, bare ~= nil)
 		if bare and not urgent then
 			far(district, bare)
 			rest(district)
@@ -981,7 +1007,7 @@ local function work(district: District)
 			breathe(district)
 		end
 	end
-	pace(district, false)
+	pace(district, false, false)
 	district.Running = false
 end
 
@@ -990,6 +1016,11 @@ local function kick(district: District)
 		district.Running = true
 		task.defer(work, district)
 	end
+end
+
+local function hasten(district: District)
+	district.Rush = true
+	kick(district)
 end
 
 function Skyline.Damage(district: District, key: string, wreck: Wrecks.Wreck?)
@@ -1003,7 +1034,7 @@ function Skyline.Damage(district: District, key: string, wreck: Wrecks.Wreck?)
 	local chunk = plot.Chunk
 	chunk.Damage += 1
 	chunk.Stamp[plot.Plan.Tone] += 1
-	kick(district)
+	hasten(district)
 end
 
 function Skyline.Works(district: District, site: Works.Site)
@@ -1012,7 +1043,7 @@ function Skyline.Works(district: District, site: Works.Site)
 			chunk.Strain += 1
 		end
 	end
-	kick(district)
+	hasten(district)
 end
 
 function Skyline.Mended(district: District, site: Works.Site): boolean
@@ -1038,7 +1069,7 @@ function Skyline.Wreckage(
 		district.Sections,
 		{ Key = `{site.X}/{site.Z}`, Fallen = fallen, Parent = parent, Done = done, Site = site }
 	)
-	kick(district)
+	hasten(district)
 end
 
 function Skyline.Blast(district: District, x: number, z: number, radius: number)
@@ -1083,7 +1114,7 @@ function Skyline.Section(
 	done: (part: MeshPart?) -> ()
 )
 	table.insert(district.Sections, { Key = key, Fallen = fallen, Parent = parent, Done = done })
-	kick(district)
+	hasten(district)
 end
 
 function Skyline.Fresh(district: District, key: string): boolean
@@ -1209,6 +1240,7 @@ function Skyline.Create(
 		Scrap = {},
 		Running = false,
 		Rush = false,
+		Close = false,
 		Mender = nil,
 		Meshes = true,
 		EyeX = east / cell,

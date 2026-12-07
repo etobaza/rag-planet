@@ -308,11 +308,11 @@ function Touch.Row(state: State.State, layoutOrder: number): GuiObject
 			end,
 		},
 		{
-			"Summon",
+			"Dummies",
 			"Summon",
 			"Dummy",
 			function()
-				sandbox:Summon()
+				state.Ui:Toggle("Dummies")
 			end,
 		},
 		{
