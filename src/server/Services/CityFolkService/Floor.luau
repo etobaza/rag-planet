@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Config.CityFolk)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Works = require(ReplicatedStorage.World.Works)
 local PropLedger = require(ReplicatedStorage.World.PropLedger)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local downed = require(script.Parent.Parent.Parent.Utils.StreetLedger)
 local Solids = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Solids)
 local Wrecks = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Wrecks)
@@ -123,6 +124,7 @@ local function build(floor: Floor, x: number, z: number): Block
 		Sign = "",
 	}
 	if lot.Clear then
+		Solids.Ground(lot, block.Origin, into(floor, block.Ground), Site.Lawn(x, z))
 		return block
 	end
 	Solids.Ground(lot, block.Origin, into(floor, block.Ground))

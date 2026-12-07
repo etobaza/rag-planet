@@ -237,13 +237,14 @@ end
 local function petPen()
 	local spawnAt = Site.Spawn().Position
 	local home = Vector3.new(spawnAt.X + 24, Site.Floor, spawnAt.Z + 30)
-	local pen = Pens.Circle("Pets", "Cat", home, Animals.Pets.Home * 3)
+	local radius = Animals.Pets.Home * 3
+	local pen = Pens.Circle("Pets", "Cat", home, radius)
 	local perches = {}
 	local found = spots()
 	for _, kind in { "Seat", "Watch" } do
 		local list: { CFrame } = found[kind] or {}
 		for _, spot in list do
-			if (spot.Position - home).Magnitude < 80 then
+			if (spot.Position - home).Magnitude < radius then
 				table.insert(perches, spot.Position + Vector3.new(0, 0.2, 0))
 			end
 		end

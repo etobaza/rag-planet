@@ -110,13 +110,27 @@ local Packets = {
 	MultiplayerFriends = Packet("MultiplayerFriends", Packet.BufferLong):Response(Packet.BufferLong),
 	MultiplayerNotice = Packet("MultiplayerNotice", Packet.NumberU8),
 	VehicleAct = Packet("VehicleAct", Packet.NumberU8, Packet.NumberF32, Packet.NumberF32),
+	VehiclePush = Packet("VehiclePush", Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
 	VehicleCue = Packet("VehicleCue", Packet.NumberU8, Packet.Instance, Packet.Vector3F32, Packet.Vector3F32),
 	NpcTalk = Packet("NpcTalk", Packet.Instance, Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),
 	AnimalCommand = Packet("AnimalCommand", Packet.Instance, Packet.NumberU8, Packet.Instance),
 	StreetProps = Packet("StreetProps", Packet.NumberU8, Packet.BufferLong),
 	StreetPropSync = Packet("StreetPropSync"):Response(Packet.BufferLong),
 	StreetPropHit = Packet("StreetPropHit", Packet.NumberU32, Packet.Vector3F32),
-	FolkPromote = Packet("FolkPromote", Packet.Vector3F32):Response(Packet.Boolean8),
+	FolkPromote = Packet("FolkPromote", Packet.Vector3F32, Packet.NumberF32, Packet.NumberF32):Response(
+		Packet.NumberU32
+	),
+	FolkStrike = Packet(
+		"FolkStrike",
+		Packet.Vector3F32,
+		Packet.NumberF32,
+		Packet.NumberF32,
+		Packet.NumberU8,
+		Packet.NumberU8,
+		Packet.NumberU8,
+		Packet.Vector3F32,
+		Packet.Vector3F32
+	):Response(Packet.NumberU32),
 	TrafficTake = Packet("TrafficTake", Packet.NumberU16, Packet.Vector3F32, Packet.NumberF32):Response(
 		Packet.Boolean8
 	),

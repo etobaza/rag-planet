@@ -5,12 +5,15 @@ local Ground = require("./Kit/Ground")
 local Street = require("./Kit/Street")
 
 export type Port = { DX: number, DZ: number, X: number, Z: number, Lane: number, Last: boolean, Gate: number }
-export type Node = { X: number, Y: number, Z: number, Kind: number, Links: { Link } }
+export type Node = { X: number, Y: number, Z: number, Kind: number, Links: { Link }, Room: { number }? }
 export type Link = { To: Node?, Port: Port?, Bend: { number }?, Kind: number }
 export type Seat = { X: number, Y: number, Z: number, LookX: number, LookZ: number }
+export type Allow = (paths: Paths, node: Node) -> boolean
+export type Visit = (paths: Paths, x: number, y: number, z: number) -> ()
 export type Paths = {
 	X: number,
 	Z: number,
+	Size: number,
 	Nodes: { Node },
 	Starts: { [number]: Node },
 	Ends: { [number]: Node },
@@ -38,6 +41,8 @@ local Footpaths = {
 	Seat = 6,
 	End = 7,
 	Clearance = 0.55,
+	Breadth = 1.6,
+	Path = 0.35,
 }
 
 type Box = { number }
@@ -84,6 +89,21 @@ local function join(a: Node, b: Node, kind: number, bend: { number }?)
 		back = reversed
 	end
 	table.insert(b.Links, { To = a, Kind = kind, Bend = back })
+end
+
+local function widen(spot: Node, dx: number, dz: number, low: number, high: number)
+	local room = spot.Room or { -math.huge, math.huge, -math.huge, math.huge }
+	spot.Room = room
+	local at = if dx ~= 0 then 1 else 3
+	if dx + dz < 0 then
+		low, high = -high, -low
+	end
+	room[at], room[at + 1] = math.max(room[at], low), math.min(room[at + 1], high)
+end
+
+local function spread(spot: Node)
+	local wide = Footpaths.Path
+	spot.Room = { -wide, wide, -wide, wide }
 end
 
 local function port(from: Node, kind: number, target: Port, bend: { number }?)
@@ -565,11 +585,43 @@ local function lane(
 		local bx, bz = turn(side, sign * (reach + half - 0.3), offset)
 		return { ax, road, az, bx, road, bz }
 	end
+	local outX, outZ = turn(side, 0, 1)
+	local alongX, alongZ = turn(side, 1, 0)
+	local function shoulder(from: number, to: number, offset: number): (number, number)
+		local least, most = math.min(low, offset), math.max(high, offset)
+		for _, box in near do
+			if box[1] < to and box[3] > from then
+				if box[2] >= offset then
+					most = math.min(most, box[2])
+				else
+					least = math.max(least, box[4])
+				end
+			end
+		end
+		return math.clamp(least - offset, -Footpaths.Breadth, 0),
+			math.clamp(most - offset, 0, Footpaths.Breadth)
+	end
+	local function apron(along: number, offset: number): number
+		local wide = math.min(Footpaths.Breadth, along - a0, a1 - along)
+		for _, box in near do
+			if box[2] < offset and box[4] > offset then
+				wide = math.min(wide, math.max(along - box[3], box[1] - along))
+			end
+		end
+		return math.max(wide, 0)
+	end
 	local chain: Node? = nil
 	local chainOffset = center
 	local function attach(next: Node, offset: number)
-		if chain then
-			join(chain, next, Footpaths.Walk)
+		local last = chain
+		if last then
+			join(last, next, Footpaths.Walk)
+			if offset == chainOffset then
+				local from, to = turn(4 - side, last.X, last.Z), turn(4 - side, next.X, next.Z)
+				local least, most = shoulder(from, to, offset)
+				widen(last, outX, outZ, least, most)
+				widen(next, outX, outZ, least, most)
+			end
 		end
 		chain, chainOffset = next, offset
 	end
@@ -624,6 +676,10 @@ local function lane(
 				local made = point(wish.Along, offset, Footpaths.Lane)
 				attach(made, offset)
 				wish.Found(made)
+				if made.Kind == Footpaths.Landing then
+					local wide = apron(wish.Along, offset)
+					widen(made, alongX, alongZ, -wide, wide)
+				end
 			end
 		end
 	end
@@ -677,7 +733,9 @@ local function interior(
 		if best > 0 then
 			search(made, best)
 			local x, z = centre(made, best)
-			hub, grid = node(paths, x, 0, z, Footpaths.Hub), made
+			local middle = node(paths, x, 0, z, Footpaths.Hub)
+			spread(middle)
+			hub, grid = middle, made
 		end
 	end
 	if hub and grid then
@@ -691,6 +749,7 @@ local function interior(
 			end
 			local x, z = centre(grid, tile)
 			local gate = node(paths, x, 0, z, Footpaths.Gate)
+			spread(gate)
 			join(hub, gate, Footpaths.Enter, trail(grid, tile))
 			paths.Gates[side] = gate
 			if laned(cell, side) then
@@ -758,8 +817,16 @@ local function interior(
 end
 
 function Footpaths.Build(cell: Ground.Cell, furnished: boolean): Paths
-	local paths: Paths =
-		{ X = cell.X, Z = cell.Z, Nodes = {}, Starts = {}, Ends = {}, Gates = {}, Seats = {} }
+	local paths: Paths = {
+		X = cell.X,
+		Z = cell.Z,
+		Size = cell.Size,
+		Nodes = {},
+		Starts = {},
+		Ends = {},
+		Gates = {},
+		Seats = {},
+	}
 	if not open(cell) then
 		return paths
 	end
@@ -776,6 +843,15 @@ function Footpaths.Build(cell: Ground.Cell, furnished: boolean): Paths
 	for side = 0, 3 do
 		if laned(cell, side) then
 			lane(paths, cell, side, rects, boxes, corners, splits[side] or {})
+		end
+	end
+	for _, made in paths.Nodes do
+		local room = made.Room
+		for at = 1, if room then 3 else 0, 2 do
+			local span = room :: { number }
+			if span[at] == -math.huge then
+				span[at], span[at + 1] = 0, 0
+			end
 		end
 	end
 	return paths
@@ -849,16 +925,17 @@ function Footpaths.Choose(
 	came: Node?,
 	random: Random,
 	seats: boolean,
-	build: boolean
+	build: boolean,
+	allow: Allow?
 ): (Paths?, Node?, Link?)
 	local total = 0
 	local options: { Option } = {}
 	for _, link in from.Links do
-		if link.Kind == Footpaths.Sit and not seats then
+		if link.Kind == Footpaths.Sit and not seats and from.Kind ~= Footpaths.Seat then
 			continue
 		end
 		local other, target = Footpaths.Resolve(book, paths, link, build)
-		if other and target then
+		if other and target and (not allow or allow(other, target)) then
 			total += weights[link.Kind] * (if target == came then 0.04 else 1)
 			table.insert(options, { Paths = other, Node = target, Link = link, Total = total })
 		end
@@ -876,10 +953,49 @@ function Footpaths.Choose(
 	return last.Paths, last.Node, last.Link
 end
 
-function Footpaths.Nearest(paths: Paths, x: number, z: number): (Node?, number)
+function Footpaths.Aside(spot: Node, dx: number, dz: number, side: number): (number, number)
+	local room = spot.Room
+	local size = math.sqrt(dx * dx + dz * dz)
+	if not room or size < 1e-3 then
+		return 0, 0
+	end
+	return math.clamp(-dz / size * side, room[1], room[2]), math.clamp(dx / size * side, room[3], room[4])
+end
+
+function Footpaths.Trace(
+	paths: Paths,
+	from: Node,
+	link: Link,
+	other: Paths,
+	target: Node,
+	side: number,
+	visit: Visit
+)
+	local ex, ez = (other.X - paths.X) * paths.Size, (other.Z - paths.Z) * paths.Size
+	local bend = link.Bend or {}
+	local count = #bend
+	local first = if count > 0 then bend else { target.X + ex, 0, target.Z + ez }
+	local x, z = from.X, from.Z
+	local ox, oz = Footpaths.Aside(from, first[1] - x, first[3] - z, side)
+	visit(paths, x + ox, from.Y, z + oz)
+	local straight = link.Kind == Footpaths.Cross or link.Kind == Footpaths.Walk
+	for at = 1, count, 3 do
+		local dx, dz = bend[at] - x, bend[at + 2] - z
+		x, z = bend[at], bend[at + 2]
+		if not straight then
+			local keep = math.min(side, Footpaths.Path) / math.max(math.sqrt(dx * dx + dz * dz), 1e-3)
+			ox, oz = -dz * keep, dx * keep
+		end
+		visit(paths, x + ox, bend[at + 1], z + oz)
+	end
+	ox, oz = Footpaths.Aside(target, target.X + ex - x, target.Z + ez - z, side)
+	visit(other, target.X + ox, target.Y, target.Z + oz)
+end
+
+function Footpaths.Nearest(paths: Paths, x: number, z: number, except: Node?): (Node?, number)
 	local best: Node?, score = nil, math.huge
 	for _, candidate in paths.Nodes do
-		if candidate.Kind ~= Footpaths.Seat and #candidate.Links > 0 then
+		if candidate.Kind ~= Footpaths.Seat and #candidate.Links > 0 and candidate ~= except then
 			local gap = (candidate.X - x) ^ 2 + (candidate.Z - z) ^ 2
 			if gap < score then
 				best, score = candidate, gap

@@ -114,6 +114,30 @@ function Strike.Impact(
 	end
 end
 
+function Strike.Folk(
+	context: Types.Context,
+	tool: Tools.Tool,
+	origin: Vector3,
+	direction: Vector3,
+	reach: number,
+	width: number,
+	seen: { [any]: boolean }?
+): Vector3?
+	local folk = context.Controllers.CityFolkController
+	local point: Vector3? = if folk then folk:Strike(origin, direction, reach, width, seen) else nil
+	if point then
+		local blunt = tool.Kind == Body.Blunt
+		Strike.Effect(
+			context,
+			if blunt then Wire.Thud else Wire.Goo,
+			point,
+			-direction,
+			if blunt then 8 else 4
+		)
+	end
+	return point
+end
+
 function Strike.Push(part: BasePart, direction: Vector3, impulse: number)
 	if part.Anchored or part.ReceiveAge ~= 0 or impulse <= 0 then
 		return
@@ -257,12 +281,15 @@ function Strike.Aimed(
 	range: number,
 	muzzle: Vector3,
 	eye: Vector3,
-	aim: Vector3
+	aim: Vector3,
+	context: Types.Context?
 ): Vector3
 	local along = math.max(0, (muzzle - eye):Dot(aim))
 	local start = eye + aim * along
 	local hit = workspace:Raycast(start, aim * range, params)
-	local point = if hit then hit.Position else start + aim * range
+	local folk = context and context.Controllers.CityFolkController
+	local far = if hit then hit.Distance else range
+	local point = start + aim * (if folk then folk:Aim(start, aim, far) else far)
 	local offset = point - muzzle
 	return if offset.Magnitude > 0.5 then offset.Unit else aim
 end

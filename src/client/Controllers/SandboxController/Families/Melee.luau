@@ -94,6 +94,15 @@ local function place(context: Types.Context, tool: Tools.Tool, t: number)
 	if traffic then
 		traffic:Strike(base, direction, reach, tool.Damage)
 	end
+	local seen: { [any]: boolean } = state.Seen
+	local point = if state.Bodies < Combat.Bodies(tool)
+		then Strike.Folk(context, tool, base, direction, reach, 0.6, seen)
+		else nil
+	if point then
+		state.Bodies += 1
+		Strike.Sound(context, hitSound(tool), point, 0.7 + 0.05 * tool.Weight, 1.15 - 0.03 * tool.Weight)
+		Strike.Confirm(context, tool, nil, true, state.Charge)
+	end
 end
 
 local function lockOn(context: Types.Context, tool: Tools.Tool): Model?
@@ -366,7 +375,13 @@ local function saw(context: Types.Context, tool: Tools.Tool, now: number)
 	end
 	state.SawAt = now
 	local base, forward = frame(context, tool)
-	local result = workspace:Spherecast(base, 0.8, forward * tool.Range, params)
+	local folk = Strike.Folk(context, tool, base, forward, tool.Range, 0.8)
+	if folk then
+		context.Feedback.Shake(0.06)
+		context.Feedback.Haptic("Light")
+		context.Feedback.Marker(false)
+	end
+	local result = if folk then nil else workspace:Spherecast(base, 0.8, forward * tool.Range, params)
 	if not result then
 		return
 	end

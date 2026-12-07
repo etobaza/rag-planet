@@ -23,6 +23,7 @@ local Crash = require(script.Crash)
 local Gun = require(script.Gun)
 local Impacts = require(script.Impacts)
 local Lanes = require(script.Lanes)
+local Loose = require(script.Loose)
 local Seating = require(script.Seating)
 local Types = require(script.Types)
 local Wreck = require(script.Wreck)
@@ -200,11 +201,19 @@ end
 local function settle(vehicle: Vehicle)
 	vehicle.Loose, vehicle.Coast = nil, nil
 	if supported(vehicle) then
-		Wreck.Owner(vehicle, nil)
+		Loose.Own(vehicle, nil)
 		Drive.Park(vehicle.Rig, vehicle.Row)
 	else
 		Build.Freeze(vehicle, true)
 	end
+end
+
+local function adrift(vehicle: Vehicle): boolean
+	local coaster = vehicle.Coast
+	if coaster then
+		return not coasts(vehicle, coaster)
+	end
+	return vehicle.Loose ~= nil and vehicle.Driver == nil and Loose.Strayed(vehicle)
 end
 
 local function driverLeft(vehicle: Vehicle, player: Player)
@@ -214,6 +223,9 @@ local function driverLeft(vehicle: Vehicle, player: Player)
 	end
 	local now = os.clock()
 	vehicle.Coast, vehicle.Loose = player, now + timing.Coast
+	if vehicle.Chassis.AssemblyLinearVelocity.Magnitude > Vehicles.Loose.Bail then
+		Loose.Topple(vehicle)
+	end
 	Drive.Park(vehicle.Rig, vehicle.Row)
 	local character = player.Character
 	if character then
@@ -234,7 +246,8 @@ local function driverChanged(vehicle: Vehicle)
 		vehicle.Strikes = 0
 		vehicle.Checked = vehicle.Chassis.Position
 		vehicle.Loose, vehicle.Coast = nil, nil
-		Wreck.Owner(vehicle, player)
+		Loose.Righten(vehicle)
+		Loose.Own(vehicle, player)
 		vehicle.Model:SetAttribute("Driver", player.UserId)
 		if vehicle.Pad == nil and vehicle.Rider == nil and vehicle.Chair == nil then
 			enforceClaims(player, vehicle)
@@ -383,7 +396,7 @@ local function spawnVehicle(kind: string, origin: CFrame, tint: Color3?, room: n
 	ready.Loose, ready.Coast = nil, nil
 	context.ByModel[ready.Model] = ready
 	table.insert(context.Vehicles, ready)
-	Wreck.Owner(ready, nil)
+	Loose.Own(ready, nil)
 	watch(ready)
 	refreshPrompts(ready)
 	return ready
@@ -517,7 +530,7 @@ local function punish(vehicle: Vehicle)
 		warn(`[VehicleService] {driver.Name} exceeded {vehicle.Row.Name} limits`)
 		Seating.Unseat(vehicle, driver, nil)
 	end
-	Wreck.Owner(vehicle, nil)
+	Loose.Own(vehicle, nil)
 	local frame = vehicle.Chassis.CFrame
 	local flat = frame.LookVector * Vector3.new(1, 0, 1)
 	Build.Place(
@@ -556,7 +569,7 @@ local function validate(vehicle: Vehicle, dt: number)
 	end
 	local owner = chassis:GetNetworkOwner()
 	if owner ~= driver and not (owner and grabbed(vehicle, owner)) then
-		Wreck.Owner(vehicle, driver)
+		Loose.Own(vehicle, driver)
 	end
 end
 
@@ -585,6 +598,7 @@ local function crash(vehicle: Vehicle, change: number, before: Vector3, now: num
 			Seating.Unseat(vehicle, driver, Vector3.zero)
 			Packets.SandboxKnock:FireClient(driver, before * 0.8 + Vector3.yAxis * 16, 0, 0, 0.3, 0.5)
 		end
+		Loose.Topple(vehicle)
 		return
 	end
 	if not Crash.Ejects(change, row.CrashSpeed, Vehicles.Damage.Windscreen) or vehicle.Wrecked then
@@ -621,12 +635,19 @@ local function fast(dt: number, now: number)
 		local before = vehicle.Velocity
 		local change = Impacts.Sample(vehicle)
 		local speed = vehicle.Velocity.Magnitude
-		vehicle.Moving = speed > 1.5 or vehicle.Driver ~= nil
+		local knock = vehicle.Row.CrashSpeed * Vehicles.Loose.Knock
+		vehicle.Moving = speed > 1.5 or change >= knock or vehicle.Driver ~= nil
 		if not vehicle.Moving then
 			continue
 		end
 		if change >= vehicle.Row.CrashSpeed and not vehicle.Wrecked then
 			crash(vehicle, change, before, now)
+		elseif change >= knock and not occupied(vehicle) then
+			Loose.Topple(vehicle)
+		end
+		local by = vehicle.Driver or vehicle.Coast
+		if by then
+			Loose.Stir(context.Vehicles, vehicle, by)
 		end
 		if speed > 4 and not vehicle.Wrecked then
 			Impacts.Ram(context, vehicle, now)
@@ -651,7 +672,7 @@ local function mid(dt: number, now: number)
 		if vehicle.Frozen then
 			continue
 		end
-		if vehicle.Coast and not coasts(vehicle, vehicle.Coast) then
+		if adrift(vehicle) then
 			settle(vehicle)
 			continue
 		end
@@ -664,7 +685,7 @@ local function mid(dt: number, now: number)
 			and vehicle.Moving
 			and vehicle.Chassis:GetNetworkOwner() ~= nil
 		then
-			Wreck.Owner(vehicle, nil)
+			Loose.Own(vehicle, nil)
 		end
 		if vehicle.Moving and not vehicle.Wrecked then
 			Impacts.Dodge(context, vehicle, now)
@@ -678,7 +699,13 @@ local function mid(dt: number, now: number)
 end
 
 local function retire(vehicle: Vehicle, now: number): boolean
-	if vehicle.Loose and now >= vehicle.Loose and not vehicle.Driver then
+	local loose = vehicle.Loose
+	if
+		loose
+		and now >= loose
+		and not vehicle.Driver
+		and (now >= loose + Vehicles.Loose.Tumble or Loose.Resting(vehicle))
+	then
 		settle(vehicle)
 	end
 	if vehicle.Wrecked and now - vehicle.WreckedAt >= timing.Wreck then
@@ -699,7 +726,10 @@ local function retire(vehicle: Vehicle, now: number): boolean
 	end
 	local inside = Site.Inside(vehicle.Chassis.Position, 30)
 	if not vehicle.Frozen and not vehicle.Loose and not supported(vehicle) then
-		Build.Freeze(vehicle, true)
+		local above = vehicle.Chassis.Position.Y > Site.Floor - 2
+		if not above or not Loose.Release(vehicle, vehicle.LastDriver) then
+			Build.Freeze(vehicle, true)
+		end
 	end
 	local limit = if inside then timing.AbandonInside else timing.AbandonOutside
 	if now - vehicle.EmptySince >= limit then
@@ -1074,7 +1104,21 @@ function VehicleService.Lend(_self: any, model: Model, player: Player, seconds: 
 	if vehicle.Frozen then
 		Build.Freeze(vehicle, false)
 	end
-	Wreck.Owner(vehicle, player)
+	Loose.Own(vehicle, player)
+	Loose.Topple(vehicle)
+end
+
+function VehicleService.Wake(_self: any, part: BasePart, by: Player?): boolean
+	local folder = context.Folder
+	local model = if folder and part:IsDescendantOf(folder) then VehicleService:Find(part) else nil
+	local vehicle = model and context.ByModel[model]
+	if not vehicle then
+		return false
+	end
+	if vehicle.Frozen then
+		return Loose.Release(vehicle, by)
+	end
+	return os.clock() - vehicle.Woke < Vehicles.Loose.Fresh
 end
 
 function VehicleService.Strike(

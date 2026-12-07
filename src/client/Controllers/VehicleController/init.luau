@@ -20,6 +20,7 @@ local VehicleController = { Name = "VehicleController" }
 
 local Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7 })
 
+local pushWait = 0.6
 local registry: { [string]: any } = {}
 local connections: { any } = {}
 local driving = Vide.source(false)
@@ -201,6 +202,20 @@ local function cue(code: number, model: Instance?, a: Vector3, b: Vector3)
 	end
 end
 
+local function pushed(part: Instance?, impulse: Vector3, offset: Vector3)
+	if not part or not part:IsA("BasePart") then
+		return
+	end
+	local deadline = os.clock() + pushWait
+	while part.Parent and (part:IsGrounded() or part.ReceiveAge ~= 0) do
+		if os.clock() > deadline then
+			return
+		end
+		RunService.Heartbeat:Wait()
+	end
+	part:ApplyImpulseAtPosition(impulse, part.CFrame * offset)
+end
+
 local function track(folder: Instance)
 	local function added(model: Instance)
 		if not model:IsA("Model") then
@@ -378,6 +393,7 @@ function VehicleController.Start(_self: any)
 		task.spawn(character, player.Character)
 	end
 	table.insert(connections, Packets.VehicleCue.OnClientEvent:Connect(cue))
+	table.insert(connections, Packets.VehiclePush.OnClientEvent:Connect(pushed))
 	table.insert(connections, ProximityPromptService.PromptShown:Connect(promptShown))
 	table.insert(connections, RunService.Heartbeat:Connect(heartbeat))
 	table.insert(

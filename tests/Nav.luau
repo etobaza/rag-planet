@@ -11,6 +11,7 @@ env.Enum = roblox.Enum
 local Layout = require("../src/shared/Sandbox/Layout")
 local Nav = require("../src/shared/Sandbox/Nav")
 local Npc = require("../src/shared/Config/Npc")
+local Sandbox = require("../src/shared/Config/Sandbox")
 local kit = require("../src/shared/Sandbox/PlaygroundKit")
 
 local seed = 7
@@ -118,17 +119,39 @@ for _ = 1, 100 do
 	assert(Nav.Free(ax, az), "Flee target is blocked")
 end
 
-local spots = Nav.Spots(57, random)
-assert(#spots == 57, `Only {#spots} spawn spots`)
-local near = 0
-for index, spot in spots do
-	assert(Nav.Free(spot.X, spot.Z), "Spawn spot is blocked")
-	for other = index + 1, #spots do
-		local gap = math.sqrt((spot.X - spots[other].X) ^ 2 + (spot.Z - spots[other].Z) ^ 2)
-		assert(gap >= 7, "Spawn spots too close")
-	end
-	if math.sqrt(spot.X ^ 2 + (spot.Z + 221) ^ 2) < 110 then
-		near += 1
+local yard = zone("Graveyard1")
+assert(Nav.Free(yard.X, yard.Z), "The graveyard must be walkable")
+assert(not Nav.Free(yard.X - yard.W / 2, yard.Z), "The graveyard fence must be blocked")
+local mourners = Nav.Path(plaza.X, approach, yard.X, yard.Z)
+assert(mourners and math.abs(mourners[#mourners].Z - yard.Z) < 0.01, "The graveyard gate must be open")
+
+local function apart(a: Nav.Point, b: Nav.Point): number
+	return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
+end
+
+local posts = Nav.Posts(Sandbox.NpcCount)
+assert(#posts == Sandbox.NpcCount, `Only {#posts} posts`)
+for index, post in posts do
+	assert(Nav.Free(post.X, post.Z), "Post is blocked")
+	for other = index + 1, #posts do
+		assert(apart(post, posts[other]) > 40, "Posts too close")
 	end
 end
-assert(near >= 8, `Only {near} spawn spots near the plaza`)
+local farthest = 0
+for _, point in open do
+	local least = math.huge
+	for _, post in posts do
+		least = math.min(least, apart(point, post))
+	end
+	farthest = math.max(farthest, least)
+end
+assert(farthest < 100, `A spot is {farthest} studs from every post`)
+
+local views = Nav.Views()
+assert(#views >= 80, `Only {#views} viewpoints`)
+for index, view in views do
+	assert(Nav.Free(view.X, view.Z), "Viewpoint is blocked")
+	for other = index + 1, #views do
+		assert(apart(view, views[other]) >= 8, "Viewpoints too close")
+	end
+end

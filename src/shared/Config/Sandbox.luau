@@ -2,11 +2,11 @@
 
 return table.freeze({
 	Lift = 0.35,
-	Rim = 2.2,
+	Ramp = table.freeze({ Run = 10, Drop = 0.95 }),
 	SpawnAltitude = 1.9,
 	ShowAltitude = 700,
 	ShowDistance = 2600,
-	NpcCount = 18,
+	NpcCount = 28,
 	NpcLimit = 57,
 	HeldScale = 1.35,
 	NpcPerPlayer = 8,

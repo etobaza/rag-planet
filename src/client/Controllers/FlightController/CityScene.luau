@@ -12,7 +12,7 @@ local Pace = require(script.Parent.Pace)
 type Scene = {
 	Root: Folder,
 	People: Folder,
-	Actors: ReturnType,
+	Actors: Streets.Traffic,
 	City: number,
 	X: number,
 	Z: number,
@@ -26,7 +26,6 @@ type Scene = {
 	Revision: number,
 	FocusTime: number,
 }
-type ReturnType = typeof(Streets.Create(Instance.new("Folder")))
 local CityScene = {}
 local s = Planet.SurfaceScale
 
@@ -54,7 +53,7 @@ function CityScene.Create(parent: Instance, atlas: Atlas.Atlas): Scene
 	return {
 		Root = root,
 		People = people,
-		Actors = Streets.Create(people),
+		Actors = Streets.Create(people, folder(root, "StreetCast")),
 		City = 0,
 		X = math.huge,
 		Z = math.huge,
@@ -203,10 +202,17 @@ function CityScene.Update(
 	local parent = if detail and alt < 420 then scene.Root else nil
 	if scene.People.Parent ~= parent then
 		scene.People.Parent = parent
+		if not parent then
+			Streets.Rest(scene.Actors)
+		end
 	end
 	if parent then
 		Streets.Update(scene.Actors, east, south, workspace:GetServerTimeNow(), panic, dt, velocity)
 	end
+end
+
+function CityScene.Folk(scene: Scene): Streets.Traffic?
+	return if scene.People.Parent then scene.Actors else nil
 end
 
 function CityScene.Appear(scene: Scene, at: Vector3)

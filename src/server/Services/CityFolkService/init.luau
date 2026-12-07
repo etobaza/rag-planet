@@ -16,14 +16,27 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Packets = require(ReplicatedStorage.Packets)
 local Cruising = require(ReplicatedStorage.Utils.Cruising)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local TowerBetween = require(ReplicatedStorage.Utils.TowerBetween)
 local Footpaths = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Footpaths)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local Arcs = require(script.Arcs)
 local Floor = require(script.Floor)
 local Routes = require(script.Routes)
+local Strikes = require(script.Strikes)
 
 type Spot = { Position: Vector3, Paths: Footpaths.Paths, Node: Footpaths.Node }
-type Folk = { Model: Model, Walker: Routes.Walker, Leaving: boolean, Next: Spot?, Rested: number? }
+type Folk = {
+	Model: Model,
+	Walker: Routes.Walker,
+	Leaving: boolean,
+	Rested: number?,
+	Own: boolean,
+	Heir: Player?,
+	HeirAt: number,
+	Spot: Vector3,
+}
+type Pick = { Entry: Folk, Gap: number, At: Vector3 }
+type Ask = { Player: Player, Spot: Spot, Heading: Vector3, Look: Vector3, Reach: number, Urgent: boolean }
 type Anchor = {
 	Player: Player,
 	Position: Vector3,
@@ -46,7 +59,9 @@ local traces: { [Player]: Trace } = {}
 local queue: { Anchor } = {}
 local taken: { Vector3 } = {}
 local random = Random.new()
-local promoteLimit = RateLimit.new(4, 2)
+local promoteLimit = RateLimit.new(6, 2)
+local strikeLimit = RateLimit.new(Config.StrikeRate + 2, 1)
+local buriedAt, castAt = 0, 0
 local promoted: { [Player]: number } = {}
 local arcs = Arcs.New()
 local floor: Floor.Floor? = nil
@@ -89,8 +104,8 @@ end
 local function home(entry: Folk): any
 	local router = routes :: Routes.Context
 	return {
-		Leg = function(at: Vector3)
-			return Routes.Leg(router, entry.Walker, at, workspace:GetServerTimeNow())
+		Leg = function(at: Vector3, blocked: boolean)
+			return Routes.Leg(router, entry.Walker, at, workspace:GetServerTimeNow(), blocked)
 		end,
 		Away = function(at: Vector3, threat: Vector3?)
 			return Routes.Away(router, entry.Walker, at, threat)
@@ -114,17 +129,27 @@ local function home(entry: Folk): any
 	}
 end
 
-local function adopt(model: Model, paths: Footpaths.Paths, node: Footpaths.Node, bound: boolean)
+local function adopt(
+	model: Model,
+	paths: Footpaths.Paths,
+	node: Footpaths.Node,
+	bound: boolean,
+	own: boolean?
+): Folk
 	model:SetAttribute("City", true)
 	local entry: Folk = {
 		Model = model,
-		Walker = Routes.Walker(paths, node, bound),
+		Walker = Routes.Walker(routes :: Routes.Context, paths, node, bound),
 		Leaving = false,
-		Next = nil,
 		Rested = nil,
+		Own = own == true,
+		Heir = nil,
+		HeirAt = 0,
+		Spot = Vector3.zero,
 	}
 	folk[model] = entry
 	services.NpcService:Home(model, home(entry))
+	return entry
 end
 
 local function discard(entry: Folk)
@@ -132,49 +157,87 @@ local function discard(entry: Folk)
 	services.NpcService:Remove(entry.Model)
 end
 
-local function reuse(entry: Folk, spot: Spot): boolean
+local function reuse(entry: Folk, spot: Spot, heir: Player?): boolean
+	entry.Model:SetAttribute("Heir", if heir then heir.UserId else nil)
 	if not services.NpcService:Relocate(entry.Model, spot.Position) then
 		discard(entry)
 		return false
 	end
-	entry.Walker = Routes.Walker(spot.Paths, spot.Node, true)
-	entry.Leaving, entry.Next, entry.Rested = false, nil, nil
+	entry.Walker = Routes.Walker(routes :: Routes.Context, spot.Paths, spot.Node, true)
+	entry.Leaving, entry.Rested = false, nil
 	services.NpcService:Home(entry.Model, home(entry))
 	return true
 end
 
-local function bring(spot: Spot): boolean
+local function bring(spot: Spot, heir: Player?): Folk?
 	for _, entry in folk do
-		if entry.Rested and reuse(entry, spot) then
-			return true
+		if entry.Rested and reuse(entry, spot, heir) then
+			return entry
 		end
 	end
 	local model = services.NpcService:Spawn(spot.Position, nil, true)
-	if not model then
-		return false
-	end
-	adopt(model, spot.Paths, spot.Node, true)
-	return true
+	return if model then adopt(model, spot.Paths, spot.Node, true) else nil
 end
 
-local function leave(entry: Folk, spot: Spot?)
-	entry.Leaving, entry.Next, entry.Rested = true, spot, nil
+local function leave(entry: Folk)
+	entry.Leaving, entry.Rested = true, nil
 	local model = entry.Model
 	model:SetAttribute("Despawn", true)
 	task.delay(Config.Fade + 0.05, function()
-		if folk[model] ~= entry then
+		if folk[model] ~= entry or not entry.Leaving then
 			return
 		elseif not services.NpcService:Pristine(model) then
 			discard(entry)
-			if spot then
-				bring(spot)
-			end
-		elseif not spot then
-			entry.Rested = os.clock()
 		else
-			reuse(entry, spot)
+			entry.Rested = os.clock()
 		end
 	end)
+end
+
+local function unseen(position: Vector3, viewer: Player?, look: Vector3?): boolean
+	for _, anchor in anchors do
+		local offset = (position - anchor.Position) * level
+		local gap = offset.Magnitude
+		if gap > Config.Sight then
+			continue
+		elseif gap < Config.SightClose then
+			return false
+		end
+		local behind = look ~= nil and anchor.Player == viewer and offset:Dot(look) < gap * Config.SightBack
+		if not behind and not TowerBetween(anchor.Position + Vector3.yAxis * 2, position + Vector3.yAxis) then
+			return false
+		end
+	end
+	return true
+end
+
+local function fallen(model: Model): boolean
+	local mode = model:GetAttribute("Mode")
+	return mode == "Dead" or mode == "Down"
+end
+
+local function bury(viewer: Player?, look: Vector3?): boolean
+	local clock = os.clock()
+	if clock - buriedAt < Config.CorpseGap then
+		return false
+	end
+	for model, entry in folk do
+		local body = torso(model)
+		if
+			body
+			and not entry.Own
+			and not entry.Leaving
+			and fallen(model)
+			and not Arcs.Busy(arcs, model)
+			and nearest(body.Position) > Config.CorpseFar
+			and unseen(body.Position, viewer, look)
+		then
+			buriedAt = clock
+			discard(entry)
+			return true
+		end
+	end
+	return false
 end
 
 local function fading(): boolean
@@ -184,7 +247,7 @@ local function fading(): boolean
 		end
 	end
 	for _, entry in folk do
-		if entry.Leaving and not entry.Next then
+		if entry.Leaving then
 			return true
 		end
 	end
@@ -316,6 +379,7 @@ end
 
 local function survey(clock: number): ({ [Player]: number }, { Folk }, { Folk })
 	local counts: { [Player]: number } = {}
+	local bodies: { [Player]: number } = {}
 	local spare: { Folk } = {}
 	local idle: { Folk } = {}
 	table.clear(taken)
@@ -325,8 +389,12 @@ local function survey(clock: number): ({ [Player]: number }, { Folk }, { Folk })
 			folk[model] = nil
 			continue
 		end
-		local _, owner = nearest(if entry.Next then entry.Next.Position else body.Position)
-		if entry.Leaving and not entry.Next then
+		if entry.Heir and clock - entry.HeirAt > Config.HeirSeconds then
+			entry.Heir = nil
+			model:SetAttribute("Heir", nil)
+		end
+		local _, owner = nearest(body.Position)
+		if entry.Leaving then
 			local rested = entry.Rested
 			if rested and clock - rested > Config.RestSeconds then
 				discard(entry)
@@ -335,21 +403,20 @@ local function survey(clock: number): ({ [Player]: number }, { Folk }, { Folk })
 			end
 			continue
 		elseif
-			not entry.Next
-			and kept(body.Position) > Config.Keep
+			kept(body.Position) > Config.Keep
 			and not body.Anchored
 			and model:GetAttribute("Mode") ~= "Held"
 		then
 			leave(entry)
 			continue
 		end
-		if owner then
+		if owner and (bodies[owner] or 0) < Config.Bodies and fallen(model) then
+			bodies[owner] = (bodies[owner] or 0) + 1
+		elseif owner then
 			counts[owner] = (counts[owner] or 0) + 1
 		end
-		if not entry.Next then
-			table.insert(taken, body.Position)
-			table.insert(spare, entry)
-		end
+		table.insert(taken, body.Position)
+		table.insert(spare, entry)
 	end
 	return counts, spare, idle
 end
@@ -381,7 +448,8 @@ local function yield(counts: { [Player]: number }, spare: { Folk }, quota: numbe
 		local body = torso(entry.Model)
 		if body and not body.Anchored and entry.Model:GetAttribute("Mode") ~= "Held" then
 			local gap, owner = nearest(body.Position)
-			if owner and (counts[owner] or 0) > quota and gap > best then
+			local over = owner and (counts[owner] or 0) > quota
+			if over and gap > best and unseen(body.Position) then
 				farthest, best = entry, gap
 			end
 		end
@@ -407,13 +475,18 @@ local function populate()
 			return nearest(if first then first.Position else Vector3.zero)
 				> nearest(if second then second.Position else Vector3.zero)
 		end)
-		for index = 1, math.min(-headroom, #spare) do
-			leave(spare[index])
+		local over = -headroom
+		for _, entry in spare do
+			local body = torso(entry.Model)
+			if over > 0 and body and not body.Anchored and not entry.Own and unseen(body.Position) then
+				over -= 1
+				leave(entry)
+			end
 		end
 		return
 	end
 	local quota = share()
-	if headroom == 0 then
+	if headroom == 0 and not bury() then
 		yield(counts, spare, quota)
 	end
 	for _, anchor in anchors do
@@ -508,57 +581,175 @@ local function heartbeat()
 	end
 end
 
-local function promote(player: Player, position: any): boolean
-	local router = routes
+local function census(player: Player, spot: Vector3, room: number): (number, boolean)
+	local mine, bodies, crowded = 0, 0, false
+	for model, entry in folk do
+		local body = torso(model)
+		if not body or entry.Leaving then
+			continue
+		end
+		crowded = crowded or ((body.Position - spot) * level).Magnitude < room
+		local _, owner = nearest(body.Position)
+		if owner == player and bodies < Config.Bodies and fallen(model) then
+			bodies += 1
+		elseif owner == player then
+			mine += 1
+		end
+	end
+	return mine, crowded
+end
+
+local function recast(ask: Ask): Folk?
+	local close = math.min(ask.Reach, Config.Gather)
+	local picks: { Pick } = {}
+	for model, entry in folk do
+		local body = torso(model)
+		if not body or entry.Leaving or entry.Heir then
+			continue
+		end
+		local gap, owner = nearest(body.Position)
+		if gap > close and (ask.Urgent or owner == ask.Player) then
+			table.insert(picks, { Entry = entry, Gap = gap, At = body.Position })
+		end
+	end
+	table.sort(picks, function(a, b)
+		return a.Gap > b.Gap
+	end)
+	for _, pick in picks do
+		local entry = pick.Entry
+		if services.NpcService:Pristine(entry.Model) and unseen(pick.At, ask.Player, ask.Look) then
+			return if reuse(entry, ask.Spot, ask.Player) then entry else nil
+		end
+	end
+	return nil
+end
+
+local function admit(ask: Ask): Folk?
+	local urgent = ask.Urgent
+	local mine, crowded = census(ask.Player, ask.Spot.Position, if urgent then 0 else Config.Elbow)
+	if crowded then
+		return nil
+	end
+	local reserve = if urgent then Config.StrikeReserve else Config.Reserve
+	local quota = share() + (if urgent then Config.StrikeExtra else 0)
+	local full = services.NpcService:Count() >= Sandbox.NpcLimit - reserve
+	local entry = if urgent or mine >= quota then recast(ask) else nil
+	local clock, free = os.clock(), mine < quota
 	if
-		not promoteLimit:Allow(player)
-		or not router
+		not entry
+		and clock >= castAt
+		and ((free and not full) or ((free or urgent) and bury(ask.Player, ask.Look)))
+	then
+		castAt = clock + Config.CastGap
+		entry = bring(ask.Spot, ask.Player)
+	end
+	if not entry then
+		return nil
+	end
+	local model = entry.Model
+	model:PivotTo(CFrame.lookAlong(model:GetPivot().Position, ask.Heading))
+	model:SetAttribute("Heir", ask.Player.UserId)
+	entry.Heir, entry.HeirAt, entry.Spot = ask.Player, os.clock(), ask.Spot.Position
+	promoted[ask.Player] = os.clock()
+	return entry
+end
+
+local function bearing(yaw: any): Vector3?
+	return if type(yaw) == "number"
+			and yaw == yaw
+			and math.abs(yaw) < 10
+		then Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+		else nil
+end
+
+local function read(player: Player, position: any, heading: any, look: any, urgent: boolean): Ask?
+	local router = routes
+	local facing, view = bearing(heading), bearing(look)
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if
+		not router
+		or not facing
+		or not view
+		or not root
 		or typeof(position) ~= "Vector3"
 		or position ~= position
 		or player:GetAttribute("Walking") ~= true
+		or Cruising(player, root)
+		or Site.Inside(position, Config.Margin)
 	then
-		return false
+		return nil
 	end
-	local character = player.Character
-	local root = character and character.PrimaryPart
-	if not root or Cruising(player, root) or Site.Inside(position, Config.Margin) then
-		return false
+	local reach = ((root.Position - position) * level).Magnitude
+	if reach > Config.Promote + (if urgent then Config.StrikeReach else 40) then
+		return nil
 	end
-	local reach = Vector2.new(root.Position.X - position.X, root.Position.Z - position.Z).Magnitude
-	local point, paths, node = Routes.Lane(router, position)
-	if reach > Config.Promote + 40 or not point or not paths or not node then
-		return false
-	elseif (point - position).Magnitude > 20 then
-		return false
+	local paths, node = Routes.Join(router, position, facing)
+	if not paths or not node then
+		return nil
 	end
-	local spot: Spot = { Position = position, Paths = paths, Node = node }
-	local mine, gap = 0, reach + 40
-	local farthest: Folk? = nil
-	for model, entry in folk do
-		local body = torso(model)
-		if not body or (entry.Leaving and not entry.Next) then
-			continue
+	return {
+		Player = player,
+		Spot = { Position = position, Paths = paths, Node = node },
+		Heading = facing,
+		Look = view,
+		Reach = reach,
+		Urgent = urgent,
+	}
+end
+
+local function number(entry: Folk?): number
+	local id = entry and entry.Model:GetAttribute("Npc")
+	return if type(id) == "number" then id else 0
+end
+
+local function heir(player: Player, position: Vector3): Folk?
+	for _, entry in folk do
+		if entry.Heir == player and (entry.Spot - position).Magnitude < 1 then
+			return entry
 		end
-		local far, owner = nearest(if entry.Next then entry.Next.Position else body.Position)
-		if owner == player then
-			mine += 1
-			local held = entry.Next ~= nil or body.Anchored or model:GetAttribute("Mode") == "Held"
-			if far > gap and not held then
-				farthest, gap = entry, far
-			end
-		end
 	end
-	local full = mine >= share() or services.NpcService:Count() >= Sandbox.NpcLimit - Config.Reserve
-	if full then
-		if not farthest then
-			return false
-		end
-		leave(farthest, spot)
-	elseif not bring(spot) then
-		return false
+	return nil
+end
+
+local function promote(player: Player, position: any, heading: any, look: any): number
+	if not promoteLimit:Allow(player) then
+		return 0
 	end
-	promoted[player] = os.clock()
-	return true
+	local ask = read(player, position, heading, look, false)
+	return number(ask and admit(ask))
+end
+
+local function strike(
+	player: Player,
+	position: any,
+	heading: any,
+	look: any,
+	cause: any,
+	limb: any,
+	count: any,
+	point: any,
+	direction: any
+): number
+	local blow = Strikes.Read(cause, limb, count, point, direction)
+	if not blow or not strikeLimit:Allow(player) or typeof(position) ~= "Vector3" then
+		return 0
+	end
+	local entry = heir(player, position)
+	local ask = if entry then nil else read(player, position, heading, look, true)
+	while ask and not entry and player.Parent do
+		local waiting = os.clock() < castAt
+		entry = admit(ask)
+		if entry or not waiting then
+			break
+		end
+		task.wait()
+		entry = heir(player, position)
+	end
+	if entry then
+		Strikes.Land(services, player, entry.Model, blow)
+	end
+	return number(entry)
 end
 
 function CityFolkService.Init(_self: any, registry: { [string]: any })
@@ -617,7 +808,7 @@ function CityFolkService.Start(_self: any)
 				entry.Model = fresh
 				services.NpcService:Home(fresh, home(entry))
 				if entry.Leaving then
-					leave(entry, entry.Next)
+					leave(entry)
 				end
 			end
 		end)
@@ -637,14 +828,17 @@ function CityFolkService.Start(_self: any)
 			end
 			traces[player] = nil
 			promoteLimit:Remove(player)
+			strikeLimit:Remove(player)
 			promoted[player] = nil
 		end)
 	)
 	Packets.FolkPromote.OnServerInvoke = promote
+	Packets.FolkStrike.OnServerInvoke = strike
 end
 
 function CityFolkService.Destroy(_self: any)
 	Packets.FolkPromote.OnServerInvoke = nil
+	Packets.FolkStrike.OnServerInvoke = nil
 	for _, connection in connections do
 		connection:Disconnect()
 	end
@@ -660,6 +854,20 @@ function CityFolkService.Destroy(_self: any)
 	table.clear(anchors)
 	table.clear(traces)
 	table.clear(queue)
+	Strikes.Clear()
+end
+
+function CityFolkService.Blast(
+	_self: any,
+	center: Vector3,
+	radius: number,
+	kind: number,
+	damage: number,
+	impulse: number,
+	by: Player?,
+	cap: number?
+)
+	Strikes.Blast(center, radius, kind, damage, impulse, by, cap)
 end
 
 function CityFolkService.Launch(_self: any, model: Model, velocity: Vector3): boolean
@@ -684,7 +892,7 @@ function CityFolkService.Adopt(self: any, position: Vector3): Model?
 	if not model then
 		return nil
 	end
-	adopt(model, paths, node, false)
+	adopt(model, paths, node, false, true)
 	return model
 end
 
@@ -720,7 +928,7 @@ function CityFolkService.Summon(_self: any, spot: Vector3, by: Player): Model?
 	end
 	local model = services.NpcService:Spawn(spot, by)
 	if model then
-		adopt(model, paths, node, false)
+		adopt(model, paths, node, false, true)
 	end
 	return model
 end

@@ -5,6 +5,7 @@ local env = getfenv(1)
 env.Vector3, env.Vector2, env.Color3 = roblox.Vector3, roblox.Vector2, roblox.Color3
 
 local Layout = require("../src/shared/World/CityLayout")
+local Config = require("../src/shared/Config/Sandbox")
 local Sandbox = require("../src/shared/Sandbox/Layout")
 local Site = require("../src/shared/Sandbox/Site")
 local Ground = require("../src/client/Controllers/FlightController/Kit/Ground")
@@ -146,4 +147,56 @@ assert(
 	math.abs(found - expected) < 1e-3,
 	`[defect] Sandbox/Site.luau: pits cover {found} m² of {expected} m² of sunken holes`
 )
+
+assert(
+	Config.Ramp.Drop >= Config.Lift - Ground.Road * scale,
+	"[defect] Config/Sandbox.luau: the playground ramps stop above the road"
+)
+
+local apron = 44
+local opened = 0
+for x = clearing[1], clearing[3] do
+	for z = clearing[2], clearing[4] do
+		local cell = Layout.Describe(x, z, seed, radius, size)
+		local slabs = Footing.Slabs(cell)
+		for side = 0, 3 do
+			local drives = Ground.Drives(cell, side)
+			local from, to = Ground.Span(cell, side)
+			local edge = reach - cell.Half[side + 1] - cell.Walk[side + 1]
+			for at = 1, #drives, 2 do
+				opened += 1
+				local a0, a1 = drives[at], drives[at + 1]
+				if a0 < from or a1 > to then
+					fail("Kit/Ground.luau", `a playground gate runs into the corner of cell {x}/{z}`)
+				end
+				local px, pz = Ground.Turn(side, a0, edge)
+				local qx, qz = Ground.Turn(side, a1, edge - apron / scale)
+				local x0 = (math.min(px, qx) + x * size) * scale - Site.Center.X
+				local x1 = (math.max(px, qx) + x * size) * scale - Site.Center.X
+				local z0 = (math.min(pz, qz) + z * size) * scale - Site.Center.Z
+				local z1 = (math.max(pz, qz) + z * size) * scale - Site.Center.Z
+				for _, zone in Sandbox.Zones do
+					local u0, u1, v0, v1 = Sandbox.Footprint(zone)
+					if u0 < x1 and x0 < u1 and v0 < z1 and z0 < v1 then
+						fail("Kit/Ground.luau", `{zone.Name} blocks a playground gate in cell {x}/{z}`)
+					end
+				end
+				local mx, mz = Ground.Turn(side, (a0 + a1) / 2, edge + cell.Walk[side + 1] / 2)
+				for slab = 1, #slabs, 6 do
+					if
+						slabs[slab + 4] > Ground.Road
+						and inside({ table.unpack(slabs, slab, slab + 3) }, 4, mx, mz)
+					then
+						fail("Kit/Footing.luau", `the sidewalk blocks a playground gate in cell {x}/{z}`)
+					end
+				end
+			end
+		end
+	end
+end
+local gates = 0
+for _, side in Ground.Gates do
+	gates += #side
+end
+assert(opened == gates, `[defect] Kit/Ground.luau: {opened} of {gates} playground gates are open`)
 print(`pits: {cells} cells, {math.floor(found)} m² sunken`)

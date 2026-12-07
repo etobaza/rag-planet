@@ -399,9 +399,13 @@ local function onAct(npc: Npc, now: number)
 	end
 end
 
+local function sudden(model: Model): boolean
+	return model:GetAttribute("Heir") == localPlayer.UserId
+end
+
 local function onDespawnCleared(npc: Npc, now: number)
 	if not attribute(npc.Model, "Despawn") and npc.Fade.To == 1 then
-		Fade.Start(npc, npc.Fade.Value, 0, now)
+		Fade.Start(npc, if sudden(npc.Model) then 0 else npc.Fade.Value, 0, now)
 		addTo(fading, npc)
 	end
 end
@@ -685,7 +689,7 @@ local function track(child: Instance)
 			handler(npc, os.clock())
 		end
 	end)
-	Fade.Start(npc, 1, 0, now)
+	Fade.Start(npc, if sudden(child) then 0 else 1, 0, now)
 	addTo(fading, npc)
 end
 
@@ -854,7 +858,7 @@ local function updateGaits(now: number)
 			local teleported = Gait.Update(npc, now, now - npc.GaitAt)
 			npc.GaitAt, npc.NextGait = now, now + interval
 			Poses.Step(npc, now)
-			if teleported and npc.Fade.To == 0 then
+			if teleported and npc.Fade.To == 0 and not sudden(npc.Model) then
 				Fade.Start(npc, 1, 0, now)
 				addTo(fading, npc)
 			end

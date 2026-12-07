@@ -331,12 +331,14 @@ local function adopt(state: Host.State, view: Show.State, now: number)
 				veil(model, 1)
 			end
 			if chassis and model:IsA("Model") and now - entry.Seen > 0.12 and chassis.ReceiveAge == 0 then
-				local frame, velocity = Show.Drift(seen)
+				local frame, velocity, spin = Show.Drift(seen)
 				local row = Vehicles.Rows[kinds[agent.Kind].Model]
 				model:PivotTo(frame * CFrame.new(0, row.Chassis[4], 0))
 				for _, part in model:GetDescendants() do
-					if part:IsA("BasePart") and not part.Anchored then
-						part.AssemblyLinearVelocity = velocity
+					if part:IsA("BasePart") and not part.Anchored and part.AssemblyRootPart == part then
+						local arm = part.AssemblyCenterOfMass - chassis.AssemblyCenterOfMass
+						part.AssemblyLinearVelocity = velocity + spin:Cross(arm)
+						part.AssemblyAngularVelocity = spin
 					end
 				end
 				veil(model, 0)

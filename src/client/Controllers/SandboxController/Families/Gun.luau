@@ -105,6 +105,23 @@ local function trace(tool: Tools.Tool, origin: Vector3, direction: Vector3, budg
 	return from, used
 end
 
+local function through(
+	context: Types.Context,
+	tool: Tools.Tool,
+	muzzle: Vector3,
+	ray: Vector3,
+	finish: Vector3
+): (Vector3, boolean)
+	local spot = Strike.Folk(context, tool, muzzle, ray, (finish - muzzle).Magnitude, 0)
+	if not spot then
+		return finish, false
+	elseif tool.Pierce <= Combat.BodyCost then
+		table.clear(bodies)
+		return spot, true
+	end
+	return finish, true
+end
+
 local function shoot(context: Types.Context, tool: Tools.Tool)
 	local root = Strike.Root(context)
 	if not root then
@@ -118,7 +135,7 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 	if blocked then
 		muzzle = root.Position + Vector3.new(0, 1.4, 0)
 	end
-	local direction = Strike.Aimed(params, tool.Range, muzzle, eye, aim)
+	local direction = Strike.Aimed(params, tool.Range, muzzle, eye, aim, context)
 	Packets.ToolFire:Fire(tool.Id, muzzle, direction, Combat.Pack(0, 0, sight.Aiming))
 	Strike.Act(context, "Shot")
 	local spread = tool.Spread * (if sight.Aiming then 0.45 else 1)
@@ -143,6 +160,13 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 		local traffic = context.Controllers.TrafficController
 		if traffic then
 			traffic:Strike(muzzle, ray, (finish - muzzle).Magnitude, tool.Damage)
+		end
+		local passed, struck = through(context, tool, muzzle, ray, finish)
+		finish = passed
+		if struck and not confirmed then
+			confirmed = true
+			Strike.Confirm(context, tool, nil, false, 0)
+			Strike.Sound(context, "Hit/Bullet", passed, 0.7)
 		end
 		if fx then
 			fx:Tracer(muzzle, finish, tool.Key)

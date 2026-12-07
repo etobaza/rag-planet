@@ -5,6 +5,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Benches = require(script.Parent.Benches)
+local Haunts = require(script.Parent.Haunts)
 local Hazards = require(script.Parent.Hazards)
 local Memory = require(script.Parent.Memory)
 local Move = require(script.Parent.Move)
@@ -40,6 +41,7 @@ local weaponIcons: { [string]: string } = {
 
 local cheers = { "Cheer", "Clap", "Point", "Laugh", "Cheer" }
 local fidgets = { "CheckWatch", "Yawn", "Shrug", "LookAround", "Stretch", "LookAround" }
+local gazes = { "Point", "LookAround", "Clap", "LookAround", "CheckWatch", "Laugh" }
 local waterStates = { Tread = true, SwimStruggle = true, Drowning = true }
 
 function Brain.Pose(world: World, npc: Npc, pose: string?)
@@ -236,13 +238,13 @@ local function bench(world: World, npc: Npc, now: number): boolean
 end
 
 local function wander(world: World, npc: Npc, now: number)
-	local at = npc.Rig.Root.Position
-	local goal = Move.Near(at, NpcConfig.WanderRadius)
+	local from = Haunts.From(npc)
+	local goal = Haunts.Spot(world.Npcs, from, NpcConfig.WanderRadius, npc)
 	for _ = 1, 4 do
 		if not Hazards.Feared(npc, goal, now) and not Hazards.Charge(world, goal, NpcConfig.ChargeKeep) then
 			break
 		end
-		goal = Move.Near(at, NpcConfig.WanderRadius)
+		goal = Haunts.Spot(world.Npcs, from, NpcConfig.WanderRadius, npc)
 	end
 	npc.Home = goal
 	Brain.Enter(
@@ -256,41 +258,70 @@ local function wander(world: World, npc: Npc, now: number)
 	)
 end
 
+local function attend(world: World, npc: Npc, now: number): boolean
+	local view = Haunts.View(world.Npcs, npc)
+	if
+		not view
+		or Hazards.Feared(npc, view.Spot, now)
+		or Hazards.Charge(world, view.Spot, NpcConfig.ChargeKeep)
+	then
+		return false
+	end
+	npc.Home = view.Spot
+	npc.Hits.WatchX, npc.Hits.WatchZ = view.Look.X, view.Look.Z
+	Brain.Enter(world, npc, "Attend", "Wander", now, 40, nil)
+	return true
+end
+
+local function rest(world: World, npc: Npc, now: number): boolean
+	if not Haunts.Vacant(world.Npcs, npc.Rig.Root.Position, NpcConfig.TalkRoom, npc) then
+		return false
+	end
+	Move.Stop(npc)
+	local seconds = random:NextNumber(NpcConfig.SitSeconds[1], NpcConfig.SitSeconds[2])
+	Brain.Enter(world, npc, "Sit", "Idle", now, seconds, "SitGround")
+	Speech.Ambient(npc, "Sit", now)
+	return true
+end
+
+local function gather(world: World, npc: Npc, now: number): boolean
+	local other = Haunts.Company(npc, Brain.Calm)
+	local spot = other and Haunts.Beside(world.Npcs, npc, other.Rig.Root.Position)
+	if not spot then
+		return false
+	end
+	npc.Home = spot
+	Brain.Enter(world, npc, "Gather", "Wander", now, random:NextNumber(12, 30), nil)
+	return true
+end
+
+local function mourn(world: World, npc: Npc, now: number): boolean
+	local yard = world.Graveyard.Position
+	if Move.Distance(npc.Rig.Root.Position, yard) > NpcConfig.GraveRange then
+		return false
+	end
+	npc.Home = Haunts.Spot(world.Npcs, yard + Vector3.new(0, 0, 12), 10, npc)
+	Brain.Enter(world, npc, "Visit", "Wander", now, 40, nil)
+	return true
+end
+
 local function life(world: World, npc: Npc, now: number): boolean
-	local roll = random:NextNumber(0, 10)
-	if roll < 3 and bench(world, npc, now) then
-		return true
-	elseif roll < 2 then
-		Move.Stop(npc)
-		Brain.Enter(
-			world,
-			npc,
-			"Sit",
-			"Idle",
-			now,
-			random:NextNumber(NpcConfig.SitSeconds[1], NpcConfig.SitSeconds[2]),
-			"SitGround"
-		)
-		Speech.Ambient(npc, "Sit", now)
-		return true
-	elseif roll < 3.5 then
-		npc.Home = Move.Near(npc.Rig.Root.Position, 60)
+	local roll = random:NextNumber()
+	if roll < 0.45 then
+		return attend(world, npc, now)
+	elseif roll < 0.6 then
+		return bench(world, npc, now)
+	elseif roll < 0.7 then
+		return rest(world, npc, now)
+	elseif roll < 0.8 then
+		npc.Home = Haunts.Spot(world.Npcs, Haunts.From(npc), NpcConfig.ViewRange, npc)
 		Brain.Enter(world, npc, "View", "Wander", now, random:NextNumber(20, 40), nil)
 		Speech.Ambient(npc, "View", now)
 		return true
-	elseif roll < 4.5 and #world.Npcs > 3 then
-		local other = world.Npcs[random:NextInteger(1, #world.Npcs)]
-		if other ~= npc and other.Body.Alive and Brain.Calm(other) then
-			npc.Home = Move.Near(other.Rig.Root.Position, 5)
-			Brain.Enter(world, npc, "Gather", "Wander", now, random:NextNumber(12, 30), nil)
-			return true
-		end
-	elseif roll < 5.5 then
-		npc.Home = Move.Clamp(world.Graveyard.Position + Vector3.new(random:NextNumber(-10, 10), 0, 12))
-		Brain.Enter(world, npc, "Visit", "Wander", now, 40, nil)
-		return true
+	elseif roll < 0.92 then
+		return gather(world, npc, now)
 	end
-	return false
+	return mourn(world, npc, now)
 end
 
 local function canListen(world: World, npc: Npc): boolean
@@ -311,7 +342,7 @@ local function chat(world: World, npc: Npc, now: number): boolean
 	for _, other in world.Near(npc.Rig.Root.Position, NpcConfig.ChatRange, nearby) do
 		if other ~= npc and canListen(world, other) and now >= other.ChatAt then
 			local distance = (other.Rig.Root.Position - npc.Rig.Root.Position).Magnitude
-			if distance < NpcConfig.ChatRange then
+			if distance > NpcConfig.ChatNear and distance < NpcConfig.ChatRange then
 				local seconds = random:NextNumber(NpcConfig.ChatSeconds[1], NpcConfig.ChatSeconds[2])
 				npc.Partner, other.Partner = other, npc
 				world.Chats += 1
@@ -636,6 +667,10 @@ local function wanderStep(world: World, npc: Npc, now: number)
 		elseif npc.State == "Visit" then
 			Brain.Enter(world, npc, "Mourn", "Idle", now, random:NextNumber(5, 9), "Mourn")
 			Speech.Say(world, npc, "Grave", now, false, nil, Lines.Icon.Skull)
+		elseif npc.State == "Attend" then
+			local seconds = random:NextNumber(NpcConfig.ObserveSeconds[1], NpcConfig.ObserveSeconds[2])
+			Brain.Enter(world, npc, "Observe", "Watch", now, seconds, nil)
+			npc.StepAt = now + random:NextNumber(1, 6)
 		elseif npc.State == "Gather" then
 			Brain.Enter(world, npc, "Idle", "Idle", now, math.max(3, npc.Until - now), nil)
 			chat(world, npc, now)
@@ -676,6 +711,7 @@ local function moving(world: World, npc: Npc, now: number): boolean
 		state == "Wander"
 		or state == "View"
 		or state == "Gather"
+		or state == "Attend"
 		or state == "Visit"
 		or state == "Investigate"
 		or state == "ToBench"
@@ -684,6 +720,26 @@ local function moving(world: World, npc: Npc, now: number): boolean
 		return true
 	end
 	return false
+end
+
+local function watching(world: World, npc: Npc, now: number): boolean
+	if now >= npc.Until then
+		return false
+	end
+	local at = npc.Rig.Root.Position
+	Move.Face(npc, Vector3.new(npc.Hits.WatchX or at.X, at.Y, npc.Hits.WatchZ or at.Z))
+	if now < npc.StepAt then
+		return true
+	end
+	if npc.State == "Observe" then
+		npc.StepAt = now + random:NextNumber(NpcConfig.ObserveFidget[1], NpcConfig.ObserveFidget[2])
+		world.Act(npc, gazes[random:NextInteger(1, #gazes)])
+	else
+		npc.StepAt = now + random:NextNumber(NpcConfig.SpectateCheer[1], NpcConfig.SpectateCheer[2])
+		Brain.Cheer(world, npc)
+		Speech.Say(world, npc, "Cheer", now)
+	end
+	return true
 end
 
 local function holding(world: World, npc: Npc, now: number): boolean
@@ -698,20 +754,14 @@ local function holding(world: World, npc: Npc, now: number): boolean
 		return true
 	end
 	if state == "Sit" or state == "Mourn" or state == "Idle" or state == "Bench" then
-		return now < npc.Until
+		local waiting = now < npc.Until
+		if waiting and state == "Idle" then
+			Move.Spread(npc, now)
+		end
+		return waiting
 	end
-	if state == "Spectate" then
-		if now >= npc.Until then
-			return false
-		end
-		local at = npc.Rig.Root.Position
-		Move.Face(npc, Vector3.new(npc.Hits.WatchX or at.X, at.Y, npc.Hits.WatchZ or at.Z))
-		if now >= npc.StepAt then
-			npc.StepAt = now + random:NextNumber(NpcConfig.SpectateCheer[1], NpcConfig.SpectateCheer[2])
-			Brain.Cheer(world, npc)
-			Speech.Say(world, npc, "Cheer", now)
-		end
-		return true
+	if state == "Spectate" or state == "Observe" then
+		return watching(world, npc, now)
 	end
 	if state == "Chat" then
 		chatting(world, npc, now)
@@ -822,10 +872,13 @@ function Brain.Think(world: World, npc: Npc, now: number): boolean
 		return true
 	end
 	local roll = random:NextNumber()
-	if roll < 0.12 and life(world, npc, now) then
+	local chance = if npc.Post and npc.Tour ~= 2
+		then NpcConfig.LifeChance.Local
+		else NpcConfig.LifeChance.Guest
+	if roll < chance and life(world, npc, now) then
 		return false
 	end
-	if roll < 0.6 then
+	if roll < 0.7 then
 		wander(world, npc, now)
 	else
 		calmIdle(world, npc, now)

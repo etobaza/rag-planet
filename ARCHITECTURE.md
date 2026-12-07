@@ -13,7 +13,7 @@ Read this index, then only the docs of the areas you change. [The guide](docs/ag
 - [City streets](docs/architecture/CityStreets.md): the street plan, lots, ground meshes and street furniture.
 - [City kit](docs/architecture/CityKit.md): text-authored facade modules, their verifier, the textured shells drawn from them and the instance pool near the pilot.
 - [Ragdoll sandbox](docs/architecture/Sandbox.md): park playground, its NPCs, tools, toys, gore and sandbox HUD.
-- [City folk](docs/architecture/CityFolk.md): real dummies around walking players in the city, their server floor, long throws and far walkers.
+- [City folk](docs/architecture/CityFolk.md): city dummies, their server floor, long throws. [City crowd](docs/architecture/CityCrowd.md): far walkers.
 - [Dummies](docs/architecture/Dummies.md) and [settings](docs/architecture/DummySettings.md) cover bodies, brains, care, zombies, fights, talk, medic tools and graves.
 - [Ring bouts](docs/architecture/RingBouts.md): dummy boxing.
 - [NPC presentation](docs/architecture/NpcPresentation.md): how clients animate, voice and show sandbox dummies, and the scan data.

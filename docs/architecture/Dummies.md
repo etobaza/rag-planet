@@ -1,14 +1,14 @@
 # Dummy minds and bodies
 
-Server simulation of the sandbox dummies: the medical body model, the brain, the caring crowd, zombies, fights, talk orders and graves. Clients only read the attributes below; see [NpcPresentation.md](NpcPresentation.md) for how they are drawn.
+Server simulation of the sandbox dummies. Clients only read the attributes below; [NpcPresentation.md](NpcPresentation.md) covers how they are drawn.
 
 ## Owns
 
-- `src/shared/Sandbox/Body.luau` and `src/shared/Sandbox/Anatomy.luau`: pure body model (vitals, organs and hit paths, bones, limbs, statuses, death causes, revive window, treatments, injury report), tested by `tests/Body.luau`.
-- `src/shared/Sandbox/Lines.luau`: the bubble line library (keys, tones, colours, voices, icons, names), tested by `tests/Lines.luau`.
+- `src/shared/Sandbox/Body.luau` and `src/shared/Sandbox/Anatomy.luau`: pure body model, tested by `tests/Body.luau`.
+- `src/shared/Sandbox/Lines.luau`: the bubble line library, tested by `tests/Lines.luau`.
 - `src/shared/Sandbox/Talk.luau`: the local free-text parser and the packed intent the `NpcTalk` packet carries, tested by `tests/Talk.luau`.
 - `src/shared/Config/Npc.luau`: every brain, crowd, care, zombie and LOD number.
-- `src/server/Services/NpcService`: `init.luau` (spawn, cap, physical states, scheduler, public API), `Brain` (calm and alert states, hurt reactions), `Care` (helpers, first aid, CPR, mourning, burial, seek medic, help the player), `Fight` (fight back, brawls, giants, zombies), `Orders` (talk replies and orders), `Memory`, `Hazards` (fear map, placed charges), `Speech`, `Move`, `Grid`, `Graves`.
+- `src/server/Services/NpcService`: `init.luau` (spawn, cap, physical states, scheduler, public API), `Brain` (calm and alert states, hurt reactions), `Care` (helpers, first aid, CPR, mourning, burial, seek medic, help the player), `Fight` (fight back, brawls, giants, zombies), `Orders` (talk replies and orders), `Memory`, `Hazards` (fear map, placed charges), `Haunts` (homes and watch spots), `Speech`, `Move`, `Space` (tested by `tests/Space.luau`), `Grid`, `Graves`.
 - `City.luau`, `Cuts.luau` and `Prefs.luau` in `NpcService` belong to the city folk, gadget and [dummy settings](DummySettings.md) areas.
 - `src/server/Services/CombatService/Families/Medic.luau` and `src/client/Controllers/SandboxController/Families/Medic.luau`: medic tools, the CPR session and the defibrillator charge.
 
@@ -24,25 +24,27 @@ Server simulation of the sandbox dummies: the medical body model, the brain, the
 
 ## Invariants
 
-- One Heartbeat runs everything: viewer snapshot every 0.1 s, spatial grid every 0.2 s, jobs (care assignment, help the player, tour group, recycling, walk home) every 1 s, pilot wake every 0.33 s, and at most 6 thinks per frame by distance LOD (0.1, 0.33 or 1 s).
+- One Heartbeat runs everything: viewer snapshot every 0.1 s, spatial grid every 0.2 s, jobs every 1 s, pilot wake every 0.33 s, and at most 6 thinks per frame by distance LOD (0.1, 0.33 or 1 s).
+- Each ambient park dummy owns a home from `Nav.Posts` (spread evenly), strolls around it and respawns there. It picks goals nobody stands at or heads for, and watches toys and pens from `Nav.Views`.
 - Park benches stay reserved through the front approach, sit and stand. A grab, freeze or removal releases the seat immediately.
 - Conversations alternate speakers and admit up to two nearby listeners. Interrupting either speaker releases the pair's slot.
-- One helper at a time treats a wounded player in reach. Nearby helpers kneel, and an interrupted treatment must regain contact before it can finish.
+- One helper at a time treats a wounded player in reach while others kneel; an interrupted treatment must regain contact to finish.
 - The torso and feet wake playground touch sensors. Pool hazards own buoyancy and drowning damage, and their stage drives the swimmer's pose until exit.
 - Every attribute write goes through a per-dummy cache, so unchanged values never replicate; vitals are rounded first.
 - Settled limp bodies anchor every part (sleep) and wake on any hit, push, grab, treatment or rescue.
 - A ragdolled humanoid sits in the Physics state with its state machine off; `Ragdoll.Set` turns both back. Climbing is disabled on every dummy, or walkers mount downed bodies and fly off. Disabled states do not replicate and a nearby client simulates walkers, so both sides apply `Ragdoll.QuietStates`.
 - Upright dummies use `SandboxWalk`, downed bodies use `SandboxDown`, crawling limbs `SandboxCrawl` (collides with nothing) and detached limbs `SandboxLoose`. Body queries (aim, blasts, throws, projectiles) cast with `SandboxHit`, which copies `Default` and also sees crawling limbs. Detached limbs keep world collision and their own physics during recovery; limbs cut by a hit share its push.
-- Walking dummies pass one another. Helpers take separate positions around a patient. One helper at a time can haul the body, with the lift or drag applying force only to the patient.
+- Upright dummies never collide, so they space themselves as they think: walkers step round people in the way and drop back from those ahead (`Move.Yield`), and idle ones step apart (`Move.Spread`). The lower `Id` keeps its course.
+- Helpers take separate positions around a patient. One at a time can haul the body, with the lift or drag applying force only to the patient.
 - Getting up needs a floor and headroom from `Ragdoll.StandSpot`, or the dummy stays down and retries (city dummies rise in place). The root is placed at standing height and anchored for the whole rise; the humanoid's own rise pops a body into the air at gravity 60.
-- A dummy that loses leg support falls first. It enters the lower crawl stance only after it settles and finds floor clearance. The root carries world collision during a crawl so the moving limbs cannot lever the body off the ground.
+- A dummy that loses leg support falls first. It crawls only after it settles and finds floor clearance, with world collision on the root so the moving limbs cannot lever it off the ground.
 - Fast ragdoll limbs are swept ahead each step (`Ragdoll.Sweep`) on whichever side simulates them, so they cannot tunnel through anchored geometry.
 - The player settings `Fighters`, `Brawl`, `FightBack` and `HurtMe` gate fighter roles, free brawling, one-hit retaliation and shoves on the player, each for that player only (see [settings](DummySettings.md)); all default off.
 - At most 57 dummies; a new spawn first recycles the farthest downed body away from players, dead before downed, then the spawner's own oldest dummy, or is refused with a `WorldFull` notice.
-- Player spawns: `SandboxAction` Spawn is limited to 2/s per player and only while walking; points 90+ studs away send `TooFar`; city points follow [CityFolk.md](CityFolk.md). Revive All is limited to once per 3 s per player.
+- Player spawns: `SandboxAction` Spawn is limited to 2/s per player and only while walking; points 90+ studs away send `TooFar`; city points follow [CityFolk.md](CityFolk.md). Revive All is limited to one per 3 s.
 - A death opens a 60 s revive window; brain, head-off, head wound, halved, shattered, dissolved, burns and gibbed are final.
-- Revive All heals living dummies, replaces corpses and ruined rigs on safe ground, and clears graves and goo for everyone. Replacements keep their identity, size, spawner and city route. Buried or consumed summons return within the population cap. Deliberately deleted summons stay gone.
-- Individual full treatment repairs recoverable bodies in place. CPR and defibrillation keep injuries and use the medical recovery period.
+- Revive All heals living dummies, replaces corpses and ruined rigs on safe ground, and clears graves and goo for everyone. Replacements keep their identity, size, spawner and city route. Buried or consumed summons return within the cap; deleted ones stay gone.
+- Full treatment repairs a recoverable body in place. CPR and defibrillation keep injuries and use the recovery period.
 - The server never damages players from dummy fights or bites; they only shove or knock down.
 - Talk orders arrive as a parsed intent; the server checks range (24 studs times scale) and rate (3 per 2 s) and replies through `Line`.
 
@@ -56,5 +58,5 @@ Server simulation of the sandbox dummies: the medical body model, the brain, the
 
 ## Known limitations
 
-- Slipstream wakes need `FlightService:Pilots()` (render-space `Position` and `Velocity`); until it exists only `NpcService:Wake` calls make wakes.
+- Slipstream wakes need `FlightService:Pilots()` (render-space `Position` and `Velocity`); until then only `NpcService:Wake` makes them.
 - Sewing a held limb back on, superhero fans, the insurance adjuster, repair crews and queues are not built yet.

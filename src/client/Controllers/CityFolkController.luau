@@ -2,7 +2,15 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Config = require(ReplicatedStorage.Config.CityFolk)
+local Planet = require(ReplicatedStorage.Config.Planet)
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Packets = require(ReplicatedStorage.Packets)
 local Toss = require(ReplicatedStorage.Sandbox.Toss)
+local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local TowerBetween = require(ReplicatedStorage.Utils.TowerBetween)
+local Pace = require(script.Parent.FlightController.Pace)
+local Streets = require(script.Parent.FlightController.Streets)
 
 type Flight = {
 	Motion: Toss.Motion,
@@ -13,6 +21,7 @@ type Flight = {
 	Swings: { CFrame },
 	Phase: number,
 }
+type Blow = { Limb: number, Count: number, Point: Vector3, Direction: Vector3 }
 type Limb = { Socket: string, Holder: string, Axis: Vector3, Sign: number }
 
 local CityFolkController = { Name = "CityFolkController" }
@@ -21,6 +30,14 @@ local watched: { [Model]: RBXScriptConnection } = {}
 local flights: { [Model]: Flight } = {}
 local moved: { BasePart } = {}
 local frames: { CFrame } = {}
+local controllers: { [string]: any } = {}
+local blows: { [Streets.Walker]: Blow } = {}
+local flushing = false
+local ramAt = 0
+local s = Planet.SurfaceScale
+local level = Vector3.new(1, 0, 1)
+local knock = Vehicles.Knock
+local causes = Config.Causes
 local alive = false
 local limbs: { Limb } = {
 	{ Socket = "RagdollLeftShoulder1", Holder = "LeftUpperArm", Axis = Vector3.zAxis, Sign = 1 },
@@ -147,11 +164,179 @@ local function step()
 	debug.profileend()
 end
 
-function CityFolkController.Init(_self: any, _registry: { [string]: any }) end
+local function crowd(): Streets.Traffic?
+	local flight = controllers.FlightController
+	return if flight then flight:Folk() else nil
+end
+
+local function limbAt(walker: Streets.Walker, point: Vector3): number
+	local offset = point - walker.Position
+	local height = offset.Y
+	if height >= 4.05 then
+		return 1
+	elseif height >= 2.5 then
+		return 2
+	elseif height >= 1.9 then
+		return 3
+	end
+	local right = walker.Heading:Cross(Vector3.yAxis):Dot(offset) > 0
+	return (if height >= 1.1 then 4 else 6) + (if right then 1 else 0)
+end
+
+local function flush()
+	flushing = false
+	local traffic = crowd()
+	for walker, blow in blows do
+		if traffic then
+			Streets.Strike(traffic, walker, causes.Tool, blow.Limb, blow.Count, blow.Point, blow.Direction)
+		end
+	end
+	table.clear(blows)
+end
+
+local function splash(kind: number, at: Vector3, direction: Vector3, amount: number)
+	local fx = controllers.FxController
+	if fx then
+		fx:Play(kind, at, direction, amount)
+	end
+end
+
+local function ram()
+	local now = os.clock()
+	if now < ramAt then
+		return
+	end
+	ramAt = now + Config.RamTick
+	local vehicles = controllers.VehicleController
+	local model = if vehicles and vehicles:IsDriving() then vehicles:Vehicle() else nil
+	local chassis = model and model.PrimaryPart
+	local row = if vehicles then Vehicles.Rows[vehicles:Kind()] else nil
+	local velocity = if chassis then chassis.AssemblyLinearVelocity else Vector3.zero
+	local traffic = if velocity.Magnitude * (if row then row.Ram else 0) > knock.Stumble then crowd() else nil
+	if not chassis or not row or not traffic then
+		return
+	end
+	local half = chassis.Size / 2 + Vector3.new(Config.WalkerGirth, 3, Config.WalkerGirth)
+	local walker = Streets.Box(traffic, chassis.CFrame * CFrame.new(0, 1.5, 0), half)
+	if not walker then
+		return
+	end
+	local offset = (walker.Position - chassis.Position) * level
+	local direction = if offset.Magnitude > 0.1 then offset.Unit else chassis.CFrame.LookVector
+	local impact = velocity:Dot(direction)
+	local power = impact * row.Ram
+	if power < knock.Stumble then
+		return
+	end
+	local point = walker.Position + Vector3.yAxis * 2.5
+	Streets.Strike(traffic, walker, causes.Vehicle, 2, 1, point, direction)
+	Streets.Alarm(traffic, point)
+	splash(Wire.Thud, point, -direction, math.min(power, 60))
+	if power >= knock.Down then
+		Streets.Fell(traffic, walker, direction * impact * knock.Launch + Vector3.yAxis * impact * knock.Lift)
+	end
+end
+
+local function topple(walker: Streets.Walker, at: Vector3, radius: number, speed: number, real: boolean)
+	local traffic = crowd()
+	local chest = walker.Position + Vector3.yAxis * 2.5
+	if not traffic or not Streets.Upright(walker) or TowerBetween(at + Vector3.yAxis * 2, chest) then
+		return
+	end
+	local away = chest - at
+	local direction = ((if away.Magnitude > 0.05 then away.Unit else Vector3.yAxis) + Vector3.yAxis * 0.45).Unit
+	if real then
+		Streets.Strike(traffic, walker, causes.Blast, 2, 1, at, direction)
+	end
+	Streets.Fell(traffic, walker, direction * speed * (1.2 - math.min(away.Magnitude / radius, 1)))
+end
+
+local function blast(at: Vector3, radius: number, speed: number, real: number)
+	local traffic = crowd()
+	if not traffic then
+		return
+	end
+	local room = Config.Fallers[Pace.Tier()] - Streets.Falling(traffic)
+	for index, walker in Streets.Ring(traffic, at, radius) do
+		if index > room then
+			break
+		end
+		task.delay(index * Config.BlastStagger, topple, walker, at, radius, speed, index <= real)
+	end
+	Streets.Alarm(traffic, at)
+end
+
+function CityFolkController.Strike(
+	_self: any,
+	origin: Vector3,
+	direction: Vector3,
+	reach: number,
+	width: number,
+	seen: { [any]: boolean }?
+): Vector3?
+	local traffic = crowd()
+	if not traffic or direction.Magnitude < 0.01 then
+		return nil
+	end
+	local unit = direction.Unit
+	local walker, far = Streets.Ray(traffic, origin, unit, reach, width)
+	local point = origin + unit * far
+	if not walker or (seen and seen[walker]) or TowerBetween(origin, point) then
+		return nil
+	elseif seen then
+		seen[walker] = true
+	end
+	local blow = blows[walker]
+	if blow then
+		blow.Count += 1
+	else
+		blows[walker] = { Limb = limbAt(walker, point), Count = 1, Point = point, Direction = unit }
+		Streets.Alarm(traffic, point)
+	end
+	if not flushing then
+		flushing = true
+		task.defer(flush)
+	end
+	return point
+end
+
+function CityFolkController.Aim(_self: any, origin: Vector3, direction: Vector3, reach: number): number
+	local traffic = crowd()
+	if not traffic then
+		return reach
+	end
+	local _, far = Streets.Ray(traffic, origin, direction, reach, 0)
+	return far
+end
+
+function CityFolkController.Init(_self: any, registry: { [string]: any })
+	controllers = registry
+end
 
 function CityFolkController.Start(_self: any)
 	alive = true
 	table.insert(connections, RunService.PreRender:Connect(step))
+	table.insert(connections, RunService.Heartbeat:Connect(ram))
+	table.insert(
+		connections,
+		Packets.SandboxFx.OnClientEvent:Connect(function(bytes: buffer)
+			Wire.Decode(bytes, function(kind: number, at: Vector3, _direction: Vector3, radius: number)
+				if kind == Wire.Blast then
+					blast(at, radius, Config.BlastFling, Config.BlastFolk)
+				end
+			end)
+		end) :: any
+	)
+	table.insert(
+		connections,
+		Packets.ShockFront.OnClientEvent:Connect(function(_city: number, at: Vector3, radius: number)
+			local reach = math.sqrt(math.max(0, radius ^ 2 - at.Y ^ 2)) * 0.8
+			if reach > 8 then
+				local centre = Vector3.new(at.X * s, Planet.RenderHeight, at.Z * s)
+				blast(centre, reach * s, Config.ShockFling, 0)
+			end
+		end) :: any
+	)
 	task.spawn(function()
 		local root = workspace:WaitForChild("Sandbox", 60)
 		local folder = root and root:WaitForChild("Npcs", 60)
@@ -177,6 +362,7 @@ function CityFolkController.Destroy(_self: any)
 	end
 	table.clear(watched)
 	table.clear(flights)
+	table.clear(blows)
 end
 
 return CityFolkController

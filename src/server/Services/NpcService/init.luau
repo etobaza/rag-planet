@@ -31,6 +31,7 @@ local Fight = require(script.Fight)
 local Ring = require(script.Ring)
 local Graves = require(script.Graves)
 local Grid = require(script.Grid)
+local Haunts = require(script.Haunts)
 local Hazards = require(script.Hazards)
 local Memory = require(script.Memory)
 local Move = require(script.Move)
@@ -76,8 +77,6 @@ local connections: { any } = {}
 local limbCodes = { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
 local cursor = 1
 local acts = 0
-local spots: { Nav.Point } = {}
-local spotAt = 1
 local viewersAt, gridAt, jobsAt, pilotsAt, chargesAt = 0, 0, 0, 0, 0
 local talkLimit = RateLimit.new(3, 2)
 local physical = { Down = true, Dead = true, Held = true, Frozen = true }
@@ -885,9 +884,18 @@ local function errand(npc: Npc, now: number): boolean
 		local found = Nav.Zone(inside.X, inside.Z)
 		zone = if found then found.Name else nil
 	end
+	local reach = npc.ErrandReach or 5
 	local done = goal ~= nil
-		and (Move.Distance(npc.Rig.Root.Position, goal) < 5 or (npc.Goal == goal and Move.Arrived(npc, 5)))
-	if not goal or done or now >= npc.Until or not Move.To(npc, goal, NpcConfig.ErrandSpeed, now, zone) then
+		and (
+			Move.Distance(npc.Rig.Root.Position, goal) < reach
+			or (npc.Goal == goal and Move.Arrived(npc, reach))
+		)
+	if
+		not goal
+		or done
+		or now >= npc.Until
+		or not Move.To(npc, goal, NpcConfig.ErrandSpeed, now, zone, npc.ErrandReach)
+	then
 		npc.Errand = nil
 		Move.Stop(npc)
 		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
@@ -1246,6 +1254,21 @@ local function tourGuide(): Npc?
 	return nil
 end
 
+local function follow(npc: Npc, flag: Vector3, now: number)
+	local goal = npc.Home
+	if goal and npc.State == "Wander" and Move.Distance(goal, flag) < NpcConfig.TourGap then
+		return
+	end
+	local spot = Haunts.Beside(ordered, npc, flag)
+	if spot then
+		npc.Home = spot
+		Brain.Enter(world, npc, "Wander", "Wander", now, NpcConfig.TourWander, nil)
+		if random:NextNumber() < 0.08 then
+			Speech.Say(world, npc, "Tour", now, false, nil, Lines.Icon.Flag)
+		end
+	end
+end
+
 local function tour(now: number)
 	local guide = tourGuide()
 	if not guide then
@@ -1258,26 +1281,28 @@ local function tour(now: number)
 		flag = held.Position
 	end
 	local followers = 0
+	local recruit, gap = nil, math.huge
 	for _, npc in ordered do
+		local distance = Move.Distance(npc.Rig.Root.Position, flag)
 		if npc.Tour == 2 then
 			followers += 1
-			if Brain.Calm(npc) and npc.Body.Alive and Move.Distance(npc.Rig.Root.Position, flag) > 7 then
-				npc.Home = flag + Vector3.new(random:NextNumber(-4, 4), 0, random:NextNumber(-4, 4))
-				Brain.Enter(world, npc, "Wander", "Wander", now, NpcConfig.TourWander, nil)
-				if random:NextNumber() < 0.08 then
-					Speech.Say(world, npc, "Tour", now, false, nil, Lines.Icon.Flag)
-				end
+			if distance > NpcConfig.TourGap and npc.Body.Alive and Brain.Calm(npc) then
+				follow(npc, flag, now)
 			end
+		elseif
+			distance < gap
+			and npc.Tour == 0
+			and npc.Ambient
+			and not npc.Guide
+			and npc.Body.Alive
+			and npc.Role == ""
+		then
+			recruit, gap = npc, distance
 		end
 	end
-	if followers < NpcConfig.TourSize - 1 then
-		for _, npc in ordered do
-			if npc.Tour == 0 and npc.Ambient and not npc.Guide and npc.Body.Alive and npc.Role == "" then
-				npc.Tour = 2
-				setAttribute(npc, "Role", "Tourist")
-				break
-			end
-		end
+	if recruit and followers < NpcConfig.TourSize - 1 then
+		recruit.Tour = 2
+		setAttribute(recruit, "Role", "Tourist")
 	end
 	if Brain.Calm(guide) and random:NextNumber() < 0.1 then
 		Speech.Say(world, guide, "Guide", now, false, nil, Lines.Icon.Flag)
@@ -1674,27 +1699,6 @@ local function create(rig: Ragdoll.Rig, id: number, by: Player?, ambient: boolea
 	return npc
 end
 
-local function place(): Vector3
-	if spotAt > #spots then
-		spots = Nav.Spots(NpcConfig.Cap, function(): number
-			return random:NextNumber()
-		end)
-		spotAt = 1
-	end
-	local point = spots[spotAt]
-	spotAt += 1
-	if not point then
-		return Site.World(0, 0, 0)
-	end
-	local at = Site.World(point.X, point.Z, 0)
-	for _, npc in ordered do
-		if (npc.Rig.Root.Position - at).Magnitude < 5 then
-			return Move.Near(at, 10)
-		end
-	end
-	return at
-end
-
 function NpcService.Init(_self: any, registry: { [string]: any })
 	world = {
 		Services = registry,
@@ -1905,6 +1909,7 @@ local function spawnAt(
 	end
 	dress(npc, prefs)
 	if previous then
+		npc.Post = previous.Post
 		model:SetAttribute("City", previous.Rig.Model:GetAttribute("City"))
 		remove(previous, "Replace")
 	end
@@ -1958,7 +1963,12 @@ function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?
 		end
 		remove(oldest)
 	end
-	local model = spawnAt(at or place(), by, by == nil and at == nil, quiet, nil, nil)
+	local post = if by == nil and at == nil then Haunts.Post(ordered) else nil
+	local spot = at or Haunts.Arrive(ordered, post)
+	local model = spawnAt(spot, by, post ~= nil, quiet, nil, nil)
+	if model and post then
+		byModel[model].Post = post
+	end
 	if model and useMissing and available then
 		table.remove(available, 1)
 	end
@@ -1971,7 +1981,9 @@ local function safeGround(spot: Vector3): Vector3
 		local at = Site.Local(spot)
 		local x, z = Nav.Nearest(at.X, at.Z)
 		local nearbySpot = if x and z then Site.World(x, z) else nil
-		return if nearbySpot and not playground:HazardAt(nearbySpot, 2) then nearbySpot else place()
+		return if nearbySpot and not playground:HazardAt(nearbySpot, 2)
+			then nearbySpot
+			else Haunts.Arrive(ordered)
 	end
 	return spot
 end
@@ -2595,10 +2607,10 @@ function NpcService.Say(_self: any, model: Model, key: string, force: boolean?)
 	end
 end
 
-function NpcService.Emote(_self: any, model: Model, pose: string, seconds: number)
+function NpcService.Emote(_self: any, model: Model, pose: string, seconds: number, target: (() -> Vector3?)?)
 	local npc = byModel[model]
 	if npc and not physical[npc.Mode] and npc.Body.Conscious and not npc.Zombie then
-		Orders.Emote(world, npc, pose, math.clamp(seconds, 0.5, 60), os.clock())
+		Orders.Emote(world, npc, pose, math.clamp(seconds, 0.5, 60), os.clock(), target)
 	end
 end
 
@@ -2692,7 +2704,13 @@ function NpcService.Incident(_self: any, first: any, second: any, third: any, fo
 	stimulus(if dead then "Kill" else "Hurt", second, NpcConfig.WitnessRange, nil, victim)
 end
 
-function NpcService.Errand(_self: any, model: Model, target: Vector3, finish: (ok: boolean) -> ())
+function NpcService.Errand(
+	_self: any,
+	model: Model,
+	target: Vector3,
+	finish: (ok: boolean) -> (),
+	reach: number?
+)
 	local npc = byModel[model]
 	if not npc or physical[npc.Mode] or not npc.Body.Alive then
 		task.spawn(finish, false)
@@ -2703,7 +2721,7 @@ function NpcService.Errand(_self: any, model: Model, target: Vector3, finish: (o
 		task.spawn(previous, false)
 	end
 	Care.Release(world, npc)
-	npc.Errand = finish
+	npc.Errand, npc.ErrandReach = finish, reach
 	npc.Home = target
 	Brain.Enter(world, npc, "Errand", "Wander", os.clock(), 30, nil)
 end

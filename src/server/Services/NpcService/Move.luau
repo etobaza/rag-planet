@@ -5,6 +5,8 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Nav = require(ReplicatedStorage.Sandbox.Nav)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Site = require(ReplicatedStorage.Sandbox.Site)
+local Grid = require(script.Parent.Grid)
+local Space = require(script.Parent.Space)
 local Types = require(script.Parent.Types)
 
 type Npc = Types.Npc
@@ -12,6 +14,8 @@ type Npc = Types.Npc
 local Move = {}
 local random = Random.new()
 local flat = Vector3.new(1, 0, 1)
+local nearby: { Npc } = {}
+local sharing: { [string]: boolean } = { Wander = true, Follow = true, Flee = true }
 
 local function roll(): number
 	return random:NextNumber()
@@ -105,6 +109,84 @@ function Move.Held(npc: Npc): boolean
 	return type(busy) == "string" and not mobile[busy]
 end
 
+local function upright(npc: Npc, other: Npc): boolean
+	return other ~= npc and not other.Rig.Ragdolled and other.Seat == nil
+end
+
+function Move.Yield(npc: Npc, target: Vector3, speed: number): (Vector3, number)
+	local rig = npc.Rig
+	local at = rig.Root.Position
+	local way = (target - at) * flat
+	local gap = way.Magnitude
+	if gap < 1 or npc.Lod >= NpcConfig.ThinkFar then
+		return target, 1
+	end
+	local ahead = way / gap
+	local right = Vector3.new(-ahead.Z, 0, ahead.X)
+	local slowed = rig.Humanoid.WalkSpeed < speed * 0.9
+	local aim, pace, nearest = target, 1, gap - 1
+	for _, other in Grid.Near(at, Space.Reach, nearby) do
+		if not upright(npc, other) then
+			continue
+		end
+		local body = other.Rig.Root
+		local offset = body.Position - at
+		local front, side = offset:Dot(ahead), offset:Dot(right)
+		local along = body.AssemblyLinearVelocity:Dot(ahead) > speed * 0.4
+		if Space.Trails(front, side, along, other.Id < npc.Id, slowed) then
+			pace = Space.Slow
+		end
+		local step = if front < nearest then Space.Pass(front, side, along) else nil
+		if step then
+			aim, nearest = at + ahead * math.max(front, 2) + right * step, front
+		end
+	end
+	if aim ~= target and Site.Inside(at, 0) and not Move.Free(aim) then
+		aim = target
+	end
+	return Vector3.new(aim.X, target.Y, aim.Z), pace
+end
+
+function Move.Crowded(npc: Npc): boolean
+	for _, other in Grid.Near(npc.Rig.Root.Position, Space.Pause, nearby) do
+		if upright(npc, other) then
+			return true
+		end
+	end
+	return false
+end
+
+local function open(at: Vector3, x: number, z: number): Vector3?
+	local inside = Site.Inside(at, 0)
+	for _, step in { Vector3.new(x, 0, z), Vector3.new(-z, 0, x), Vector3.new(z, 0, -x) } do
+		if not inside or Move.Free(at + step) then
+			return at + step
+		end
+	end
+	return nil
+end
+
+function Move.Spread(npc: Npc, now: number)
+	local rig = npc.Rig
+	local busy = npc.Hold or rig.Root.Anchored or rig.Model:GetAttribute("Busy") ~= nil
+	if busy or npc.Goal or now - npc.Moved < 1 then
+		return
+	end
+	local at = rig.Root.Position
+	for _, other in Grid.Near(at, Space.Personal, nearby) do
+		local stays = other.State ~= "Idle" or other.Id < npc.Id
+		local body = other.Rig.Root
+		if stays and upright(npc, other) and body.AssemblyLinearVelocity.Magnitude < 1 then
+			local spot = open(at, Space.Step(at.X - body.Position.X, at.Z - body.Position.Z, npc.Id))
+			if spot then
+				npc.Moved = now
+				rig.Humanoid:MoveTo(spot)
+			end
+			return
+		end
+	end
+end
+
 function Move.To(
 	npc: Npc,
 	goal: Vector3,
@@ -119,10 +201,6 @@ function Move.To(
 	local humanoid = npc.Rig.Humanoid
 	local root = npc.Rig.Root
 	local at = root.Position
-	local wanted = Move.Speed(npc, speed)
-	if math.abs(humanoid.WalkSpeed - wanted) > 0.05 then
-		humanoid.WalkSpeed = wanted
-	end
 	local fresh = npc.Goal == nil or (npc.Goal :: Vector3 - goal).Magnitude > 1.5
 	if fresh then
 		local moved = npc.Goal ~= nil and now - npc.PathAsked < NpcConfig.PathGap
@@ -176,6 +254,13 @@ function Move.To(
 	if now - npc.GoalAt > NpcConfig.GoalGiveUp then
 		Move.Stop(npc)
 		return false
+	end
+	local wanted, pace = Move.Speed(npc, speed), 1
+	if sharing[npc.Mode] then
+		target, pace = Move.Yield(npc, target, wanted)
+	end
+	if math.abs(humanoid.WalkSpeed - wanted * pace) > 0.05 then
+		humanoid.WalkSpeed = wanted * pace
 	end
 	if humanoid.WalkToPoint ~= target or now - npc.Moved > 4 then
 		npc.Moved = now

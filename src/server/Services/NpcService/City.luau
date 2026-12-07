@@ -12,7 +12,7 @@ type Npc = Types.Npc
 
 export type Leg = { Points: { Vector3 }, Seat: CFrame?, Rest: number }
 export type Home = {
-	Leg: (at: Vector3) -> Leg?,
+	Leg: (at: Vector3, blocked: boolean) -> Leg?,
 	Away: (at: Vector3, threat: Vector3?) -> Vector3?,
 	Owner: (at: Vector3, current: Player?) -> Player?,
 }
@@ -25,16 +25,19 @@ type Walk = {
 	Active: boolean,
 	Best: number,
 	Since: number,
+	Blocked: boolean,
 	Owner: Player?,
 	Pinned: boolean,
 	Rose: number,
 	Hold: number,
+	Kick: number,
 }
 
 local City = {}
 local arrive = 3.5
 local patience = 4
 local settle = 4.5
+local handover = 0.35
 
 local function pin(walk: Walk, npc: Npc, owner: Player?)
 	for _, part in npc.Rig.Model:GetChildren() do
@@ -62,6 +65,7 @@ local function own(walk: Walk, npc: Npc, at: Vector3, now: number)
 	local want = walk.Home.Owner(at, walk.Owner)
 	if auto or want ~= walk.Owner then
 		pin(walk, npc, want)
+		walk.Kick = now + handover
 	end
 end
 
@@ -116,7 +120,7 @@ local function steer(world: Types.World, walk: Walk, npc: Npc, now: number, rout
 		elseif gap < walk.Best - 0.5 then
 			walk.Best, walk.Since = gap, now
 		elseif now - walk.Since > patience then
-			walk.Points, walk.Seat, walk.Rest = {}, nil, 0
+			walk.Points, walk.Seat, walk.Rest, walk.Blocked = {}, nil, 0, true
 			point = nil
 		end
 	end
@@ -125,12 +129,13 @@ local function steer(world: Types.World, walk: Walk, npc: Npc, now: number, rout
 		if seat and walk.Index > #walk.Points then
 			sit(world, walk, npc, seat, now)
 			return
-		elseif walk.Rest > 0 and walk.Index > #walk.Points then
+		elseif walk.Rest > 0 and walk.Index > #walk.Points and not Move.Crowded(npc) then
 			Brain.Idle(world, npc, now, walk.Rest)
 			walk.Rest = 0
 			return
 		end
-		local leg = walk.Home.Leg(at)
+		local leg = walk.Home.Leg(at, walk.Blocked)
+		walk.Blocked = false
 		if not leg or #leg.Points == 0 then
 			Brain.Idle(world, npc, now, 2)
 			return
@@ -145,12 +150,17 @@ local function steer(world: Types.World, walk: Walk, npc: Npc, now: number, rout
 		npc.Home, npc.Path = nil, nil
 		local humanoid = rig.Humanoid
 		local speed = Move.Speed(npc, NpcConfig.WalkSpeed)
-		if math.abs(humanoid.WalkSpeed - speed) > 0.05 then
-			humanoid.WalkSpeed = speed
+		local aim, pace = Move.Yield(npc, point, speed)
+		if math.abs(humanoid.WalkSpeed - speed * pace) > 0.05 then
+			humanoid.WalkSpeed = speed * pace
 		end
-		if humanoid.WalkToPoint ~= point or now - npc.Moved > 4 then
+		local kicked = walk.Kick > 0 and now >= walk.Kick
+		if kicked or humanoid.WalkToPoint ~= aim or now - npc.Moved > 4 then
 			npc.Moved = now
-			humanoid:MoveTo(point)
+			humanoid:MoveTo(if kicked then aim + Vector3.yAxis * 0.1 else aim)
+		end
+		if kicked then
+			walk.Kick = 0
 		end
 		npc.Goal, npc.Stuck = point, 0
 	end
@@ -184,12 +194,17 @@ function City.Extend(
 			Active = false,
 			Best = math.huge,
 			Since = 0,
+			Blocked = false,
 			Owner = nil,
 			Pinned = false,
 			Rose = 0,
 			Hold = 0,
+			Kick = 0,
 		}
 		walks[npc] = walk
+		if npc.State == "Idle" then
+			npc.Until, npc.Think = 0, 0
+		end
 		npc.CityAway = function(at: Vector3, threat: Vector3?): Vector3?
 			walk.Points, walk.Index, walk.Seat, walk.Rest = {}, 1, nil, 0
 			return home.Away(at, threat)

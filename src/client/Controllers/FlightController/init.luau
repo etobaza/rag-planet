@@ -111,6 +111,11 @@ function FlightController.Pedestrian(_self: any, at: Vector3)
 	end
 end
 
+function FlightController.Folk(_self: any): any
+	local scene = street
+	return if scene then CityScene.Folk(scene) else nil
+end
+
 function FlightController.GetGrit(_self: any): number
 	return grit()
 end

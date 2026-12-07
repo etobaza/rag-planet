@@ -580,6 +580,30 @@ local function chassisPart(row: Vehicles.Row, origin: CFrame, paint: Color3, mod
 	return chassis
 end
 
+local function guard(vehicle: Vehicle, origin: CFrame)
+	local grips = vehicle.Row.HandGrips
+	if not grips then
+		return
+	end
+	local left, right = vector(grips[1]), vector(grips[2])
+	local bar = part(
+		"Guard",
+		Enum.PartType.Block,
+		Vector3.new((right - left).Magnitude + 0.3, 0.5, 0.5),
+		origin * CFrame.new((left + right) / 2),
+		vehicle.Model
+	)
+	bar.Transparency = 1
+	bar.CanCollide = false
+	bar.CanQuery = false
+	bar.CastShadow = false
+	bar.Massless = true
+	bar.CollisionGroup = Build.BodyGroup
+	weld(vehicle.Chassis, bar)
+	table.insert(vehicle.Physical, bar)
+	vehicle.Guard = bar
+end
+
 local function extras(vehicle: Vehicle, origin: CFrame)
 	local row = vehicle.Row
 	local chassis = vehicle.Chassis
@@ -599,6 +623,7 @@ local function extras(vehicle: Vehicle, origin: CFrame)
 		align.MaxTorque = row.Mass * 900
 		align.Responsiveness = 30
 		align.Parent = chassis
+		guard(vehicle, origin)
 	end
 	if row.Tracked or row.Upright then
 		local center = attach(chassis, "Center", chassis.CFrame)
@@ -683,6 +708,7 @@ function Build.Create(
 		Strikes = 0,
 		EmptySince = os.clock(),
 		Frozen = false,
+		Woke = 0,
 		Contacts = {},
 		Fired = 0,
 		Yaw = 0,

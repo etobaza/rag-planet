@@ -843,6 +843,22 @@ local function grounds(pen: Pen)
 	end
 end
 
+local function crossed(cell: Ground.Cell, side: number, at: number, margin: number): boolean
+	local after, before = (side + 1) % 4, (side + 3) % 4
+	for index = 1, 2 do
+		local corner = side * 2 + index
+		local joined = if index == 1 then cell.Class[after + 1] else cell.Class[before + 1]
+		if joined < 2 and cell.Beyond[corner] >= 2 then
+			local middle = cell.Size / 2 - cell.Reach[corner] - cell.Stride[corner] / 2
+			local away = math.abs(at - (if index == 1 then middle else -middle))
+			if away < cell.Stride[corner] / 2 + margin then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function parked(pen: Pen, side: number)
 	local cell = pen.Cell
 	local lane = Ground.Parking(cell.Class[side + 1], side)
@@ -854,7 +870,8 @@ local function parked(pen: Pen, side: number)
 	for slot = 0, (to - from - 16) // 6.2 do
 		local at = from + 8 + slot * 6.2 + 2.3
 		local roll = noise(cell.X * 8 + side, cell.Z * 64 + slot, cell.Seed + 143)
-		if roll < Ground.Parked[cell.District] and not Ground.Driven(cell, side, at, 4) then
+		local taken = Ground.Driven(cell, side, at, 4) or crossed(cell, side, at, 4)
+		if roll < Ground.Parked[cell.District] and not taken then
 			put(
 				pen,
 				cars[math.floor(roll * 500) % #cars + 1],

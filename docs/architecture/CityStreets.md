@@ -19,8 +19,8 @@
 - Only trees and café furniture turn off the street grid: trees take one of 16 headings, café sets sway, and their far boxes turn with them. Everything else stands square to its kerb, path or wall.
 - Placements are settled per cell after every rule has run. A prop is dropped if its footprint, measured separately below and above 2.4 m, overlaps one already kept or leaves the cell. Fixed furniture is kept first, then café furniture, then trees.
 - A tree crown stays 1.7 m clear of every tower wall, its own cell's or a neighbour's, more than any facade attachment sticks out.
-- Parking and service yards lie at road level, kerbed on every side but one, so a vehicle drives in without a step. Landmark drives use the same driveway rule. Along an alley the whole shared edge is open. On a street the sidewalk is cut by a 7 m driveway, in line with the lot's aisle where the aisle ends at that street; a lot prefers its lowest-class street. A yard with no street or alley beside it becomes a garden or paving instead.
-- A parking lot repeats rows of 3.6 m by 7 m stalls and aisles of at least 8 m across its whole depth. About half of the stalls and of the kerbside parking slots hold a parked car, chosen per cell. Kerb furniture, parked cars and tree pits keep out of driveways.
+- Parking and service yards lie at road level, kerbed on every side but one, for a step-free way in. Landmark drives and playground gates follow this too. Along an alley the whole shared edge is open. On a street the sidewalk is cut by a 7 m driveway, in line with the lot's aisle where the aisle ends at that street; a lot prefers its lowest-class street. A yard beside neither becomes a garden or paving.
+- A parking lot repeats rows of 3.6 m by 7 m stalls and aisles of at least 8 m across its whole depth. About half of the stalls and of the kerbside parking slots hold a parked car, chosen per cell. Kerb furniture, parked cars and tree pits keep out of driveways, and cars off T-junction crossings.
 - Where a street turns a corner instead of meeting another street, its lanes end without a stop line or a crossing.
 - Park paths follow the cell centre lines and are switched per shared edge, so they always join across cells without forming a lattice. Benches, lamps and bins stand beside a path and face it.
 - A tower never leaves its cell, so the server's cell trace still finds every tower. Tower size, height and position come only from the shared layout.
@@ -53,4 +53,4 @@
 - Furniture is not drawn beyond the near reach, so distant streets are bare; nor are driveways in the far ground.
 - A lot that opens onto an alley has its alley-side stalls entered straight from the alley, with one 7 m gap in that row leading to the aisle.
 - The pool fills at a fixed clone rate, so far forms show for a few seconds on arriving somewhere new.
-- Moving cars are in [Traffic](Traffic.md), pedestrians in [City folk](CityFolk.md).
+- Moving cars are in [Traffic](Traffic.md), pedestrians in [City crowd](CityCrowd.md).

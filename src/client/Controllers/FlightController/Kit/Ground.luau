@@ -18,6 +18,13 @@ local Ground = {
 	Bed = -49,
 	Rail = 0.35,
 	Brim = 1,
+	Gate = 8,
+	Gates = table.freeze({
+		table.freeze({ -523, -477, -427 }),
+		table.freeze({ 1240, 1193, 1143 }),
+		table.freeze({ -458, -495 }),
+		table.freeze({ 1241 }),
+	}),
 	Materials = table.freeze({
 		"Asphalt",
 		"Asphalt",
@@ -836,7 +843,26 @@ function Ground.Gaps(cell: Cell, side: number): { number }
 	return list
 end
 
+local function gates(cell: Cell, side: number): { number }
+	local list: { number } = {}
+	if cell.Walk[side + 1] <= 0 then
+		return list
+	end
+	local middle = (if side % 2 == 0 then cell.X else cell.Z) * cell.Size
+	local sign = if side == 1 or side == 2 then -1 else 1
+	for _, gate in Ground.Gates[side + 1] do
+		local at = (gate - middle) * sign
+		if math.abs(at) < cell.Size / 2 then
+			table.move({ at - Ground.Gate / 2, at + Ground.Gate / 2 }, 1, 2, #list + 1, list)
+		end
+	end
+	return list
+end
+
 function Ground.Drives(cell: Cell, side: number): { number }
+	if cell.Clear then
+		return gates(cell, side)
+	end
 	local list: { number } = {}
 	if cell.Landmark > 0 then
 		local found = openings(cell, side, Landmarks.Vehicle)

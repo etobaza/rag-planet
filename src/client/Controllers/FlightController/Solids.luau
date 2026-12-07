@@ -57,8 +57,8 @@ function Solids.Origin(x: number, z: number): CFrame
 	return CFrame.new(x * cell * s, Planet.RenderHeight, z * cell * s)
 end
 
-function Solids.Ground(lot: Layout.Site, origin: CFrame, emit: Emit)
-	local rects = Footing.Slabs(lot, Site.Pits(lot.X, lot.Z))
+function Solids.Ground(lot: Layout.Site, origin: CFrame, emit: Emit, cut: { number }?)
+	local rects = Footing.Slabs(lot, cut or Site.Pits(lot.X, lot.Z))
 	for at = 1, #rects, 6 do
 		local x0, z0, x1, z1, top, deep =
 			rects[at], rects[at + 1], rects[at + 2], rects[at + 3], rects[at + 4], rects[at + 5]

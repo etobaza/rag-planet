@@ -10,6 +10,7 @@ local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
 local Impacts = require(script.Parent.Impacts)
+local Loose = require(script.Parent.Loose)
 local Seating = require(script.Parent.Seating)
 local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
 local Types = require(script.Parent.Types)
@@ -24,18 +25,6 @@ local damage = Vehicles.Damage
 local charcoal = Color3.fromRGB(34, 32, 30)
 local random = Random.new()
 local blastScale = 40 / 14
-
-local function owner(vehicle: Vehicle, player: Player?)
-	for _, item in vehicle.Physical do
-		if not item.Anchored then
-			pcall(item.SetNetworkOwner, item, player)
-		end
-	end
-end
-
-function Wreck.Owner(vehicle: Vehicle, player: Player?)
-	owner(vehicle, player)
-end
 
 local function hide(panel: Panel)
 	local parts: { Instance } = panel.Part:GetDescendants()
@@ -129,7 +118,14 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	end
 	local culprit = by or vehicle.Driver or vehicle.LastDriver
 	Seating.Clear(context, vehicle, launcher(vehicle, center))
-	owner(vehicle, if Site.Inside(chassis.Position, 0) then nil else vehicle.Driver or vehicle.Coast)
+	local holder = vehicle.Driver or vehicle.Coast or Loose.Holder(vehicle)
+	if Site.Inside(chassis.Position, 0) then
+		holder = nil
+	elseif holder then
+		vehicle.Loose = math.max(vehicle.Loose or 0, vehicle.WreckedAt + Vehicles.Loose.Wake)
+	end
+	Loose.Own(vehicle, holder)
+	Loose.Topple(vehicle)
 	Drive.Park(vehicle.Rig, row)
 	for _, panel in vehicle.Panels do
 		Wreck.Detach(context, vehicle, panel, 26)
@@ -154,12 +150,11 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	fx:Emit(Wire.Fire, center, Vector3.yAxis, 12)
 	fx:Emit(Wire.Smoke, center, Vector3.yAxis, 16)
 	local mass = chassis.AssemblyMass
-	chassis:ApplyImpulse(Vector3.yAxis * mass * (if blast[1] > 0 then 30 else 8))
-	chassis:ApplyAngularImpulse(
-		Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.3, 0.3), random:NextNumber(-1, 1))
-			* mass
-			* chassis.Size.Magnitude
-			* 0.6
+	local skew = Vector3.new(random:NextNumber(-0.15, 0.15), 0, random:NextNumber(-0.15, 0.15))
+	Loose.Push(
+		vehicle,
+		Vector3.yAxis * mass * (if blast[1] > 0 then 30 else 8),
+		chassis.CFrame * (chassis.Size * skew)
 	)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -209,9 +204,7 @@ function Wreck.Repair(vehicle: Vehicle)
 	for _, prompt in vehicle.Prompts do
 		prompt.Enabled = true
 	end
-	if vehicle.Rig.Align then
-		vehicle.Rig.Align.Enabled = true
-	end
+	Loose.Righten(vehicle)
 	table.clear(vehicle.Contacts)
 end
 

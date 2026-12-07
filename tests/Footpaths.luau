@@ -15,7 +15,13 @@ end
 
 local furnished = Footpaths.Book(describe, true, 4096)
 local bare = Footpaths.Book(describe, false, 4096)
+local roll: any = {
+	NextNumber = function()
+		return 0.5
+	end,
+}
 local stats = { Nodes = 0, Cells = 0, Crossings = 0, Missed = 0, Seats = 0, Ports = 0, Dead = 0 }
+local lanes = { Length = 0, Apart = 0 }
 
 local function fail(cell: Ground.Cell, message: string)
 	error(`[defect] FlightController/Footpaths.luau: {message} in cell {cell.X}/{cell.Z} ({cell.Kind})`, 0)
@@ -31,11 +37,15 @@ local function check(book: Footpaths.Book, x: number, z: number)
 	local tower = cell.Tower
 	local towerRect = if tower then { tower[1], tower[3], tower[2], tower[4] } else nil
 	local boxes: { { number } } = {}
+	local cars: { { number } } = {}
 	if book.Furnished then
 		Street.Visit(cell, function(name, px, _py, pz, facing, sway)
 			local a, b, c, d = Street.Bounds(name, px, pz, facing, sway)
 			if a < c and b < d then
 				table.insert(boxes, { a, b, c, d })
+				if string.find(name, "^Car") then
+					table.insert(cars, { a, b, c, d })
+				end
 			end
 		end)
 	end
@@ -61,6 +71,41 @@ local function check(book: Footpaths.Book, x: number, z: number)
 			end
 		end
 	end
+	local function kept(node: Footpaths.Node, link: Footpaths.Link)
+		local other, target = Footpaths.Resolve(book, paths, link, true)
+		if not other or not target or link.Kind == Footpaths.Sit then
+			return
+		end
+		local fx: number?, fz: number? = nil, nil
+		local crossing = link.Kind == Footpaths.Cross
+		Footpaths.Trace(paths, node, link, other, target, Footpaths.Breadth, function(to, lx, _y, lz)
+			local px, pz = lx + (to.X - x) * size, lz + (to.Z - z) * size
+			if fx and fz then
+				for t = 0, 1, 0.1 do
+					local sx, sz = fx + (px - fx) * t, fz + (pz - fz) * t
+					if math.abs(sx) > reach or math.abs(sz) > reach then
+						continue
+					elseif not crossing then
+						clearOf(sx, sz, -0.15, "a walker keeping right")
+					end
+					for _, car in if crossing then cars else {} do
+						if inside(car, sx, sz, 0.3) then
+							fail(cell, "a parked car blocks a crossing")
+						end
+					end
+				end
+			end
+			fx, fz = px, pz
+		end)
+		if link.Kind == Footpaths.Walk and link.To then
+			local dx, dz = target.X - node.X, target.Z - node.Z
+			local ax, az = Footpaths.Aside(node, dx, dz, 0.5)
+			local bx, bz = Footpaths.Aside(node, -dx, -dz, 0.5)
+			local length = math.sqrt(dx * dx + dz * dz)
+			lanes.Length += length
+			lanes.Apart += if (ax - bx) ^ 2 + (az - bz) ^ 2 > 0.95 ^ 2 then length else 0
+		end
+	end
 	stats.Cells += 1
 	for _, node in paths.Nodes do
 		stats.Nodes += 1
@@ -72,6 +117,10 @@ local function check(book: Footpaths.Book, x: number, z: number)
 			if #node.Links == 0 and book.Furnished then
 				continue
 			end
+			local _, out = Footpaths.Choose(book, paths, node, nil, roll, false, true)
+			if not out then
+				fail(cell, "nobody can leave a bench")
+			end
 		end
 		clearOf(node.X, node.Z, 0, "a node")
 		if node.Kind ~= Footpaths.Seat and node.Y == 0 and not raised(node.X, node.Z) then
@@ -81,6 +130,7 @@ local function check(book: Footpaths.Book, x: number, z: number)
 			stats.Dead += 1
 		end
 		for _, link in node.Links do
+			kept(node, link)
 			local points = table.clone(link.Bend or {})
 			if link.To then
 				local target = link.To :: Footpaths.Node
@@ -120,6 +170,34 @@ local function check(book: Footpaths.Book, x: number, z: number)
 	end
 end
 
+local function back()
+	local paths = Footpaths.Cell(furnished, 0, 12)
+	for _, node in paths.Nodes do
+		for _, link in node.Links do
+			local came = link.To
+			if came and #node.Links > 1 then
+				local _, target = Footpaths.Choose(
+					furnished,
+					paths,
+					node,
+					came,
+					roll,
+					true,
+					true,
+					function(_, spot)
+						return spot == came
+					end
+				)
+				assert(
+					target == came,
+					"[defect] FlightController/Footpaths.luau: a walker with no other way on will not turn back"
+				)
+			end
+		end
+	end
+end
+back()
+
 local started = os.clock()
 for x = -36, 36, 3 do
 	for z = -40, 40, 3 do
@@ -138,6 +216,12 @@ local bareTime = (os.clock() - started) / (stats.Cells - cells)
 assert(
 	stats.Missed <= stats.Crossings * 0.02,
 	`[defect] FlightController/Footpaths.luau: {stats.Missed} of {stats.Crossings} crossings lead nowhere`
+)
+assert(
+	lanes.Apart >= lanes.Length * 0.97,
+	`[defect] FlightController/Footpaths.luau: walkers meet head on along {math.round(
+		100 - lanes.Apart / lanes.Length * 100
+	)}% of the sidewalks`
 )
 print(
 	`footpaths: {stats.Cells} cells, {stats.Nodes} nodes, {stats.Seats} seats, {stats.Crossings} crossings ({stats.Missed} unmatched), {stats.Dead} dead ends, {math.round(

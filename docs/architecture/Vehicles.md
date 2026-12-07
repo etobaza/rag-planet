@@ -19,7 +19,7 @@
 ## Invariants
 
 - A hub's local X follows the tire axle; its cylindrical constraint slides along the mount's suspension axis, and steering rotates the mount around it.
-- Suspension uses springs when enabled. Bicycle and scooter use a rigid fork whose axle mount and fork joint share a raked steering axis through the hub; bikes stay upright with an align constraint, tracked vehicles turn with yaw torque.
+- Suspension uses springs when enabled. Bicycle and scooter use a rigid fork whose axle mount and fork joint share a raked steering axis through the hub; bikes stand by an align constraint (`Upright`), tracked vehicles turn with yaw torque.
 - The car and truck's optional `Steering` mesh is centred on the handwheel pivot; nearby clients turn it from the front axle angle.
 - Sedan and monster truck seat two in front (the sedan's rear bench is trim); the rest seat one.
 - Road door meshes carry `Frame` and `Glass` children; the fixed `Glass` mesh holds the front and rear windows.
@@ -34,7 +34,8 @@
 - The driver's client owns and simulates the vehicle; the server checks speed and jumps every 0.1 s, takes it back after repeated breaches and re-asserts ownership.
 - Exits: the server picks a spot (`Seating.Exit`: seat side, other side, behind, front, 2 studs past the bounding box, on raycast ground with room for a character; else the roof), pivots there and cues the owner (`Exit`), whose client applies it once `SeatPart` is nil (else it snaps back).
 - `Drive.Park` brakes every wheel and zeroes yaw torque and grip after its last `Apply` (left set, they spin a parked vehicle). The driver's client parks on leaving too, as its motor settings never reach the server. Takeoff waits until it is out of the seat, or flight lifts the vehicle.
-- A left vehicle coasts: its last driver's client, which has the city's ground, keeps it for `Timing.Coast` while that player is walking or in low flight within `CoastReach`. Then the server takes it, or anchors it at zero speed where it has no ground (outside the playground) until its removal timeout. A vehicle wrecked there stays with the client too.
+- A left vehicle coasts: its last driver's client, which has the city's ground, keeps it for `Timing.Coast` while that player is walking or in low flight within `CoastReach`. Once it rests (or `Loose.Tumble` later) the server takes it, or anchors it where it has no ground (outside the playground). A hit, blast or oncoming vehicle wakes an anchored one (`Loose.Release`), lent to the hitter or nearest walker.
+- `VehicleService/Loose.luau`: a bike that crashes, is hit or is left at speed loses `Upright` and falls on its invisible `Guard` bar, which collides only while fallen; mounting rights it. Server impulses on a client-owned vehicle go through `VehiclePush`.
 - A pad refills only once its spawn box is empty.
 - The server decides rams, crushes, crash damage and wrecks from replicated motion; players are knocked (`SandboxKnock`), dummies hurt via `NpcService:Hit`.
 - Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.

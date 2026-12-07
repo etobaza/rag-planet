@@ -9,6 +9,7 @@ local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Build = require(script.Parent.Build)
 local Impacts = require(script.Parent.Impacts)
 local Lanes = require(script.Parent.Lanes)
+local Loose = require(script.Parent.Loose)
 local Seating = require(script.Parent.Seating)
 local Types = require(script.Parent.Types)
 
@@ -104,9 +105,7 @@ function Ai.Wipeout(context: Context, vehicle: Vehicle, now: number)
 		Impacts.Say(model, "Crash")
 		Seating.Release(context, vehicle, model, velocity * 0.9 + Vector3.yAxis * 14)
 	end
-	if vehicle.Rig.Align then
-		vehicle.Rig.Align.Enabled = false
-	end
+	Loose.Topple(vehicle)
 	Drive.Park(vehicle.Rig, vehicle.Row)
 end
 
@@ -151,8 +150,8 @@ local function remount(context: Context, vehicle: Vehicle, now: number)
 			state.CrashedAt = now - rider.Retry * 0.8
 		end
 	end
-	if state.CrashedAt == 0 and vehicle.Rig.Align then
-		vehicle.Rig.Align.Enabled = true
+	if state.CrashedAt == 0 then
+		Loose.Righten(vehicle)
 	end
 end
 

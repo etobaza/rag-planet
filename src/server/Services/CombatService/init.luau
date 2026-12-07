@@ -429,6 +429,23 @@ local function tear(player: Player, part: Instance)
 	end
 end
 
+function CombatService.Land(
+	_self: any,
+	player: Player,
+	part: BasePart,
+	point: Vector3,
+	direction: Vector3,
+	count: number
+)
+	local fighter = fighters[player]
+	local tool = fighter and fighter.Tool
+	if tool then
+		for _ = 1, math.min(count, tool.Pellets) do
+			hit(player, tool.Id, part, point, direction)
+		end
+	end
+end
+
 function CombatService.Topple(_self: any, player: Player, seconds: number)
 	local fighter = fighters[player]
 	local rig = fighter and fighter.Rig

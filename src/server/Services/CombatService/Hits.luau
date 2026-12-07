@@ -110,6 +110,8 @@ function Hits.Prop(
 		target:SetAttribute("HitBy", if by then by.UserId else nil)
 		target:SetAttribute("HitKind", kind)
 	end
+	local vehicles = context.Services.VehicleService
+	local woken = vehicles:Wake(part, by)
 	if not part:CanSetNetworkOwnership() then
 		local playground = context.Services.PlaygroundService
 		if
@@ -132,6 +134,8 @@ function Hits.Prop(
 	local owner = part:GetNetworkOwner()
 	if owner == nil then
 		part:ApplyImpulseAtPosition(push, point)
+	elseif (owner ~= by or woken or kind == Body.Blast) and vehicles:Find(part) then
+		Packets.VehiclePush:FireClient(owner, part, push, part.CFrame:PointToObjectSpace(point))
 	elseif owner ~= by then
 		Packets.SandboxPush:FireClient(owner, part, push)
 	end
@@ -221,10 +225,16 @@ end
 
 type Group = { Npc: Model?, Victim: Player?, Parts: { BasePart }, Near: BasePart, Distance: number }
 
-local function grouped(context: Types.Context, center: Vector3, radius: number): { [Instance]: Group }
-	local npcs = context.Services.NpcService
+local function grouped(
+	context: Types.Context,
+	center: Vector3,
+	radius: number,
+	by: Player?
+): { [Instance]: Group }
+	local npcs, vehicles = context.Services.NpcService, context.Services.VehicleService
 	local groups: { [Instance]: Group } = {}
 	for _, part in workspace:GetPartBoundsInRadius(center, radius, overlap) do
+		vehicles:Wake(part, by)
 		local npc: Model? = npcs:Find(part)
 		local victim = if npc then nil else Hits.Victim(part)
 		local owner: Instance = npc
@@ -332,7 +342,8 @@ function Hits.Explode(
 	if street then
 		street:Blast(center, radius, by)
 	end
-	for _, group in grouped(context, center, radius) do
+	services.CityFolkService:Blast(center, radius, kind, damage, impulse, by, cap)
+	for _, group in grouped(context, center, radius, by) do
 		local shade = if blocked(center, group) then 0.3 else 1
 		local near = group.Near
 		local amount = Combat.BlastDamage(damage, group.Distance, radius, false) * shade

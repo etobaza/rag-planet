@@ -2,9 +2,9 @@
 
 ## Owns
 
-- `src/shared/Sandbox/Layout.luau`: every zone on the park in site-local studs (toys, hazards, pools, pits, structures, props, breakables), the occupancy and edge checks, open-lawn spawn and wander points, rider lanes, lawn tiling and `Sunken()` hole rectangles; tested by `tests/PlaygroundLayout.luau`.
+- `src/shared/Sandbox/Layout.luau`: every zone on the park in site-local studs (toys, hazards, pools, pits, structures, props, breakables), the occupancy and edge checks, open-lawn spawn and wander points, rider lanes, lawn tiling and `Sunken()` hole rectangles(`tests/PlaygroundLayout.luau`).
 - `src/shared/Sandbox/Surfaces.luau`: physical properties and materials per surface (grass, wood, dirt, concrete, tile, sand, rock, metal, ice, rubber, goo, honey, slide, foam, glass).
-- `src/server/Services/PlaygroundService`: `init.luau` (gravity, base, zone builds, one job scheduler, `Reset`, spots, areas, graves, signals); `Base` (lawn tiles cut around sunken zones, rim); `Structures` (static pieces, seats, boards, pads, paddock gate); `Stray` (a dummy wanders into a hazard every 70-140 s).
+- `src/server/Services/PlaygroundService`: `init.luau` (gravity, base, zone builds, one job scheduler, `Reset`, spots, areas, graves, signals); `Base` (lawn tiles, border ramps); `Structures` (static pieces, seats, boards, pads, paddock gate); `Stray` (a dummy wanders into a hazard every 70-140 s).
 - Shared helpers there: `Shape` (stand-in parts, kit spawn, markers, prompts), `Motion` (moving-part groups, the mixer's constraint drive, rail wheels), `Controls` (button and lever posts), `Crowd` (body queries, launches, hurts, player knocks, captions, fetching a dummy, straps, limb leases, flight bests), `Jobs`, `Sfx`.
 - `Toys/` (one module per machine), `Hazards/` (`Bed` runtime, `Water` swim and drown, `Stages` pure timings tested by `tests/PlaygroundHazards.luau`) and `Props/` (loose props, explosive barrels, trees; breakable buildings and debris are in [Breakables.md](Breakables.md)).
 - `src/client/Controllers/PlaygroundController`: `Captions` (4 pooled caption billboards, nearest first), `Readouts` (`Score` plates, crane beam `Number` stencils), `Smoulder` (pooled smoke, fire and fuse plumes).
@@ -14,8 +14,8 @@
 ## Outside the code
 
 - Kit models come from [PlaygroundKit.md](PlaygroundKit.md); until a model is synced its module builds a part stand-in with the same part names, moving-part attributes and markers.
-- Pool surfaces are transparent parts tagged `SandboxLiquid`. Server basin volumes still govern swimming, drowning, rescues, and shock propagation.
-- Models tagged `SandboxCaption` carry `Caption` and `CaptionAt` (server time); clients float the line over the model briefly.
+- Pool surfaces are transparent parts tagged `SandboxLiquid`. Server basin volumes govern swimming, drowning, rescues and shocks.
+- Models tagged `SandboxCaption` carry `Caption` and `CaptionAt` (server time); clients float the line briefly.
 - Other tags: `SandboxBoard` (`Board`), `SandboxShowcase` (`DisplayStand`s at the plaza's `Stand` markers), `SandboxHeadstone` (`Name`, `Epitaph`).
 - Character attributes `Hazard`, `HazardSlow` and `HazardSink` while a player stands in a bed; dummy attributes `Busy` (Errand, Strapped, Hazard, Fight, Rise...), `Hazard`, `HazardStage`, `Thrash`, `Char`, `Acid`, `Xray`, `Paint`, and `Dissolved` on parts.
 - Model attributes clients may show: `Score` (target board), `Number` (crane beam), `Wrecked`, `Smoking`, `Explosive`.
@@ -30,13 +30,14 @@
 - Machines knock players down or bounce them but never damage them; only lava (8/s) and acid (4/s) surfaces hurt players.
 - Idle machines run no jobs: work starts from a prompt, a sensor touch or an attribute change and stops when done; active jobs tick at 10 Hz or less with capped body counts.
 - Machine parts move by server-timed tracks that clients play; see [MachineMotion.md](MachineMotion.md).
-- Cannon recoil follows a bounded weld stroke. It releases riders ahead of the bore and suppresses collisions with the cannon itself until they are clear.
+- Cannon recoil follows a bounded weld stroke. It releases riders ahead of the bore, uncollidable with the cannon until clear.
 - Rocket riders carry the `RocketRiding` character attribute from boarding to release; camera and on-foot controls leave their orientation to the server-owned flight assembly.
 - The rocket, gantry and deck scale together; the harness fits the character at original size and the launch button sits on the deck.
 - The slingshot launches on an early release or a full draw; a separate overstretch prompt keeps the snapped-band stunt.
-- The tower slide and the dive tower use climb markers and fitted TrussParts along the visible ladder. A slide launch requires motion in the direction of the chute and a body inside the lip. The dive board uses bounded flex and projects the launch into the nearest reachable pool along its facing.
-- The elevator keeps cabin collision through its full stroke. Cabin parts weld to the car root and door leaves slide on welds to it. Riders weld to an invisible `Harness` part with its own rig replaying the car's track, never to the visible floor, so a displaced rider cannot drag the cabin floor. Doors close before ascent and reopen at ground. Cable cuts start from the current height and velocity, and a rider's stand height is measured from their rig before harnessing.
-- Zones never overlap and stay 8 studs inside the rim. `Layout.Sunken()` defines the cuts for the server lawn, walking slabs and far pit lining. Both city ground meshes stop at the playground boundary so the persistent playground lawn renders alone. A hole's `Depth` must match its pit floor.
+- The tower slide and the dive tower use climb markers and fitted TrussParts along the visible ladder. A slide launch needs motion along the chute and a body inside the lip. The dive board uses bounded flex and projects the launch into the nearest reachable pool along its facing.
+- The elevator keeps cabin collision through its full stroke. Cabin parts weld to the car root and door leaves slide on welds to it. Riders weld to an invisible `Harness` part replaying the car's track, never to the floor, which a displaced rider could drag. Doors close before ascent and reopen at ground. Cable cuts start from the current height and velocity, and a rider's stand height is measured from their rig before harnessing.
+- The border is a lipless ramp (`Sandbox.Ramp`) down to road level, for vehicles. `Ground.Gates` cuts sidewalk driveways where no zone blocks the lawn behind; `tests/Pits.luau` checks both.
+- Zones never overlap and stay 8 studs inside the border. `Layout.Sunken()` defines the cuts for the server lawn, walking slabs and far pit lining. Both city ground meshes stop at the playground boundary so the persistent playground lawn renders alone. A hole's `Depth` must match its pit floor.
 - The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and seen only where that is not drawn. `tests/Pits.luau` checks cuts, slabs and lining.
 - Toys damage breakables by lowering a model's `Health` attribute or through `Props.Damage`; kit `Collision` boxes carry the `Breakable` watch too, since hits land on them.
 - Car wash dummies ride a `WashSled` Glide track through its stations; the `Mouth` sensor boards thrown-in dummies and starts the belt for players and vehicles.
@@ -52,7 +53,7 @@
 
 ## Known limitations
 
-- The scaffold still stages dummies directly at height. The dive board may create a volunteer on the upper deck when a player uses the upper control.
-- The kennel dog and paddock animals belong to the animal system; the park only opens gates and fires signals.
+- The scaffold stages dummies directly at height. The dive board's upper control may create a volunteer up there.
+- The animal system owns the kennel dog and paddock animals; the park only opens gates and fires signals.
 - Quicksand welds a ragdolled victim's limbs to its anchored torso, so their `Thrash` flail clip cannot show; only the server's dig puffs do.
 - Explosive barrels show a fuse plume only once damaged below the highest `Health` this client saw; there is no idle glow.

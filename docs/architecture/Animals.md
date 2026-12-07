@@ -28,6 +28,8 @@
 - Nothing has a Humanoid or physics body except the client collider.
 - Meals follow the shared order in `Animals.BiteOrder` with `NpcService:Hit` (`Tear` per limb, `Crush` finale); grabbing the victim (its `Mode` turning `Held`) frees it at once and reports `AnimalRescue` and `Rescue`; a fed dummy reports `Feed` to its last holder.
 - Players are knocked through `SandboxKnock` only when they opted in; damage comes from a 15 HP burst budget and never takes them below 1 HP.
+- A dummy kneels only by a pet it can reach. The pet stands facing its visitor (`Wait`, then `Petted`, both timed); danger, a player's command or a visitor that stops coming frees it.
+- The kneeling dummy rechecks its reach every think through the target function passed to `NpcService:Emote`, and stands up once that returns nil.
 - Event animals are client puppets on the events' seeded paths (`AnimalController:Puppet` through `EventController/Figures`); the events' server rules stay theirs.
 
 ## Common changes

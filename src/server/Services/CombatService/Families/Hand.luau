@@ -30,7 +30,15 @@ local function direction(raw: Vector3, origin: BasePart): Vector3
 	return (flat.Unit + Vector3.yAxis * shoveLift).Unit
 end
 
-local function shoveProp(player: Player, part: BasePart, point: Vector3, push: Vector3)
+local function shoveProp(
+	context: Types.Context,
+	player: Player,
+	part: BasePart,
+	point: Vector3,
+	push: Vector3
+)
+	local vehicles = context.Services.VehicleService
+	local woken = vehicles:Wake(part, player)
 	if not part:IsDescendantOf(workspace) or not part:CanSetNetworkOwnership() then
 		return
 	end
@@ -38,6 +46,8 @@ local function shoveProp(player: Player, part: BasePart, point: Vector3, push: V
 	local owner = part:GetNetworkOwner()
 	if owner == nil then
 		part:ApplyImpulseAtPosition(impulse, point)
+	elseif (owner ~= player or woken) and vehicles:Find(part) then
+		Packets.VehiclePush:FireClient(owner, part, impulse, part.CFrame:PointToObjectSpace(point))
 	elseif owner ~= player then
 		Packets.SandboxPush:FireClient(owner, part, impulse)
 	end
@@ -98,7 +108,7 @@ function Hand.Hit(
 		)
 		return
 	end
-	shoveProp(player, part, point, push)
+	shoveProp(context, player, part, point, push)
 end
 
 function Hand.Tear(context: Types.Context, player: Player, part: Instance)

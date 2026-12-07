@@ -158,13 +158,31 @@ local function obeys(npc: Npc, player: Player, order: string, intent: Talk.Inten
 	return random:NextNumber() < chance
 end
 
-local function emote(world: World, npc: Npc, pose: string, seconds: number, now: number)
+local function emote(
+	world: World,
+	npc: Npc,
+	pose: string,
+	seconds: number,
+	now: number,
+	target: (() -> Vector3?)?
+)
 	Move.Stop(npc)
-	npc.Emote, npc.EmoteUntil = pose, now + seconds
+	npc.Emote, npc.EmoteUntil, npc.EmoteTarget = pose, now + seconds, target
 	Brain.Enter(world, npc, "Emote", "Idle", now, seconds, pose)
 end
 
 Orders.Emote = emote
+
+local function emoting(world: World, npc: Npc, now: number)
+	local target = npc.EmoteTarget
+	local point = if target then target() else nil
+	if now >= npc.EmoteUntil or (target and not point) then
+		npc.Emote, npc.EmoteTarget = "", nil
+		Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
+	elseif point then
+		Move.Face(npc, point)
+	end
+end
 
 local function viewerRoot(player: Player): BasePart?
 	local character = player.Character
@@ -578,10 +596,7 @@ end
 function Orders.Step(world: World, npc: Npc, now: number): boolean
 	local state = npc.State
 	if state == "Emote" then
-		if now >= npc.EmoteUntil then
-			npc.Emote = ""
-			Brain.Enter(world, npc, "Idle", "Idle", now, 2, nil)
-		end
+		emoting(world, npc, now)
 		return true
 	elseif state == "Follow" or state == "Come" then
 		local player = npc.Follow

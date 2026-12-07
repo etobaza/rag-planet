@@ -398,12 +398,13 @@ function Show.Wake(view: View, velocity: Vector3): boolean
 	return true
 end
 
-function Show.Drift(view: View): (CFrame, Vector3)
+function Show.Drift(view: View): (CFrame, Vector3, Vector3)
 	local held = view.Rig
 	if not held or not view.Loose then
-		return view.Frame, Vector3.zero
+		return view.Frame, Vector3.zero, Vector3.zero
 	end
-	return held.Shell.CFrame * held.Lift:Inverse(), held.Shell.AssemblyLinearVelocity
+	local shell = held.Shell
+	return shell.CFrame * held.Lift:Inverse(), shell.AssemblyLinearVelocity, shell.AssemblyAngularVelocity
 end
 
 function Show.Calm(view: View)

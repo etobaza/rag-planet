@@ -2,6 +2,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Animals = require(ReplicatedStorage.Config.Animals)
+local NpcConfig = require(ReplicatedStorage.Config.Npc)
+local Nav = require(ReplicatedStorage.Sandbox.Nav)
+local Site = require(ReplicatedStorage.Sandbox.Site)
 local Act = require(script.Parent.Parent.Act)
 local Types = require(script.Parent.Parent.Types)
 
@@ -9,11 +12,15 @@ type Animal = Types.Animal
 type Context = Types.Context
 type Danger = { Position: Vector3, Until: number }
 type Entry = { Name: string, Weight: number }
+type Visit = { Model: Model, Petting: boolean }
 
 local Pet = {}
 local pets = Animals.Pets
 local flat = Vector3.new(1, 0, 1)
 local stepUp = 1.2
+local petPose = "Kneel"
+local standing = { Idle = true, LookAround = true, Sniff = true, Wag = true, Pant = true }
+local engagements = { "Busy", "Zombie", "Riding", "Dodge", "Task" }
 
 local spans: { [string]: { number } } = {
 	Idle = { 3, 7 },
@@ -28,6 +35,10 @@ local spans: { [string]: { number } } = {
 	Petted = { pets.Petted, pets.Petted },
 	Happy = { pets.Happy, pets.Happy },
 	Wait = { pets.Wait, pets.Wait },
+	Walk = { pets.Travel, pets.Travel },
+	Trot = { pets.Travel, pets.Travel },
+	ToPerch = { pets.Travel, pets.Travel },
+	Meet = { pets.Travel, pets.Travel },
 	SitDown = { 0.9, 1.2 },
 	LieDown = { 0.9, 1.2 },
 	GetUp = { 0.9, 1.2 },
@@ -256,32 +267,114 @@ local function come(context: Context, animal: Animal, dt: number, target: Vector
 	return distance
 end
 
-local function visit(context: Context, animal: Animal)
+local function snout(animal: Animal): number
+	return -animal.Spec.Mouth.Z * animal.Spec.Scale
+end
+
+local function willing(model: Model): boolean
+	local state = model:GetAttribute("State")
+	if state ~= "Idle" and state ~= "Wander" then
+		return false
+	end
+	for _, name in engagements do
+		if model:GetAttribute(name) then
+			return false
+		end
+	end
+	local scale = model:GetScale()
+	return model:GetAttribute("Role") ~= "Tourist" and scale > NpcConfig.Mini and scale < NpcConfig.Giant
+end
+
+local function beside(animal: Animal, model: Model): boolean
+	local root = model.PrimaryPart
+	if not root or not model.Parent then
+		return false
+	end
+	local scale = model:GetScale()
+	local offset = root.Position - animal.Position
+	return (offset * flat).Magnitude <= snout(animal) + pets.Touch * scale
+		and math.abs(offset.Y - 3 * scale) <= pets.Rise
+end
+
+local function reachable(context: Context, animal: Animal, model: Model): boolean
+	local root = model.PrimaryPart
+	if not root or not beside(animal, model) then
+		return false
+	end
+	local chest = animal.Position + Vector3.yAxis
+	return workspace:Raycast(root.Position, chest - root.Position, context.Ray) == nil
+end
+
+local function attended(animal: Animal, visit: Visit): boolean
+	local model = visit.Model
+	if not model.Parent then
+		return false
+	elseif visit.Petting then
+		return animal.State == "Petted" and model:GetAttribute("Pose") == petPose
+	end
+	return animal.State == "Wait" and model:GetAttribute("State") == "Errand"
+end
+
+local function depart(context: Context, animal: Animal)
+	animal.Data.Visit = nil
+	if animal.State == "Petted" then
+		go(context, animal, "Happy")
+	elseif animal.State == "Wait" then
+		go(context, animal, "LookAround")
+	end
+end
+
+local function arrive(context: Context, animal: Animal, visit: Visit)
 	local npcs = context.Services.NpcService
-	if not npcs.Errand then
-		return
-	end
+	local model = visit.Model
+	local stay = Act.Range(context, pets.StayMin, pets.StayMax)
+	visit.Petting = true
+	go(context, animal, "Petted", stay)
+	npcs:Emote(model, petPose, stay, function(): Vector3?
+		local petted = animal.Data.Visit == visit and animal.State == "Petted" and beside(animal, model)
+		return if petted then animal.Position else nil
+	end)
+	npcs:Say(model, "Love", true)
+end
+
+local function visitor(context: Context, animal: Animal): (Model?, Vector3?)
 	local likes = (pets.Likes :: any)[animal.Kind] or 0.6
+	local best: Model?, spot: Vector3? = nil, nil
+	local gap: number = pets.VisitRange
 	for _, prey in context.Prey do
-		local offset = (prey.Position - animal.Position) * flat
-		local liked = (prey.Id * 7919 % 100) / 100 < likes
-		if prey.Down or context.Held[prey.Model] or not liked or offset.Magnitude > pets.VisitRange then
-			continue
-		end
-		if offset.Magnitude < 0.5 or prey.Model:GetAttribute("Busy") then
-			continue
-		end
 		local model = prey.Model
-		local spot = animal.Position + offset.Unit * 2.6
-		npcs:Errand(model, spot, function(ok: boolean)
-			if ok and model.Parent and animal.Anchor.Parent then
-				npcs:Emote(model, "Kneel", Act.Range(context, pets.StayMin, pets.StayMax))
-				npcs:Say(model, "Love", true)
-				Pet.Visited(context, animal)
+		local offset = (prey.Position - animal.Position) * flat
+		local distance = offset.Magnitude
+		local liked = (prey.Id * 7919 % 100) / 100 < likes
+		if liked and distance > snout(animal) and distance < gap and willing(model) then
+			local point = animal.Position + offset.Unit * (snout(animal) + pets.Gap * model:GetScale())
+			local inside = Site.Local(point)
+			if Nav.Free(inside.X, inside.Z) then
+				best, spot, gap = model, point, distance
 			end
-		end)
+		end
+	end
+	return best, spot
+end
+
+local function invite(context: Context, animal: Animal)
+	local model, spot = visitor(context, animal)
+	if not model or not spot then
 		return
 	end
+	local visit: Visit = { Model = model, Petting = false }
+	animal.Data.Visit = visit
+	go(context, animal, "Wait")
+	context.Services.NpcService:Errand(model, spot, function(ok: boolean)
+		if animal.Data.Visit ~= visit then
+			return
+		end
+		if ok and animal.State == "Wait" and reachable(context, animal, model) then
+			arrive(context, animal, visit)
+		else
+			depart(context, animal)
+		end
+	end, pets.Arrive)
 end
 
 local function ground(context: Context, animal: Animal)
@@ -299,13 +392,14 @@ local function mind(context: Context, animal: Animal)
 	ground(context, animal)
 	local danger = threat(context, animal)
 	local state = animal.State
-	if danger and state ~= "Away" and state ~= "Petted" then
+	if danger and state ~= "Away" and (state ~= "Petted" or data.Visit) then
 		flee(context, animal, danger)
 		return
 	end
-	if context.Now >= (data.VisitAt or 0) then
+	local ready = standing[state] and animal.Speed == 0 and not data.Free
+	if ready and context.Now >= (data.VisitAt or 0) then
 		data.VisitAt = context.Now + Act.Range(context, pets.VisitMin, pets.VisitMax)
-		visit(context, animal)
+		invite(context, animal)
 	end
 end
 
@@ -369,10 +463,18 @@ local function command(context: Context, animal: Animal, dt: number): boolean
 		end
 		come(context, animal, dt, root.Position - root.CFrame.LookVector * 2, pets.Follow)
 		return true
-	elseif state == "Petted" or state == "Greet" or state == "Bat" or state == "PlayBow" then
+	elseif
+		state == "Wait"
+		or state == "Petted"
+		or state == "Greet"
+		or state == "Bat"
+		or state == "PlayBow"
+	then
+		local visit: Visit? = animal.Data.Visit
+		local toward = if visit then visit.Model.PrimaryPart else root
 		Act.Halt(animal, dt, 20)
-		if root then
-			Act.Turn(animal, root.Position, dt)
+		if toward then
+			Act.Turn(animal, toward.Position, dt)
 		end
 		return false
 	end
@@ -394,11 +496,7 @@ local function finish(context: Context, animal: Animal)
 		)
 	then
 		data.After = nil
-		if after == "Walk" or after == "Trot" or after == "ToPerch" or after == "Meet" or after == "Come" then
-			go(context, animal, after, if after == "Come" then pets.CallWait else 20)
-		else
-			go(context, animal, after)
-		end
+		go(context, animal, after, if after == "Come" then pets.CallWait else nil)
 		return
 	end
 	if state == "JumpUp" then
@@ -428,6 +526,7 @@ end
 
 function Pet.Start(context: Context, animal: Animal)
 	animal.Data.Dangers = {}
+	animal.Data.Visit = nil
 	animal.Data.Floor = animal.Pen.Floor
 	animal.Data.VisitAt = context.Now + Act.Range(context, pets.VisitMin, pets.VisitMax)
 	go(context, animal, "Idle")
@@ -438,6 +537,10 @@ function Pet.Think(context: Context, animal: Animal, dt: number)
 	if context.Now >= (data.MindAt or 0) then
 		data.MindAt = context.Now + pets.Mind
 		mind(context, animal)
+	end
+	local visit: Visit? = data.Visit
+	if visit and not attended(animal, visit) then
+		depart(context, animal)
 	end
 	if not move(context, animal, dt) and not command(context, animal, dt) then
 		Act.Halt(animal, dt, 12)
@@ -482,6 +585,7 @@ function Pet.Command(context: Context, animal: Animal, player: Player, key: numb
 	if not name or distance > (pets.Reach :: any)[name] + 4 then
 		return false
 	end
+	animal.Data.Visit = nil
 	if name ~= "Pet" and context.Random:NextNumber() > animal.Spec.Numbers.Obey then
 		animal.Owner = player
 		stand(context, animal, if cat(animal) then "Groom" else "Ignore")
@@ -506,8 +610,8 @@ function Pet.Command(context: Context, animal: Animal, player: Player, key: numb
 	return true
 end
 
-function Pet.Visited(context: Context, animal: Animal)
-	stand(context, animal, if context.Random:NextNumber() < 0.5 then "Greet" else "Happy")
+function Pet.Stop(_context: Context, animal: Animal)
+	animal.Data.Visit = nil
 end
 
 return Pet

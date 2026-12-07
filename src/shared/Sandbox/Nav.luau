@@ -4,6 +4,7 @@ local Layout = require("./Layout")
 local PlaygroundKit = require("./PlaygroundKit")
 
 export type Point = Layout.Point
+export type View = { X: number, Z: number, Look: Point }
 
 local Nav = {
 	Cell = 4,
@@ -13,13 +14,11 @@ local Nav = {
 	OpenSpacing = 12,
 }
 
-local margins: { [string]: number } = { Hazard = 5, Toy = 3, Structure = 1, Prop = 1, Breakable = 1.5 }
+local margins: { [string]: number } = { Hazard = 5, Toy = 3, Structure = 2.2, Prop = 2.2, Breakable = 2.2 }
 local walkable: { [string]: boolean } = {
 	SpawnPlaza = true,
-	VehiclePad = true,
 	Bullseye = true,
 	SubwayGrate = true,
-	Graveyard = true,
 	Cones = true,
 }
 local draws: { [string]: number } = {
@@ -33,6 +32,20 @@ local draws: { [string]: number } = {
 	BounceCastle = 1,
 	TargetBoard = 1,
 }
+
+local viewGaps: { [string]: number } = { Rocket = 12, Tesla = 22, Crane = 12, Cannon = 9, Catapult = 9 }
+local unwatched: { [string]: boolean } = {
+	Train = true,
+	CrashCar = true,
+	Hydrant = true,
+	SubwayGrate = true,
+	Graveyard = true,
+	Pavilion = true,
+	Slingshot = true,
+	TargetBoard = true,
+}
+local graveGate = 5
+local viewGap, viewEvery, viewSpacing = 7, 12, 8
 
 local cell = Nav.Cell
 local cols = math.floor(Layout.Width / cell)
@@ -52,6 +65,7 @@ local search = 0
 local byName: { [string]: number } = {}
 local open: { Point } = {}
 local weights: { number } = {}
+local views: { View } = {}
 
 local function column(x: number): number
 	return math.floor((x - left) / cell)
@@ -109,6 +123,16 @@ local function blockPlaza(zone: Layout.Zone)
 	end
 end
 
+local function blockFence(zone: Layout.Zone)
+	local x0, x1, z0, z1 = Layout.Footprint(zone)
+	local pad = cell / 2 + 0.5
+	block(x0, x0, z0, z1, pad, -1)
+	block(x1, x1, z0, z1, pad, -1)
+	block(x0, x1, z1, z1, pad, -1)
+	block(x0, zone.X - graveGate, z0, z0, pad, -1)
+	block(zone.X + graveGate, x1, z0, z0, pad, -1)
+end
+
 local function build()
 	local rimX, rimZ = Layout.Width / 2 - Nav.Rim, Layout.Depth / 2 - Nav.Rim
 	for r = 0, rows - 1 do
@@ -123,7 +147,9 @@ local function build()
 		local base = zone.Module or zone.Model or zone.Kind
 		if base == "SpawnPlaza" then
 			blockPlaza(zone)
-		elseif not walkable[base] then
+		elseif base == "Graveyard" then
+			blockFence(zone)
+		elseif not walkable[base] and zone.Options.Vehicle ~= "Wheelchair" then
 			local pad = (margins[zone.Kind] or 1) + Nav.Body
 			local x0, x1, z0, z1 = Layout.Footprint(zone)
 			block(x0, x1, z0, z1, pad, index)
@@ -222,9 +248,62 @@ local function survey()
 	end
 end
 
+local function viewable(x: number, z: number): boolean
+	local c, r = column(x), row(z)
+	for dr = -1, 1 do
+		for dc = -1, 1 do
+			if not free(c + dc, r + dr, 0) then
+				return false
+			end
+		end
+	end
+	for _, view in views do
+		if (view.X - x) ^ 2 + (view.Z - z) ^ 2 < viewSpacing * viewSpacing then
+			return false
+		end
+	end
+	return true
+end
+
+local function overlook(zone: Layout.Zone)
+	local gap = viewGaps[zone.Module or ""] or viewGap
+	local x0, x1, z0, z1 = Layout.Footprint(zone)
+	local alongX, alongZ = math.max(x1 - x0 - (z1 - z0), 0) / 2, math.max(z1 - z0 - (x1 - x0), 0) / 2
+	x0, x1, z0, z1 = x0 - gap, x1 + gap, z0 - gap, z1 + gap
+	local w, d = x1 - x0, z1 - z0
+	local around = 2 * (w + d)
+	local count = math.clamp(around // viewEvery, 4, 14)
+	for index = 0, count - 1 do
+		local run = (index + 0.5) / count * around
+		local x, z = x0, z0
+		if run < w then
+			x = x0 + run
+		elseif run < w + d then
+			x, z = x1, z0 + run - w
+		elseif run < 2 * w + d then
+			x, z = x1 - (run - w - d), z1
+		else
+			z = z1 - (run - 2 * w - d)
+		end
+		if viewable(x, z) then
+			local look = {
+				X = zone.X + math.clamp(x - zone.X, -alongX, alongX),
+				Z = zone.Z + math.clamp(z - zone.Z, -alongZ, alongZ),
+			}
+			table.insert(views, { X = x, Z = z, Look = look })
+		end
+	end
+end
+
 build()
 connect()
 survey()
+for _, zone in zones do
+	local shown = zone.Kind == "Toy" or zone.Kind == "Hazard" or zone.Options.Animal ~= nil
+	if shown and not unwatched[zone.Module or ""] then
+		overlook(zone)
+	end
+end
 
 local function allowed(name: string?): number
 	return if name then byName[name] or 0 else 0
@@ -481,36 +560,32 @@ function Nav.Open(): { Point }
 	return open
 end
 
-function Nav.Spots(count: number, random: () -> number, spacing: number?): { Point }
-	local picked: { Point } = {}
-	local remaining = table.clone(weights)
-	local gap = (spacing or 7) ^ 2
-	for _ = 1, count do
-		local sum = 0
-		for _, weight in remaining do
-			sum += weight
+function Nav.Posts(count: number): { Point }
+	local best = 1
+	local gaps: { number } = table.create(#open, math.huge)
+	for index, weight in weights do
+		if weight > weights[best] then
+			best = index
 		end
-		if sum <= 0 then
-			break
-		end
-		local roll = random() * sum
-		local chosen = #remaining
-		for index, weight in remaining do
-			roll -= weight
-			if roll <= 0 and weight > 0 then
-				chosen = index
-				break
-			end
-		end
-		local point = open[chosen]
-		table.insert(picked, point)
-		for index, other in open do
-			if (other.X - point.X) ^ 2 + (other.Z - point.Z) ^ 2 < gap then
-				remaining[index] = 0
+	end
+	local posts: { Point } = {}
+	for _ = 1, math.min(count, #open) do
+		local post = open[best]
+		table.insert(posts, post)
+		local highest = -1
+		for index, point in open do
+			gaps[index] = math.min(gaps[index], math.sqrt((point.X - post.X) ^ 2 + (point.Z - post.Z) ^ 2))
+			local score = gaps[index] * (1 + 0.15 * math.min(weights[index], 5))
+			if score > highest then
+				best, highest = index, score
 			end
 		end
 	end
-	return picked
+	return posts
+end
+
+function Nav.Views(): { View }
+	return views
 end
 
 return Nav

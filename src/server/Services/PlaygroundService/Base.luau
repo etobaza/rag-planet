@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Surfaces = require(ReplicatedStorage.Sandbox.Surfaces)
 local Layout = require(ReplicatedStorage.Sandbox.Layout)
 
@@ -14,15 +15,15 @@ type SiteInfo = {
 
 local depth = 4
 
-local function block(
+local function place(
+	part: BasePart,
 	parent: Instance,
 	name: string,
 	size: Vector3,
 	cframe: CFrame,
 	color: Color3,
 	surface: Surfaces.Name
-): Part
-	local part = Instance.new("Part")
+)
 	part.Name = name
 	part.Anchored = true
 	part.Size = size
@@ -35,7 +36,6 @@ local function block(
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	Surfaces.Apply(part, surface)
 	part.Parent = parent
-	return part
 end
 
 function Base.Build(parent: Instance, site: SiteInfo, holes: { Layout.Rect }): Model
@@ -47,7 +47,8 @@ function Base.Build(parent: Instance, site: SiteInfo, holes: { Layout.Rect }): M
 	local lawn = Color3.fromRGB(88, 128, 63)
 	for _, tile in Layout.Tiles(size.X, size.Y, holes) do
 		local width, length = tile.X1 - tile.X0, tile.Z1 - tile.Z0
-		block(
+		place(
+			Instance.new("Part"),
 			model,
 			"Lawn",
 			Vector3.new(width, depth, length),
@@ -60,22 +61,28 @@ function Base.Build(parent: Instance, site: SiteInfo, holes: { Layout.Rect }): M
 			"Grass"
 		)
 	end
-	local rim = 2.2
-	local lip = 0.9
+	local run, drop = Sandbox.Ramp.Run, Sandbox.Ramp.Drop
+	local stone = Color3.fromRGB(176, 172, 162)
+	local half = Vector3.new(size.X + run, -drop, size.Y + run) / 2
 	for side = 0, 3 do
-		local alongX = side % 2 == 0
-		local length = if alongX then size.X + rim * 2 else size.Y
-		local offset = if alongX then size.Y / 2 + rim / 2 else size.X / 2 + rim / 2
-		local sign = if side < 2 then 1 else -1
-		local at = if alongX
-			then Vector3.new(center.X, site.Floor - depth / 2 + lip / 2, center.Z + offset * sign)
-			else Vector3.new(center.X + offset * sign, site.Floor - depth / 2 + lip / 2, center.Z)
-		block(
+		local turn = CFrame.Angles(0, side * math.pi / 2, 0)
+		local out, corner = turn.LookVector, turn:VectorToWorldSpace(Vector3.new(-1, 0, 1))
+		place(
+			Instance.new("WedgePart"),
 			model,
-			"Rim",
-			if alongX then Vector3.new(length, depth + lip, rim) else Vector3.new(rim, depth + lip, length),
-			CFrame.new(at),
-			Color3.fromRGB(176, 172, 162),
+			"Ramp",
+			Vector3.new(if side % 2 == 0 then size.X else size.Y, drop, run),
+			turn + site.Center + half * Vector3.new(out.X, 1, out.Z),
+			stone,
+			"Concrete"
+		)
+		place(
+			Instance.new("CornerWedgePart"),
+			model,
+			"Ramp",
+			Vector3.new(run, drop, run),
+			turn + site.Center + half * Vector3.new(corner.X, 1, corner.Z),
+			stone,
 			"Concrete"
 		)
 	end
