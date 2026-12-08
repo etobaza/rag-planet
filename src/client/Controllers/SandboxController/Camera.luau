@@ -20,6 +20,7 @@ export type State = {
 	BaseFov: number,
 	Sprint: number,
 	Shoulder: number,
+	Offset: Vector3,
 	Peek: number,
 	PeekGoal: number,
 	PeekAt: number,
@@ -92,6 +93,7 @@ function Camera.New(): State
 		BaseFov = 70,
 		Sprint = 0,
 		Shoulder = 0,
+		Offset = Vector3.zero,
 		Peek = 0,
 		PeekGoal = 0,
 		PeekAt = 0,
@@ -411,6 +413,7 @@ function Camera.Step(state: State, dt: number, now: number)
 	occlude(state, camera, now, dt)
 	local base = camera.CFrame
 	local offset = shoulder(state, base, dt)
+	state.Offset = offset
 	local amplitude = Feel.Amplitude(state.Trauma)
 	local t = state.Clock * Feel.ShakeHz
 	local pitch = state.Pitch.Position + math.noise(t, 0.31) * amplitude + state.Peek

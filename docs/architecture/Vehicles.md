@@ -4,8 +4,8 @@
 
 - `src/shared/Config/Vehicles.luau`: a row per vehicle (speeds, mass, health, camera, steering, ram/crash numbers, geometry, seats, sounds, paints), gun, pads, rider lanes, caps, timings.
 - `src/shared/Sandbox/Drive.luau`: binds a vehicle's wheel constraints and drives them; used by the driving client and by the server for riders and wheelchairs.
-- `src/server/Services/VehicleService`: builds and pools vehicles, pads, seating for players and dummies, driver validation, rams, crushes, dodges, crash damage, wreck stages, the tank gun, NPC riders and wheelchairs.
-- `src/client/Controllers/VehicleController`: local driving (see [Driving](Driving.md)), touch pad; nearby vehicles' engine/skid sounds, marks, smoke, fire, turret and fork joints, tracers.
+- `src/server/Services/VehicleService`: builds and pools vehicles, pads, seating for players and dummies, driver validation, rams, crushes, dodges, crash damage, wreck stages, the tank gun, NPC riders and wheelchairs. See [Vehicle damage](VehicleDamage.md).
+- `src/client/Controllers/VehicleController`: local driving (see [Driving](Driving.md)), touch pad; nearby vehicles' engine/skid sounds, marks, smoke, fire, flat-tyre rim sparks, turret and fork joints, tracers.
 - `blender/Vehicles`: the six vehicle models, built by `blender/Vehicles/Tools/build_all.py` with axle and panel checks and published as `Models.Vehicles.<Kind>`.
 
 ## Outside the code
@@ -22,8 +22,7 @@
 - Suspension uses springs when enabled. Bicycle and scooter use a rigid fork whose axle mount and fork joint share a raked steering axis through the hub; bikes stand by an align constraint (`Upright`), tracked vehicles turn with yaw torque.
 - The car and truck's optional `Steering` mesh is centred on the handwheel pivot; nearby clients turn it from the front axle angle.
 - Sedan and monster truck seat two in front (the sedan's rear bench is trim); the rest seat one.
-- Road door meshes carry `Frame` and `Glass` children; the fixed `Glass` mesh holds the front and rear windows.
-- A detached panel stays welded and hidden on the server (it carries a `Chunk` index); clients fly a copy with its children through `SandboxRubble` (see [Breakables.md](Breakables.md)), and repair shows the original again.
+- Road door meshes carry `Frame` and `Glass` children; `GlassFront` and `GlassBack` are the fixed windows, `LampL/R` and `TailL/R` the lamps.
 - Axle, seat and visual pivots agree with the [Blender fit](../../blender/Vehicles/References/Fit.json); the tank lowers its seat weld to the tested R15 crown height. Seated players and dummies use VehicleRider collision.
 - Clients pose R15 hands on grips and feet on pedals, floor or rests; forks, pedals, casters and tank rollers articulate locally, and moving tanks circulate tread shoes.
 - Engines are an RPM model (`Engine.Rpm`, `Engine.Mix`): row `Rpm` is idle to redline; loops are pitched by RPM over their recorded RPM and crossfaded by RPM and throttle; engines run only when manned or rolling.
@@ -38,8 +37,8 @@
 - `VehicleService/Loose.luau`: a bike that crashes, is hit or is left at speed loses `Upright` and falls on its invisible `Guard` bar, which collides only while fallen; mounting rights it. Server impulses on a client-owned vehicle go through `VehiclePush`.
 - A pad refills only once its spawn box is empty.
 - The server decides rams, crushes, crash damage and wrecks from replicated motion; players are knocked (`SandboxKnock`), dummies hurt via `NpcService:Hit`.
-- Tool damage lands in `Health` (`Hits.Prop`) with the crash wreck stages.
-- A dummy dropped within 6 studs of a free seat is seated; a downed one rides as a welded ragdoll and sits up on recovery. A hit (`Hit` attribute) or death unseats a rider: upright ones step out at the exit spot, limp ones tumble from it. Rider collision is `Ragdoll.Ride`, which ragdolling keeps.
+- A row with `Library` loads its kit from that model library (`Law`); `Vehicles.Law` lists those rows, which are not on pads.
+- A dummy dropped within 6 studs of a free seat is seated; a downed one rides as a welded ragdoll and sits up on recovery. A rider never sleeps (an anchored body pins the vehicle). A hit (`Hit` attribute) or death unseats a rider: upright ones step out at the exit spot, limp ones tumble from it. Rider collision is `Ragdoll.Ride`, which ragdolling keeps.
 - A thrown or tumbling rider spends its short clear window in `VehicleClear`, which ignores vehicles but not floors; `VehicleRider` ignores the server city floor, so a server-simulated body in it falls through the street.
 - Models are pooled and reused, so per-use state on a model must be cleared on `VehicleService.Removed(model)` (fired on every despawn); `TrafficService` clears its tags and record there.
 

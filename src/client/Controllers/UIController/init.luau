@@ -26,6 +26,7 @@ local screens: { [string]: Types.Screen } = {
 	Topbar = require(script.Screens.Topbar),
 	Reticle = require(script.Screens.Reticle),
 	FlightHud = require(script.Screens.FlightHud),
+	Wanted = require(script.Screens.Wanted),
 	Feats = require(script.Screens.Feats),
 	Scan = require(script.Screens.Scan),
 	LensDust = require(script.Screens.LensDust),

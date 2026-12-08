@@ -490,7 +490,7 @@ local testRows: { { any } } = {
 	{ "Launch200", 2, "Launch", 200, nil, "Fling a dummy 200 studs" },
 	{ "Bones5", 2, "Bones", 5, nil, "Snap 5 bones in a single fall" },
 	{ "Kos15", 2, "Ko", 15, nil, "Score 15 knockouts" },
-	{ "AxeLimbs3", 2, "AxeLimb", 3, "FireAxe", "Chop 3 limbs off with the fire axe" },
+	{ "AxeLimbs3", 2, "AxeLimb", 3, "FireAxe", "Cut 3 limbs with the fire axe" },
 	{ "GrenadeKos3", 2, "KoGrenade", 3, "Grenade", "Knock out 3 dummies with grenades" },
 	{ "Heart1", 2, "Heart", 1, "Defibrillator", "Restart a stopped heart" },
 	{ "HomeRuns3", 2, "HomeRun", 3, "Bat", "Hit 3 home runs with the bat" },
@@ -664,6 +664,8 @@ local settings: { Setting } = {
 	number("SlowSpeed", 25, 10, 75, 5),
 	number("MoveSpeed", 16, 8, 60, 1),
 	number("Gravity", 60, 10, 200, 5),
+	switch("Wanted", true),
+	choice("AimAssist", 3, 1, 4),
 }
 local settingByName: { [string]: Setting } = {}
 for _, setting in settings do

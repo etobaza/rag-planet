@@ -135,4 +135,30 @@ function Footing.Slabs(cell: Ground.Cell, pits: { number }?): { number }
 	return out
 end
 
+function Footing.Floor(rects: { number }, x: number, z: number, scale: number): (number?, number?)
+	local base: number?, bottom: number? = nil, nil
+	for at = 1, #rects, 6 do
+		if x >= rects[at] and x <= rects[at + 2] and z >= rects[at + 1] and z <= rects[at + 3] then
+			local high = rects[at + 4] * scale
+			local low = high - rects[at + 5]
+			if not bottom or low < bottom then
+				base, bottom = high, low
+			end
+		end
+	end
+	if not base then
+		return nil, nil
+	end
+	local top = base
+	for at = 1, #rects, 6 do
+		if x >= rects[at] and x <= rects[at + 2] and z >= rects[at + 1] and z <= rects[at + 3] then
+			local high = rects[at + 4] * scale
+			if high > top and high - rects[at + 5] <= base then
+				top = high
+			end
+		end
+	end
+	return top, bottom
+end
+
 return Footing

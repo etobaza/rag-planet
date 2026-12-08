@@ -108,11 +108,11 @@ def assemble(source, scene, kind):
         obj = bpy.data.objects.new(f"{kind}Preview_{part}", mesh)
         scene.collection.objects.link(obj)
         obj.location = base.location
-        if part.endswith("Glass"):
+        if "Glass" in part:
             mesh.materials.clear()
             mesh.materials.append(glazing())
         door_glazing = part.startswith("Door") and part.endswith(("Frame", "Glass"))
-        if not door_glazing and part not in {"Wheel", "Roller", "Caster", "CasterFork", "Steering", "Glass",
+        if not door_glazing and not part.startswith(("Glass", "Lamp", "Tail")) and part not in {"Wheel", "Roller", "Caster", "CasterFork", "Steering",
                         "Glow", "Trim", "BumperF", "BumperR", "Crank", "PedalL", "PedalR", "ForkTrim", "TrackL", "TrackR"}:
             paint(obj, fit["color"])
         meshes[part] = obj
@@ -347,7 +347,7 @@ def sheet(scene, kind, path):
         view_center = center
         if name == "Fit":
             shown = [obj for obj in body if not obj.name.startswith(kind + "Preview_Door") and
-                     obj.name.removeprefix(kind + "Preview_") not in {"Glass", "Roof"}] + seats
+                     not obj.name.removeprefix(kind + "Preview_").startswith(("Glass", "Roof"))] + seats
             fit_bounds = bounds(shown)
             view_center = Vector([(min(p[i] for p in fit_bounds) + max(p[i] for p in fit_bounds)) / 2
                                   for i in range(3)])

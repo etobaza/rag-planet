@@ -224,26 +224,17 @@ function Slide.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Crowd.Fetch(context, {
 			At = ladder,
 			Walk = ladder.Position,
+			Spot = top,
 			Near = 8,
 			Owner = model,
 			IsCurrent = active,
 			Board = function(dummy: Model)
-				if
-					not TowerAccess.Climb(context, model, dummy, climbBase, top, active, function(ok)
-						if not ok then
-							fail()
-							return
-						end
-						fetching = false
-						riderOwner[dummy] = player
-						Crowd.Caption(dummy, "Down we go!")
-						Crowd.Launch(context, dummy, start.LookVector * 34, player, "Slide", true)
-						watch(dummy, nil, 8)
-						Crowd.Say(context, dummy, "Scared")
-					end)
-				then
-					fail()
-				end
+				fetching = false
+				riderOwner[dummy] = player
+				Crowd.Caption(dummy, "Down we go!")
+				Crowd.Launch(context, dummy, start.LookVector * 34, player, "Slide", true)
+				watch(dummy, nil, 8)
+				Crowd.Say(context, dummy, "Scared")
 			end,
 			Fail = fail,
 		})

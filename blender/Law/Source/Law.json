@@ -1,0 +1,3360 @@
+{
+ "AgentSuv": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -5.75,
+   0.0,
+   -10.72
+  ],
+  "Markers": {
+   "Doors": [
+    [
+     -7.75,
+     0,
+     -1.4
+    ],
+    [
+     7.75,
+     0,
+     -1.4
+    ],
+    [
+     -7.75,
+     0,
+     2.4
+    ],
+    [
+     7.75,
+     0,
+     2.4
+    ]
+   ],
+   "Engine": [
+    0,
+    4.2,
+    -6.6
+   ],
+   "Exhaust": [
+    -3.0,
+    1.3,
+    10.9
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Lamp": [
+    0,
+    7.6,
+    -1.7
+   ],
+   "Radius": 1.8,
+   "Seats": [
+    [
+     -2.08,
+     2.5,
+     -0.8
+    ],
+    [
+     2.08,
+     2.5,
+     -0.8
+    ],
+    [
+     -2.08,
+     2.5,
+     2.75
+    ],
+    [
+     2.08,
+     2.5,
+     2.75
+    ]
+   ],
+   "Wheels": [
+    [
+     -4.0,
+     1.8,
+     -6.1
+    ],
+    [
+     4.0,
+     1.8,
+     -6.1
+    ],
+    [
+     -4.0,
+     1.8,
+     6.1
+    ],
+    [
+     4.0,
+     1.8,
+     6.1
+    ]
+   ],
+   "Width": 1.25
+  },
+  "Paint": [
+   30,
+   31,
+   35
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     3.068,
+     -0.005
+    ],
+    "Name": "AgentSuv_Body",
+    "Role": "Body",
+    "Size": [
+     9.5,
+     3.485,
+     20.52
+    ],
+    "Triangles": 1212
+   },
+   {
+    "Center": [
+     0.0,
+     4.405,
+     0.173
+    ],
+    "Name": "AgentSuv_Trim",
+    "Role": "Trim",
+    "Size": [
+     10.4,
+     6.81,
+     21.455
+    ],
+    "Triangles": 1650
+   },
+   {
+    "Center": [
+     -4.97,
+     3.32,
+     -1.852
+    ],
+    "Name": "AgentSuv_DoorL",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     3.94,
+     4.168
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     4.97,
+     3.32,
+     -1.852
+    ],
+    "Name": "AgentSuv_DoorR",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     3.94,
+     4.168
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     -4.545,
+     3.05,
+     2.119
+    ],
+    "Name": "AgentSuv_DoorRearL",
+    "Role": "Panel",
+    "Size": [
+     0.71,
+     3.4,
+     3.701
+    ],
+    "Triangles": 72
+   },
+   {
+    "Center": [
+     4.545,
+     3.05,
+     2.119
+    ],
+    "Name": "AgentSuv_DoorRearR",
+    "Role": "Panel",
+    "Size": [
+     0.71,
+     3.4,
+     3.701
+    ],
+    "Triangles": 72
+   },
+   {
+    "Center": [
+     0.0,
+     5.916,
+     3.025
+    ],
+    "Name": "AgentSuv_Roof",
+    "Role": "Body",
+    "Size": [
+     9.22,
+     3.188,
+     13.85
+    ],
+    "Triangles": 844
+   },
+   {
+    "Center": [
+     4.165,
+     5.854,
+     -1.548
+    ],
+    "Name": "AgentSuv_DoorRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.466,
+     2.539,
+     3.903
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     4.123,
+     5.838,
+     -1.443
+    ],
+    "Name": "AgentSuv_DoorRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.342,
+     2.141,
+     3.372
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     4.164,
+     5.85,
+     2.201
+    ],
+    "Name": "AgentSuv_DoorRearRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.458,
+     2.501,
+     3.323
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     4.122,
+     5.834,
+     2.206
+    ],
+    "Name": "AgentSuv_DoorRearRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.33,
+     2.052,
+     2.832
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.164,
+     5.85,
+     2.201
+    ],
+    "Name": "AgentSuv_DoorRearLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.458,
+     2.503,
+     3.323
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -4.122,
+     5.833,
+     2.206
+    ],
+    "Name": "AgentSuv_DoorRearLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.33,
+     2.056,
+     2.832
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.164,
+     5.859,
+     -1.537
+    ],
+    "Name": "AgentSuv_DoorLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.458,
+     2.485,
+     3.878
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -4.122,
+     5.843,
+     -1.427
+    ],
+    "Name": "AgentSuv_DoorLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.33,
+     2.04,
+     3.331
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     6.029,
+     -2.77
+    ],
+    "Name": "AgentSuv_GlassFront",
+    "Role": "Glass",
+    "Size": [
+     8.205,
+     2.162,
+     1.411
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     4.181,
+     6.03,
+     6.851
+    ],
+    "Name": "AgentSuv_GlassRight",
+    "Role": "Glass",
+    "Size": [
+     0.39,
+     2.098,
+     5.19
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     6.022,
+     9.496
+    ],
+    "Name": "AgentSuv_GlassBack",
+    "Role": "Glass",
+    "Size": [
+     8.183,
+     2.122,
+     0.504
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.182,
+     6.024,
+     6.853
+    ],
+    "Name": "AgentSuv_GlassLeft",
+    "Role": "Glass",
+    "Size": [
+     0.394,
+     2.122,
+     5.195
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     4.265,
+     -7.075
+    ],
+    "Name": "AgentSuv_Hood",
+    "Role": "Panel",
+    "Size": [
+     6.61,
+     1.17,
+     6.35
+    ],
+    "Triangles": 84
+   },
+   {
+    "Center": [
+     -3.25,
+     3.3,
+     -10.37
+    ],
+    "Name": "AgentSuv_LampL",
+    "Role": "Lamp",
+    "Size": [
+     1.5,
+     0.75,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     3.25,
+     3.3,
+     -10.37
+    ],
+    "Name": "AgentSuv_LampR",
+    "Role": "Lamp",
+    "Size": [
+     1.5,
+     0.75,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     2.45,
+     -10.28
+    ],
+    "Name": "AgentSuv_BumperF",
+    "Role": "Fitting",
+    "Size": [
+     9.51,
+     0.63,
+     0.57
+    ],
+    "Triangles": 124
+   },
+   {
+    "Center": [
+     -3.9,
+     3.9,
+     10.285
+    ],
+    "Name": "AgentSuv_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.9,
+     1.0,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     3.9,
+     3.9,
+     10.285
+    ],
+    "Name": "AgentSuv_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.9,
+     1.0,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     2.28,
+     10.28
+    ],
+    "Name": "AgentSuv_BumperR",
+    "Role": "Fitting",
+    "Size": [
+     9.51,
+     0.63,
+     0.57
+    ],
+    "Triangles": 124
+   },
+   {
+    "Center": [
+     -2.08,
+     4.51,
+     -2.39
+    ],
+    "Name": "AgentSuv_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     -4.0,
+     1.8,
+     -6.1
+    ],
+    "Name": "AgentSuv_Wheel",
+    "Role": "Wheel",
+    "Size": [
+     1.25,
+     3.6,
+     3.6
+    ],
+    "Triangles": 320
+   },
+   {
+    "Center": [
+     -1.45,
+     5.405,
+     -6.085
+    ],
+    "Name": "AgentSuv_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     2.4,
+     4.61,
+     9.27
+    ],
+    "Triangles": 24
+   },
+   {
+    "Center": [
+     1.45,
+     5.405,
+     -6.085
+    ],
+    "Name": "AgentSuv_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     2.4,
+     4.61,
+     9.27
+    ],
+    "Triangles": 24
+   }
+  ],
+  "Size": [
+   11.5,
+   7.81,
+   21.62
+  ],
+  "Triangles": 5986
+ },
+ "ArmyHelmet": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ],
+    [
+     "UpperTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.81,
+   -0.5,
+   -0.804
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   86,
+   94,
+   62
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.127,
+     0.006
+    ],
+    "Name": "ArmyHelmet",
+    "Role": "Mesh",
+    "Size": [
+     1.62,
+     1.255,
+     1.62
+    ],
+    "Triangles": 840
+   }
+  ],
+  "Size": [
+   1.62,
+   1.255,
+   1.62
+  ],
+  "Triangles": 840
+ },
+ "ArmyTruck": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -6.2,
+   0.0,
+   -11.0
+  ],
+  "Markers": {
+   "Doors": [
+    [
+     -8.2,
+     0,
+     -1.5
+    ],
+    [
+     8.2,
+     0,
+     -1.5
+    ],
+    [
+     -2.5,
+     0,
+     13.3
+    ],
+    [
+     2.5,
+     0,
+     13.3
+    ]
+   ],
+   "Engine": [
+    0,
+    4.8999999999999995,
+    -6.9
+   ],
+   "Exhaust": [
+    -3.4,
+    2.5,
+    10.9
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Lamp": [
+    0,
+    7.9,
+    -1.2
+   ],
+   "Radius": 2.2,
+   "Seats": [
+    [
+     -2.08,
+     3.58,
+     -1.0
+    ],
+    [
+     2.08,
+     3.58,
+     -1.0
+    ],
+    [
+     -2.08,
+     5.83,
+     3.8
+    ],
+    [
+     2.08,
+     5.83,
+     3.8
+    ]
+   ],
+   "Wheels": [
+    [
+     -4.3,
+     2.2,
+     -6.5
+    ],
+    [
+     4.3,
+     2.2,
+     -6.5
+    ],
+    [
+     -4.3,
+     2.2,
+     6.5
+    ],
+    [
+     4.3,
+     2.2,
+     6.5
+    ]
+   ],
+   "Width": 1.7
+  },
+  "Paint": [
+   88,
+   96,
+   60
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     4.238,
+     0.042
+    ],
+    "Name": "ArmyTruck_Body",
+    "Role": "Body",
+    "Size": [
+     10.62,
+     3.925,
+     20.515
+    ],
+    "Triangles": 1192
+   },
+   {
+    "Center": [
+     0.0,
+     4.777,
+     0.173
+    ],
+    "Name": "ArmyTruck_Trim",
+    "Role": "Trim",
+    "Size": [
+     11.8,
+     6.453,
+     21.355
+    ],
+    "Triangles": 1750
+   },
+   {
+    "Center": [
+     -5.42,
+     4.32,
+     -1.538
+    ],
+    "Name": "ArmyTruck_DoorL",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.04,
+     4.796
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     5.42,
+     4.32,
+     -1.538
+    ],
+    "Name": "ArmyTruck_DoorR",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.04,
+     4.796
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     0.0,
+     6.6,
+     -1.5
+    ],
+    "Name": "ArmyTruck_Roof",
+    "Role": "Body",
+    "Size": [
+     10.12,
+     2.32,
+     4.8
+    ],
+    "Triangles": 488
+   },
+   {
+    "Center": [
+     4.687,
+     6.512,
+     -1.466
+    ],
+    "Name": "ArmyTruck_DoorRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.325,
+     1.689,
+     4.236
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     4.647,
+     6.495,
+     -1.442
+    ],
+    "Name": "ArmyTruck_DoorRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.206,
+     1.288,
+     3.656
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.687,
+     6.513,
+     -1.465
+    ],
+    "Name": "ArmyTruck_DoorLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.323,
+     1.676,
+     4.233
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -4.647,
+     6.496,
+     -1.441
+    ],
+    "Name": "ArmyTruck_DoorLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.204,
+     1.265,
+     3.652
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     6.698,
+     -3.429
+    ],
+    "Name": "ArmyTruck_GlassFront",
+    "Role": "Glass",
+    "Size": [
+     9.099,
+     1.281,
+     0.438
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     6.705,
+     0.73
+    ],
+    "Name": "ArmyTruck_GlassBack",
+    "Role": "Glass",
+    "Size": [
+     9.092,
+     1.251,
+     0.136
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     5.265,
+     -7.05
+    ],
+    "Name": "ArmyTruck_Hood",
+    "Role": "Panel",
+    "Size": [
+     6.76,
+     1.27,
+     6.3
+    ],
+    "Triangles": 84
+   },
+   {
+    "Center": [
+     -3.7,
+     4.1,
+     -10.32
+    ],
+    "Name": "ArmyTruck_LampL",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     1.1,
+     0.44
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     3.7,
+     4.1,
+     -10.32
+    ],
+    "Name": "ArmyTruck_LampR",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     1.1,
+     0.44
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     0.0,
+     3.168,
+     -10.472
+    ],
+    "Name": "ArmyTruck_BumperF",
+    "Role": "Fitting",
+    "Size": [
+     10.41,
+     0.765,
+     1.055
+    ],
+    "Triangles": 148
+   },
+   {
+    "Center": [
+     -4.4,
+     4.3,
+     10.42
+    ],
+    "Name": "ArmyTruck_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.9,
+     0.6,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     4.4,
+     4.3,
+     10.42
+    ],
+    "Name": "ArmyTruck_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.9,
+     0.6,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     3.6,
+     10.3
+    ],
+    "Name": "ArmyTruck_BumperR",
+    "Role": "Fitting",
+    "Size": [
+     9.8,
+     0.6,
+     0.5
+    ],
+    "Triangles": 124
+   },
+   {
+    "Center": [
+     0.0,
+     5.6,
+     10.22
+    ],
+    "Name": "ArmyTruck_Tailgate",
+    "Role": "Panel",
+    "Size": [
+     9.86,
+     1.2,
+     0.3
+    ],
+    "Triangles": 116
+   },
+   {
+    "Center": [
+     0.0,
+     7.88,
+     5.625
+    ],
+    "Name": "ArmyTruck_Canvas",
+    "Role": "Fitting",
+    "Size": [
+     10.72,
+     3.96,
+     9.15
+    ],
+    "Triangles": 216
+   },
+   {
+    "Center": [
+     -2.08,
+     5.59,
+     -2.59
+    ],
+    "Name": "ArmyTruck_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     -4.3,
+     2.2,
+     -6.5
+    ],
+    "Name": "ArmyTruck_Wheel",
+    "Role": "Wheel",
+    "Size": [
+     1.7,
+     4.4,
+     4.4
+    ],
+    "Triangles": 320
+   }
+  ],
+  "Size": [
+   12.4,
+   9.86,
+   21.85
+  ],
+  "Triangles": 5458
+ },
+ "Balaclava": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.03,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.703,
+   -0.5,
+   -0.697
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   28,
+   28,
+   31
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.1,
+     0.006
+    ],
+    "Name": "Balaclava",
+    "Role": "Mesh",
+    "Size": [
+     1.406,
+     1.2,
+     1.406
+    ],
+    "Triangles": 608
+   }
+  ],
+  "Size": [
+   1.406,
+   1.2,
+   1.406
+  ],
+  "Triangles": 608
+ },
+ "Bandana": {
+  "Fit": {
+   "Figure": [
+    "Head",
+    "UpperTorso"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ],
+    [
+     "UpperTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.693,
+   -0.9,
+   -0.704
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   150,
+   30,
+   34
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -0.44,
+     0.105
+    ],
+    "Name": "Bandana",
+    "Role": "Mesh",
+    "Size": [
+     1.386,
+     0.92,
+     1.617
+    ],
+    "Triangles": 506
+   }
+  ],
+  "Size": [
+   1.386,
+   0.92,
+   1.617
+  ],
+  "Triangles": 506
+ },
+ "Barrier": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -4.0,
+   0.0,
+   -1.08
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     1.8,
+     0.0
+    ],
+    "Name": "Barrier",
+    "Role": "Mesh",
+    "Size": [
+     8.0,
+     3.6,
+     2.16
+    ],
+    "Triangles": 444
+   }
+  ],
+  "Size": [
+   8.0,
+   3.6,
+   2.16
+  ],
+  "Triangles": 444
+ },
+ "Baton": {
+  "Fit": {
+   "Figure": [
+    "RightLowerArm"
+   ],
+   "Near": [
+    [
+     "RightLowerArm",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    1.4997,
+    -1.12,
+    0.0596
+   ],
+   "Turn": [
+    -90,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.12,
+   -0.5,
+   -0.114
+  ],
+  "Markers": {
+   "Mount": "RightHand",
+   "Offset": [
+    0.015,
+    -0.16,
+    -0.006,
+    -90,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.28,
+     0.7,
+     0.0
+    ],
+    "Name": "Baton",
+    "Role": "Mesh",
+    "Size": [
+     0.8,
+     2.4,
+     0.228
+    ],
+    "Triangles": 650
+   }
+  ],
+  "Size": [
+   0.8,
+   2.4,
+   0.228
+  ],
+  "Triangles": 650
+ },
+ "Beanie": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.74,
+   0.2,
+   -0.734
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   34,
+   34,
+   38
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.5,
+     0.006
+    ],
+    "Name": "Beanie",
+    "Role": "Mesh",
+    "Size": [
+     1.48,
+     0.6,
+     1.48
+    ],
+    "Triangles": 644
+   }
+  ],
+  "Size": [
+   1.48,
+   0.6,
+   1.48
+  ],
+  "Triangles": 644
+ },
+ "Beret": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.785,
+   0.31,
+   -0.894
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.236,
+     0.59,
+     0.006
+    ],
+    "Name": "Beret",
+    "Role": "Mesh",
+    "Size": [
+     2.043,
+     0.56,
+     1.8
+    ],
+    "Triangles": 656
+   }
+  ],
+  "Size": [
+   2.043,
+   0.56,
+   1.8
+  ],
+  "Triangles": 656
+ },
+ "Cruiser": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -5.4,
+   0.0,
+   -10.33
+  ],
+  "Markers": {
+   "Doors": [
+    [
+     -7.4,
+     0,
+     -1.44
+    ],
+    [
+     7.4,
+     0,
+     -1.44
+    ],
+    [
+     -7.4,
+     0,
+     2.36
+    ],
+    [
+     7.4,
+     0,
+     2.36
+    ]
+   ],
+   "Engine": [
+    0,
+    3.5,
+    -6.45
+   ],
+   "Exhaust": [
+    -2.7,
+    1.2,
+    10.0
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Lamp": [
+    0,
+    6.82,
+    0.9
+   ],
+   "Radius": 1.53,
+   "Seats": [
+    [
+     -2.08,
+     1.75,
+     -0.6
+    ],
+    [
+     2.08,
+     1.75,
+     -0.6
+    ],
+    [
+     -2.08,
+     1.75,
+     2.95
+    ],
+    [
+     2.08,
+     1.75,
+     2.95
+    ]
+   ],
+   "Wheels": [
+    [
+     -3.9,
+     1.53,
+     -5.8
+    ],
+    [
+     3.9,
+     1.53,
+     -5.8
+    ],
+    [
+     -3.9,
+     1.53,
+     5.8
+    ],
+    [
+     3.9,
+     1.53,
+     5.8
+    ]
+   ],
+   "Width": 1.02
+  },
+  "Paint": [
+   238,
+   240,
+   242
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.533,
+     -0.008
+    ],
+    "Name": "Cruiser_Body",
+    "Role": "Body",
+    "Size": [
+     8.8,
+     3.235,
+     19.095
+    ],
+    "Triangles": 1138
+   },
+   {
+    "Center": [
+     -0.065,
+     3.8,
+     0.077
+    ],
+    "Name": "Cruiser_Trim",
+    "Role": "Trim",
+    "Size": [
+     8.69,
+     6.42,
+     19.845
+    ],
+    "Triangles": 1700
+   },
+   {
+    "Center": [
+     -4.62,
+     2.759,
+     -1.437
+    ],
+    "Name": "Cruiser_DoorL",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     3.639,
+     4.238
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     4.62,
+     2.759,
+     -1.437
+    ],
+    "Name": "Cruiser_DoorR",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     3.639,
+     4.238
+    ],
+    "Triangles": 110
+   },
+   {
+    "Center": [
+     -4.195,
+     2.485,
+     2.363
+    ],
+    "Name": "Cruiser_DoorRearL",
+    "Role": "Panel",
+    "Size": [
+     0.71,
+     3.09,
+     3.289
+    ],
+    "Triangles": 78
+   },
+   {
+    "Center": [
+     4.195,
+     2.485,
+     2.363
+    ],
+    "Name": "Cruiser_DoorRearR",
+    "Role": "Panel",
+    "Size": [
+     0.71,
+     3.09,
+     3.289
+    ],
+    "Triangles": 78
+   },
+   {
+    "Center": [
+     0.0,
+     5.039,
+     0.84
+    ],
+    "Name": "Cruiser_Roof",
+    "Role": "Body",
+    "Size": [
+     8.52,
+     2.782,
+     8.72
+    ],
+    "Triangles": 488
+   },
+   {
+    "Center": [
+     3.84,
+     4.958,
+     -1.118
+    ],
+    "Name": "Cruiser_DoorRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.421,
+     2.189,
+     3.956
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     3.798,
+     4.942,
+     -1.005
+    ],
+    "Name": "Cruiser_DoorRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.3,
+     1.82,
+     3.413
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     3.839,
+     4.958,
+     2.448
+    ],
+    "Name": "Cruiser_DoorRearRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.408,
+     2.126,
+     2.924
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     3.796,
+     4.941,
+     2.41
+    ],
+    "Name": "Cruiser_DoorRearRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.283,
+     1.692,
+     2.505
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -3.84,
+     4.953,
+     2.452
+    ],
+    "Name": "Cruiser_DoorRearLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.419,
+     2.189,
+     2.934
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -3.798,
+     4.936,
+     2.417
+    ],
+    "Name": "Cruiser_DoorRearLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.297,
+     1.809,
+     2.52
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -3.839,
+     4.964,
+     -1.1
+    ],
+    "Name": "Cruiser_DoorLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.408,
+     2.116,
+     3.915
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -3.796,
+     4.947,
+     -0.98
+    ],
+    "Name": "Cruiser_DoorLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.283,
+     1.684,
+     3.346
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     5.121,
+     -2.312
+    ],
+    "Name": "Cruiser_GlassFront",
+    "Role": "Glass",
+    "Size": [
+     7.516,
+     1.839,
+     1.463
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     5.113,
+     4.12
+    ],
+    "Name": "Cruiser_GlassBack",
+    "Role": "Glass",
+    "Size": [
+     7.51,
+     1.839,
+     1.281
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     3.525,
+     -6.525
+    ],
+    "Name": "Cruiser_Hood",
+    "Role": "Panel",
+    "Size": [
+     6.64,
+     1.23,
+     6.03
+    ],
+    "Triangles": 84
+   },
+   {
+    "Center": [
+     -2.86,
+     2.69,
+     -9.66
+    ],
+    "Name": "Cruiser_LampL",
+    "Role": "Lamp",
+    "Size": [
+     1.58,
+     0.68,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     2.86,
+     2.69,
+     -9.66
+    ],
+    "Name": "Cruiser_LampR",
+    "Role": "Lamp",
+    "Size": [
+     1.58,
+     0.68,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     2.45,
+     -9.807
+    ],
+    "Name": "Cruiser_BumperF",
+    "Role": "Fitting",
+    "Size": [
+     8.81,
+     2.4,
+     1.045
+    ],
+    "Triangles": 326
+   },
+   {
+    "Center": [
+     -3.68,
+     2.95,
+     9.575
+    ],
+    "Name": "Cruiser_TailL",
+    "Role": "Tail",
+    "Size": [
+     1.04,
+     0.65,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     3.68,
+     2.95,
+     9.575
+    ],
+    "Name": "Cruiser_TailR",
+    "Role": "Tail",
+    "Size": [
+     1.04,
+     0.65,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     1.87,
+     9.57
+    ],
+    "Name": "Cruiser_BumperR",
+    "Role": "Fitting",
+    "Size": [
+     8.81,
+     0.63,
+     0.57
+    ],
+    "Triangles": 124
+   },
+   {
+    "Center": [
+     -2.08,
+     3.76,
+     -2.19
+    ],
+    "Name": "Cruiser_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     -3.9,
+     1.53,
+     -5.8
+    ],
+    "Name": "Cruiser_Wheel",
+    "Role": "Wheel",
+    "Size": [
+     1.02,
+     3.06,
+     3.06
+    ],
+    "Triangles": 320
+   },
+   {
+    "Center": [
+     -1.6,
+     6.82,
+     0.9
+    ],
+    "Name": "Cruiser_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     2.5,
+     0.56,
+     1.14
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     1.6,
+     6.82,
+     0.9
+    ],
+    "Name": "Cruiser_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     2.5,
+     0.56,
+     1.14
+    ],
+    "Triangles": 44
+   }
+  ],
+  "Size": [
+   10.8,
+   7.1,
+   20.33
+  ],
+  "Triangles": 5764
+ },
+ "Cuffs": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.67,
+   -0.286,
+   -0.12
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Name": "Cuffs",
+    "Role": "Mesh",
+    "Size": [
+     1.34,
+     0.571,
+     0.24
+    ],
+    "Triangles": 652
+   }
+  ],
+  "Size": [
+   1.34,
+   0.571,
+   0.24
+  ],
+  "Triangles": 652
+ },
+ "Helicopter": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "air",
+  "Low": [
+   -13.0,
+   0.0,
+   -13.0
+  ],
+  "Markers": {
+   "Doors": [
+    [
+     -5.5,
+     0,
+     0.2
+    ],
+    [
+     5.5,
+     0,
+     0.2
+    ]
+   ],
+   "Exhaust": [
+    0,
+    8.0,
+    6.3
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Gun": [
+    -3.0,
+    3.7,
+    0.2
+   ],
+   "Lamp": [
+    0,
+    8.0,
+    1.2
+   ],
+   "Mast": [
+    0,
+    9.75,
+    0
+   ],
+   "Seats": [
+    [
+     -1.8,
+     3.3000000000000003,
+     -3.7
+    ],
+    [
+     1.8,
+     3.3000000000000003,
+     -3.7
+    ]
+   ],
+   "Spot": [
+    0,
+    0.95,
+    -5.0
+   ],
+   "Tail": [
+    -0.95,
+    8.9,
+    18.5
+   ]
+  },
+  "Paint": [
+   238,
+   240,
+   242
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     5.95,
+     5.25
+    ],
+    "Name": "Helicopter_Body",
+    "Role": "Body",
+    "Size": [
+     8.6,
+     8.9,
+     28.5
+    ],
+    "Triangles": 1734
+   },
+   {
+    "Center": [
+     0.0,
+     5.565,
+     -5.75
+    ],
+    "Name": "Helicopter_Glass",
+    "Role": "Glass",
+    "Size": [
+     8.6,
+     4.615,
+     6.1
+    ],
+    "Triangles": 408
+   },
+   {
+    "Center": [
+     0.0,
+     4.8,
+     5.385
+    ],
+    "Name": "Helicopter_Trim",
+    "Role": "Trim",
+    "Size": [
+     7.457,
+     9.6,
+     27.029
+    ],
+    "Triangles": 1300
+   },
+   {
+    "Center": [
+     0.0,
+     9.8,
+     0.0
+    ],
+    "Name": "Helicopter_Rotor",
+    "Role": "Rotor",
+    "Size": [
+     26.0,
+     0.8,
+     26.0
+    ],
+    "Triangles": 416
+   },
+   {
+    "Center": [
+     -0.95,
+     8.9,
+     18.5
+    ],
+    "Name": "Helicopter_TailRotor",
+    "Role": "TailRotor",
+    "Size": [
+     0.5,
+     4.6,
+     0.609
+    ],
+    "Triangles": 64
+   },
+   {
+    "Center": [
+     0.0,
+     0.95,
+     -4.9
+    ],
+    "Name": "Helicopter_Spot",
+    "Role": "Spot",
+    "Size": [
+     0.92,
+     0.92,
+     0.2
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     -2.445,
+     7.45,
+     7.65
+    ],
+    "Name": "Helicopter_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     2.01,
+     1.6,
+     13.8
+    ],
+    "Triangles": 88
+   },
+   {
+    "Center": [
+     2.445,
+     7.45,
+     7.65
+    ],
+    "Name": "Helicopter_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     2.01,
+     1.6,
+     13.8
+    ],
+    "Triangles": 88
+   }
+  ],
+  "Size": [
+   26.0,
+   11.2,
+   32.5
+  ],
+  "Triangles": 4142
+ },
+ "LootBag": {
+  "Fit": {
+   "Figure": [
+    "RightLowerArm",
+    "LowerTorso",
+    "UpperTorso"
+   ],
+   "Near": [
+    [
+     "RightLowerArm",
+     0.02,
+     null
+    ],
+    [
+     "LowerTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    1.4997,
+    -1.12,
+    0.0596
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.55,
+   -1.52,
+   -1.1
+  ],
+  "Markers": {
+   "Mount": "RightHand",
+   "Offset": [
+    0.015,
+    -0.16,
+    -0.006
+   ]
+  },
+  "Paint": [
+   58,
+   60,
+   54
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -0.705,
+     0.0
+    ],
+    "Name": "LootBag",
+    "Role": "Mesh",
+    "Size": [
+     1.1,
+     1.63,
+     2.2
+    ],
+    "Triangles": 652
+   }
+  ],
+  "Size": [
+   1.1,
+   1.63,
+   2.2
+  ],
+  "Triangles": 652
+ },
+ "PoliceCap": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.8,
+   0.278,
+   -1.104
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.644,
+     -0.149
+    ],
+    "Name": "PoliceCap",
+    "Role": "Mesh",
+    "Size": [
+     1.6,
+     0.734,
+     1.91
+    ],
+    "Triangles": 844
+   }
+  ],
+  "Size": [
+   1.6,
+   0.734,
+   1.91
+  ],
+  "Triangles": 844
+ },
+ "Shades": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.678,
+   -0.02,
+   -0.68
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.11,
+     -0.29
+    ],
+    "Name": "Shades",
+    "Role": "Mesh",
+    "Size": [
+     1.355,
+     0.26,
+     0.781
+    ],
+    "Triangles": 212
+   }
+  ],
+  "Size": [
+   1.355,
+   0.26,
+   0.781
+  ],
+  "Triangles": 212
+ },
+ "Shield": {
+  "Fit": {
+   "Figure": [
+    "LeftLowerArm",
+    "LeftUpperArm",
+    "UpperTorso",
+    "LowerTorso"
+   ],
+   "Near": [
+    [
+     "LeftLowerArm",
+     0.02,
+     null
+    ],
+    [
+     "LeftUpperArm",
+     0.02,
+     null
+    ],
+    [
+     "UpperTorso",
+     0.02,
+     null
+    ],
+    [
+     "LowerTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    -1.4997,
+    -1.12,
+    0.0596
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -1.211,
+   -1.5,
+   -0.96
+  ],
+  "Markers": {
+   "Mount": "LeftLowerArm",
+   "Offset": [
+    -0.061,
+    -0.659,
+    0
+   ]
+  },
+  "Paint": null,
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.3,
+     -0.218
+    ],
+    "Name": "Shield_Frame",
+    "Role": "Frame",
+    "Size": [
+     2.421,
+     3.6,
+     1.485
+    ],
+    "Triangles": 272
+   },
+   {
+    "Center": [
+     0.0,
+     1.5,
+     -0.859
+    ],
+    "Name": "Shield_Window",
+    "Role": "Window",
+    "Size": [
+     1.739,
+     0.82,
+     0.153
+    ],
+    "Triangles": 52
+   }
+  ],
+  "Size": [
+   2.421,
+   3.6,
+   1.485
+  ],
+  "Triangles": 324
+ },
+ "SpikeStrip": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -5.0,
+   0.0,
+   -0.5
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.192,
+     0.0
+    ],
+    "Name": "SpikeStrip",
+    "Role": "Mesh",
+    "Size": [
+     10.0,
+     0.385,
+     1.0
+    ],
+    "Triangles": 408
+   }
+  ],
+  "Size": [
+   10.0,
+   0.385,
+   1.0
+  ],
+  "Triangles": 408
+ },
+ "SwatHelmet": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.835,
+   -0.3,
+   -0.892
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.232,
+     -0.047
+    ],
+    "Name": "SwatHelmet",
+    "Role": "Mesh",
+    "Size": [
+     1.67,
+     1.065,
+     1.69
+    ],
+    "Triangles": 796
+   }
+  ],
+  "Size": [
+   1.67,
+   1.065,
+   1.69
+  ],
+  "Triangles": 796
+ },
+ "SwatVan": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -6.0,
+   0.0,
+   -11.65
+  ],
+  "Markers": {
+   "Doors": [
+    [
+     -8.0,
+     0,
+     -2.3
+    ],
+    [
+     8.0,
+     0,
+     -2.3
+    ],
+    [
+     -2.2,
+     0,
+     13.75
+    ],
+    [
+     2.2,
+     0,
+     13.75
+    ]
+   ],
+   "Engine": [
+    0,
+    4.8999999999999995,
+    -8.0
+   ],
+   "Exhaust": [
+    -2.5,
+    1.6,
+    11.1
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Lamp": [
+    0,
+    9.8,
+    -3.0
+   ],
+   "Radius": 2.05,
+   "Seats": [
+    [
+     -2.08,
+     3.43,
+     -1.9
+    ],
+    [
+     2.08,
+     3.43,
+     -1.9
+    ],
+    [
+     -2.08,
+     3.43,
+     2.6
+    ],
+    [
+     2.08,
+     3.43,
+     2.6
+    ]
+   ],
+   "Wheels": [
+    [
+     -4.1,
+     2.05,
+     -7.45
+    ],
+    [
+     4.1,
+     2.05,
+     -7.45
+    ],
+    [
+     -4.1,
+     2.05,
+     7.45
+    ],
+    [
+     4.1,
+     2.05,
+     7.45
+    ]
+   ],
+   "Width": 1.5
+  },
+  "Paint": [
+   30,
+   36,
+   60
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     5.543,
+     -0.207
+    ],
+    "Name": "SwatVan_Body",
+    "Role": "Body",
+    "Size": [
+     10.0,
+     7.635,
+     21.615
+    ],
+    "Triangles": 1450
+   },
+   {
+    "Center": [
+     0.0,
+     5.64,
+     -0.103
+    ],
+    "Name": "SwatVan_Trim",
+    "Role": "Trim",
+    "Size": [
+     11.6,
+     8.64,
+     22.405
+    ],
+    "Triangles": 1704
+   },
+   {
+    "Center": [
+     -4.65,
+     7.0,
+     2.6
+    ],
+    "Name": "SwatVan_GlassLeft",
+    "Role": "Glass",
+    "Size": [
+     0.1,
+     1.42,
+     2.52
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     4.65,
+     7.0,
+     2.6
+    ],
+    "Name": "SwatVan_GlassRight",
+    "Role": "Glass",
+    "Size": [
+     0.1,
+     1.42,
+     2.52
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     -5.22,
+     4.045,
+     -2.35
+    ],
+    "Name": "SwatVan_DoorL",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.59,
+     4.1
+    ],
+    "Triangles": 96
+   },
+   {
+    "Center": [
+     5.22,
+     4.045,
+     -2.35
+    ],
+    "Name": "SwatVan_DoorR",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.59,
+     4.1
+    ],
+    "Triangles": 96
+   },
+   {
+    "Center": [
+     0.0,
+     7.4,
+     -2.889
+    ],
+    "Name": "SwatVan_Roof",
+    "Role": "Body",
+    "Size": [
+     9.72,
+     3.92,
+     5.423
+    ],
+    "Triangles": 568
+   },
+   {
+    "Center": [
+     4.572,
+     7.32,
+     -2.364
+    ],
+    "Name": "SwatVan_DoorRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.219,
+     3.275,
+     3.903
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     4.543,
+     7.302,
+     -2.362
+    ],
+    "Name": "SwatVan_DoorRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.101,
+     2.824,
+     3.47
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.572,
+     7.322,
+     -2.364
+    ],
+    "Name": "SwatVan_DoorLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.219,
+     3.252,
+     3.903
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -4.543,
+     7.304,
+     -2.361
+    ],
+    "Name": "SwatVan_DoorLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.101,
+     2.78,
+     3.468
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     7.503,
+     -4.764
+    ],
+    "Name": "SwatVan_GlassFront",
+    "Role": "Glass",
+    "Size": [
+     8.857,
+     2.868,
+     1.081
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     7.515,
+     -0.309
+    ],
+    "Name": "SwatVan_GlassBack",
+    "Role": "Glass",
+    "Size": [
+     8.855,
+     2.82,
+     0.078
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     5.265,
+     -8.3
+    ],
+    "Name": "SwatVan_Hood",
+    "Role": "Panel",
+    "Size": [
+     6.56,
+     1.27,
+     5.4
+    ],
+    "Triangles": 84
+   },
+   {
+    "Center": [
+     -3.5,
+     4.2,
+     -11.12
+    ],
+    "Name": "SwatVan_LampL",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     0.9,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     3.5,
+     4.2,
+     -11.12
+    ],
+    "Name": "SwatVan_LampR",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     0.9,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     3.918,
+     -11.198
+    ],
+    "Name": "SwatVan_BumperF",
+    "Role": "Fitting",
+    "Size": [
+     10.01,
+     2.965,
+     0.905
+    ],
+    "Triangles": 244
+   },
+   {
+    "Center": [
+     -4.75,
+     4.6,
+     10.635
+    ],
+    "Name": "SwatVan_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.42,
+     1.3,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     4.75,
+     4.6,
+     10.635
+    ],
+    "Name": "SwatVan_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.42,
+     1.3,
+     0.26
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     1.9,
+     10.63
+    ],
+    "Name": "SwatVan_BumperR",
+    "Role": "Fitting",
+    "Size": [
+     10.01,
+     0.63,
+     0.57
+    ],
+    "Triangles": 124
+   },
+   {
+    "Center": [
+     -2.25,
+     5.82,
+     10.5
+    ],
+    "Name": "SwatVan_GateL",
+    "Role": "Panel",
+    "Size": [
+     4.4,
+     6.34,
+     0.38
+    ],
+    "Triangles": 132
+   },
+   {
+    "Center": [
+     2.25,
+     5.82,
+     10.5
+    ],
+    "Name": "SwatVan_GateR",
+    "Role": "Panel",
+    "Size": [
+     4.4,
+     6.34,
+     0.38
+    ],
+    "Triangles": 132
+   },
+   {
+    "Center": [
+     -2.08,
+     5.44,
+     -3.49
+    ],
+    "Name": "SwatVan_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     -4.1,
+     2.05,
+     -7.45
+    ],
+    "Name": "SwatVan_Wheel",
+    "Role": "Wheel",
+    "Size": [
+     1.5,
+     4.1,
+     4.1
+    ],
+    "Triangles": 320
+   },
+   {
+    "Center": [
+     -3.3,
+     9.8,
+     3.2
+    ],
+    "Name": "SwatVan_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     1.5,
+     0.5,
+     13.3
+    ],
+    "Triangles": 24
+   },
+   {
+    "Center": [
+     3.3,
+     9.8,
+     3.2
+    ],
+    "Name": "SwatVan_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     1.5,
+     0.5,
+     13.3
+    ],
+    "Triangles": 24
+   }
+  ],
+  "Size": [
+   12.0,
+   10.05,
+   22.75
+  ],
+  "Triangles": 5758
+ },
+ "Vest": {
+  "Fit": {
+   "Figure": [
+    "UpperTorso",
+    "LowerTorso",
+    "Head",
+    "LeftUpperArm",
+    "RightUpperArm",
+    "LeftLowerArm",
+    "RightLowerArm"
+   ],
+   "Near": [
+    [
+     "UpperTorso",
+     0.02,
+     0.05
+    ],
+    [
+     "LowerTorso",
+     0.02,
+     null
+    ],
+    [
+     "Head",
+     0.02,
+     null
+    ],
+    [
+     "LeftUpperArm",
+     0.02,
+     null
+    ],
+    [
+     "RightUpperArm",
+     0.02,
+     null
+    ],
+    [
+     "LeftLowerArm",
+     0.02,
+     null
+    ],
+    [
+     "RightLowerArm",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -1.005,
+   -0.84,
+   -0.785
+  ],
+  "Markers": {
+   "Mount": "UpperTorso",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   44,
+   48,
+   40
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.006,
+     0.136,
+     -0.007
+    ],
+    "Name": "Vest",
+    "Role": "Mesh",
+    "Size": [
+     2.022,
+     1.952,
+     1.555
+    ],
+    "Triangles": 686
+   }
+  ],
+  "Size": [
+   2.022,
+   1.952,
+   1.555
+  ],
+  "Triangles": 686
+ }
+}

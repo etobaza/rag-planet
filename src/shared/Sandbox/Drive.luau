@@ -43,6 +43,7 @@ local Drive = {}
 local still: Input = table.freeze({ Throttle = 0, Steer = 0, Brake = true })
 local gripLimit = 60
 local parkBrake = 2.2
+local flatDrag = Vehicles.Parts.FlatDrag
 
 function Drive.Bind(model: Model): Rig?
 	local chassis = model.PrimaryPart
@@ -170,6 +171,8 @@ local function rolling(rig: Rig, row: Vehicles.Row, input: Input, mass: number, 
 		local radius = wheel.Radius
 		if input.Brake and wheel.Steer == 0 then
 			motor(wheel, 0, mass * row.Brake * 1.4 * radius / rig.Rear)
+		elseif wheel.Joint:GetAttribute("Flat") then
+			motor(wheel, 0, mass * flatDrag * radius / count)
 		elseif throttle > 0.05 then
 			if forward < -2 then
 				motor(wheel, 0, brake * radius)

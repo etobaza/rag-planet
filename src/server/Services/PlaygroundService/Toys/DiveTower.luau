@@ -238,21 +238,12 @@ function DiveTower.Build(context: Types.Context, zone: Types.Zone): Types.Machin
 		Crowd.Fetch(context, {
 			At = ladder,
 			Walk = ladder.Position,
+			Spot = top,
 			Near = 9,
 			Owner = model,
 			IsCurrent = valid,
 			Board = function(dummy: Model)
-				if
-					not TowerAccess.Climb(context, model, dummy, climbBase, top, valid, function(ok)
-						if ok then
-							dive(dummy, current, player)
-						else
-							fail()
-						end
-					end)
-				then
-					fail()
-				end
+				dive(dummy, current, player)
 			end,
 			Fail = fail,
 		})

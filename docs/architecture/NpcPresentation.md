@@ -4,7 +4,7 @@ How clients show sandbox dummies: clips, procedural layers, bubbles, voice, stat
 
 ## Owns
 
-- `src/client/Controllers/NpcController`: tracks models in `workspace.Sandbox.Npcs` and runs one PreSimulation loop for all of them; one module per layer (`Gait`, `Poses`, `Flinch`, `LookAt`, `Feet`, `Bubbles`, `Voice`, `Status`, `Fade`, `Scan`).
+- `src/client/Controllers/NpcController`: tracks models in `workspace.Sandbox.Npcs` and runs one PreSimulation loop for all of them; one module per layer (`Gait`, `Poses`, `Flinch`, `LookAt`, `Aim` ([Wanted](Wanted.md)), `Feet`, `Bubbles`, `Voice`, `Status`, `Fade`, `Scan`).
 - `src/client/Controllers/NpcController/Summary.luau` and `Moods.luau`: pure scan summary and mood table, tested by `tests/NpcLook.luau`.
 - `src/shared/Config/NpcLook.luau`: LOD distances, caps, blend times, colours.
 - `src/shared/Sandbox/Names.luau`: stable display name and voice set per `Npc` id.

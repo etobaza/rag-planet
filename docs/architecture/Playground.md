@@ -34,13 +34,14 @@
 - Rocket riders carry the `RocketRiding` character attribute from boarding to release; camera and on-foot controls leave their orientation to the server-owned flight assembly.
 - The rocket, gantry and deck scale together; the harness fits the character at original size and the launch button sits on the deck.
 - The slingshot launches on an early release or a full draw; a separate overstretch prompt keeps the snapped-band stunt.
-- The tower slide and the dive tower use climb markers and fitted TrussParts along the visible ladder. A slide launch needs motion along the chute and a body inside the lip. The dive board uses bounded flex and projects the launch into the nearest reachable pool along its facing.
-- The elevator keeps cabin collision through its full stroke. Cabin parts weld to the car root and door leaves slide on welds to it. Riders weld to an invisible `Harness` part replaying the car's track, never to the floor, which a displaced rider could drag. Doors close before ascent and reopen at ground. Cable cuts start from the current height and velocity, and a rider's stand height is measured from their rig before harnessing.
+- A called dummy is placed on its spot once near, stalled or late (`Crowd.Summon`, `src/shared/Sandbox/Summon.luau`), unless downed, held, dead or taken. Towers and ramps pass their top as `Spot`; dummies never climb.
+- `Nav.Path` into an allowed zone stays on free cells up to the one nearest the goal.
+- The tower slide and dive tower fit TrussParts along the visible ladder for players. A slide launch needs motion along the chute and a body inside the lip. The dive board uses bounded flex and projects the launch into the nearest reachable pool along its facing.
+- The elevator keeps cabin collision through its full stroke. Cabin parts weld to the car root and door leaves slide on welds to it. Doors close before ascent and reopen at ground. Cable cuts start from the current height and velocity, and a rider's stand height is measured from their rig before harnessing.
 - The border is a lipless ramp (`Sandbox.Ramp`) down to road level, for vehicles. `Ground.Gates` cuts sidewalk driveways where no zone blocks the lawn behind; `tests/Pits.luau` checks both.
 - Zones never overlap and stay 8 studs inside the border. `Layout.Sunken()` defines the cuts for the server lawn, walking slabs and far pit lining. Both city ground meshes stop at the playground boundary so the persistent playground lawn renders alone. A hole's `Depth` must match its pit floor.
 - The client far ground lines each pit: a floor 0.15 m under `Depth` and inward walls 5 cm behind the hole edge, hidden by the pit model and seen only where that is not drawn. `tests/Pits.luau` checks cuts, slabs and lining.
 - Toys damage breakables by lowering a model's `Health` attribute or through `Props.Damage`; kit `Collision` boxes carry the `Breakable` watch too, since hits land on them.
-- Car wash dummies ride a `WashSled` Glide track through its stations; the `Mouth` sensor boards thrown-in dummies and starts the belt for players and vehicles.
 - Each explosive barrel carries its lid and four shell fragments as hidden welded `Chunk` parts; detonating it flies client copies as brief rubble (see [Breakables.md](Breakables.md)). The intact prop respawns after one second.
 - Rocket wreckage is `Wire.Wreckage` (amount = piece count): client `Hull` pieces, never server parts.
 - Client playground presentation is event-driven: tags, attribute signals and one-shot timers; the only loops are `Smoulder`'s 1 Hz distance check while a plume exists, the machine-motion pose step while a track runs and the far form's and shadows' paced steps ([PlaygroundKit.md](PlaygroundKit.md)).
@@ -53,7 +54,7 @@
 
 ## Known limitations
 
-- The scaffold stages dummies directly at height. The dive board's upper control may create a volunteer up there.
+- The dive board's upper control may create a volunteer up there.
 - The animal system owns the kennel dog and paddock animals; the park only opens gates and fires signals.
 - Quicksand welds a ragdolled victim's limbs to its anchored torso, so their `Thrash` flail clip cannot show; only the server's dig puffs do.
 - Explosive barrels show a fuse plume only once damaged below the highest `Health` this client saw; there is no idle glow.

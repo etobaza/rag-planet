@@ -911,7 +911,7 @@ function FlightController.Start(_self: any)
 		landing = math.max(0, landing - dt * 1.6)
 		local strafe = if mode == "Walk" then 0 else direction:Dot(cam.CFrame.RightVector)
 		tilt = Soar.Strafe(tilt, strafe, visual.Velocity.Magnitude, dt)
-		if mode ~= "High" then
+		if mode ~= "High" and hero.Rig then
 			local x, y, z, velocity = Walker.Read(hero)
 			visual.Latitude, visual.Longitude =
 				Geodesy.Offset(home.Latitude, home.Longitude, x, -z, Planet.Radius)
@@ -972,6 +972,11 @@ function FlightController.Start(_self: any)
 				footTime, cleared = 0, false
 				Colliders.Update(footing, city, east, south, scene.Wrecks, scene.Revision)
 				local rig = hero.Rig
+				local top = if rig then Colliders.Sunk(footing, rig.Root.Position) else nil
+				Walker.Release(hero)
+				if top then
+					Walker.Surface(hero, top)
+				end
 				if
 					reentry
 					and rig

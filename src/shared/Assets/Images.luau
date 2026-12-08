@@ -57,6 +57,10 @@ local Images = {
 		Shadow = "rbxassetid://85111390854693",
 		Tools = "rbxassetid://95070783478356",
 	},
+	Law = {
+		Cuffs = "rbxassetid://135811649486374",
+		Star = "rbxassetid://75882364260114",
+	},
 	Playground = {
 		AquaticDetailAlbedo = "rbxassetid://83632232765631",
 		ConeAlbedo = "rbxassetid://130426741212314",

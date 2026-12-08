@@ -53,7 +53,7 @@ Server simulation of the sandbox dummies. Clients only read the attributes below
 - New line situation: add a key in `Lines.luau`, then say it with `Speech.Say` or `NpcService:Say`.
 - New order: append it to `Talk.Orders` and its phrases, then add a pose row or an action in `Orders.luau`.
 - New treatment: a function in the treatment table at the end of `Body.luau`, then a tool row whose key matches.
-- Other systems drive dummies with `NpcService:Errand`, `Emote`, `Scare`, `Incident`, `Stray`, `Shockwave`, `Wake`, `Resize`, `Brawl`, `Bury`, `Stimulus`, `Culprit`, `SetGraveyard` and `SetNoDeath`, and listen to `Knocked`, `Killed`, `Saved`, `Treated` and `Struck` (a player's damaging hit or cut: the `Body.Outcome` and the burn, poison, shock and frost before it).
+- Systems drive dummies with `NpcService:Errand`, `Emote`, `Scare`, `Incident`, `Stray`, `Shockwave`, `Wake`, `Resize`, `Brawl`, `Bury`, `Stimulus`, `Culprit`, `SetGraveyard` and `SetNoDeath`, and listen to `Knocked`, `Killed`, `Saved`, `Treated`, `Grabbed` and `Struck` (a player's damaging hit or cut: its `Body.Outcome` and the burn, poison, shock and frost before).
 - Toys hold a strapped dummy in a pose with `NpcService:Hold` (kept through brain changes; lifts a conscious downed dummy; skips fall and impact checks) and give launches impact grace with `Throw`.
 
 ## Known limitations

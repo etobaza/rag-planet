@@ -55,6 +55,12 @@ for x = clearing[1], clearing[3] do
 			if not inside(whole, 6, mx, mz) or inside(slabs, 6, mx, mz) then
 				fail("Kit/Footing.luau", `the middle of a pit still has a walking slab in {where}`)
 			end
+			local top, bottom = Footing.Floor(whole, mx, mz, scale)
+			if Footing.Floor(slabs, mx, mz, scale) ~= nil then
+				fail("Kit/Footing.luau", `a pit still has a floor to be put back on in {where}`)
+			elseif not top or not bottom or top - bottom < 3 or top < Ground.Road * scale then
+				fail("Kit/Footing.luau", `the uncut ground has no floor at {mx}/{mz} of {where}`)
+			end
 			for _, probe in { { x0, mz, -1, 0 }, { x1, mz, 1, 0 }, { mx, z0, 0, -1 }, { mx, z1, 0, 1 } } do
 				local px, pz, ux, uz = probe[1], probe[2], probe[3], probe[4]
 				if inside(slabs, 6, px - ux * 0.05, pz - uz * 0.05) then

@@ -38,7 +38,7 @@ def full(kind, glass):
         if obj.type != "MESH" or not obj.name.startswith(kind + "Preview_"):
             continue
         mesh = obj.data
-        if obj.name.endswith("Glass"):
+        if "Glass" in obj.name:
             mesh = mesh.copy()
             mesh.materials.clear()
             mesh.materials.append(glass)

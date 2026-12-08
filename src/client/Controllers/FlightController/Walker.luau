@@ -6,10 +6,11 @@ local Planet = require(ReplicatedStorage.Config.Planet)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Pilot = require(script.Parent.Pilot)
 
-export type Body = { Rig: Pilot.Rig?, Humanoid: Humanoid?, Walking: boolean }
+export type Body = { Rig: Pilot.Rig?, Humanoid: Humanoid?, Walking: boolean, Held: boolean }
 local Walker = {}
 local s = Planet.SurfaceScale
 local head, rise = 1.5, 2.5
+local lying = 1
 
 local function apply(body: Body)
 	local rig, humanoid = body.Rig, body.Humanoid
@@ -17,7 +18,7 @@ local function apply(body: Body)
 		return
 	end
 	local flying = not body.Walking
-	rig.Root.Anchored = flying
+	rig.Root.Anchored = flying or body.Held
 	humanoid.PlatformStand = flying
 	local animate = rig.Model:FindFirstChild("Animate")
 	if animate and animate:IsA("LocalScript") then
@@ -33,17 +34,28 @@ local function apply(body: Body)
 end
 
 function Walker.Create(cleanup: typeof(Trove.new())): Body
-	local body: Body = { Rig = nil, Humanoid = nil, Walking = false }
+	local body: Body = { Rig = nil, Humanoid = nil, Walking = false, Held = false }
 	local player = Players.LocalPlayer
 	local function adopt(character: Model)
 		body.Rig, body.Humanoid = nil, nil
-		local humanoid = character:WaitForChild("Humanoid", 10)
 		local root = character:WaitForChild("HumanoidRootPart", 10)
+		local held: BasePart? = if root
+				and root:IsA("BasePart")
+				and player.Character == character
+			then root
+			else nil
+		if held then
+			body.Held, held.Anchored = true, true
+		end
+		local humanoid = character:WaitForChild("Humanoid", 10)
 		local deadline = os.clock() + 4
 		while not character:FindFirstChild("RightFoot") and os.clock() < deadline do
 			task.wait()
 		end
 		if player.Character ~= character or not root or not (humanoid and humanoid:IsA("Humanoid")) then
+			if held and player.Character == character then
+				body.Held, held.Anchored = false, false
+			end
 			return
 		end
 		body.Rig, body.Humanoid = Pilot.Bind(character), humanoid
@@ -55,7 +67,7 @@ function Walker.Create(cleanup: typeof(Trove.new())): Body
 	end
 	cleanup:Add(function()
 		local rig = body.Rig
-		body.Walking = true
+		body.Walking, body.Held = true, false
 		apply(body)
 		Walker.Raise(body, 0)
 		if rig then
@@ -68,7 +80,7 @@ function Walker.Create(cleanup: typeof(Trove.new())): Body
 end
 
 function Walker.Land(body: Body, at: Vector3, yaw: number, velocity: Vector3)
-	body.Walking = true
+	body.Walking, body.Held = true, false
 	apply(body)
 	local rig, camera = body.Rig, workspace.CurrentCamera
 	if rig then
@@ -83,8 +95,36 @@ function Walker.Land(body: Body, at: Vector3, yaw: number, velocity: Vector3)
 end
 
 function Walker.Lift(body: Body)
-	body.Walking = false
+	body.Walking, body.Held = false, false
 	apply(body)
+end
+
+function Walker.Release(body: Body)
+	local rig = body.Rig
+	if body.Held and rig then
+		body.Held = false
+		rig.Root.Anchored = not body.Walking
+	end
+end
+
+function Walker.Surface(body: Body, top: number)
+	local rig, humanoid = body.Rig, body.Humanoid
+	if not rig or not humanoid or humanoid.SeatPart or not rig.Model.Parent then
+		return
+	end
+	local root = rig.Root
+	local dead = humanoid.Health <= 0
+	local height = if dead then lying else humanoid.HipHeight + root.Size.Y / 2
+	rig.Model:PivotTo(rig.Model:GetPivot() + Vector3.yAxis * (top + height - root.Position.Y))
+	for _, part in rig.Model:GetChildren() do
+		if part:IsA("BasePart") then
+			local velocity = part.AssemblyLinearVelocity
+			part.AssemblyLinearVelocity = Vector3.new(velocity.X, math.max(velocity.Y, 0), velocity.Z)
+		end
+	end
+	if dead then
+		root.Anchored = true
+	end
 end
 
 function Walker.Sprint(body: Body, fast: boolean)

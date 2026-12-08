@@ -696,12 +696,9 @@ function TrafficController.Strike(
 	end
 	local now = workspace:GetServerTimeNow()
 	local heavy = damage >= Config.Ram.Heavy
-	if not crew and not heavy then
-		agent.Mood, agent.Until, agent.Honk = Fleet.Flee, now + Config.HazardSeconds, true
-		return true
-	end
 	local drive = Vector3.new(agent.HX, 0, agent.HZ) * agent.V * s
 	if not Show.Wake(seen, drive) then
+		agent.Mood, agent.Until, agent.Honk = Fleet.Flee, now + Config.HazardSeconds, true
 		return true
 	end
 	Show.Vacate(seen)
@@ -714,6 +711,13 @@ function TrafficController.Strike(
 	Packets.TrafficCrash:Fire(agent.Id, frame.Position, yaw, drive, token, harm)
 	handoffs[token] = { Agent = agent, At = now, Seen = 0 }
 	return true
+end
+
+function TrafficController.Ram(_self: any, chassis: BasePart)
+	local state, view = host, show
+	if state and view and active then
+		ram(state, view, chassis, workspace:GetServerTimeNow())
+	end
 end
 
 function TrafficController.Stats(_self: any): { [string]: number }

@@ -29,7 +29,7 @@
 | Stunts | Reported by |
 | --- | --- |
 | Ko, `Ko<Tool>`, Kill; Chain (dummies one player fells in one server step) | `NpcService.Knocked`/`Killed` → `credit`, `Deeds.Felled` |
-| Sever, Gib, Shatter; Burn, Poison, Shock, Freeze (onset), including toy damage credited to the operator | `NpcService.Struck` → `Deeds.Struck` |
+| Gib, Shatter; Burn, Poison, Shock, Freeze (onset), including toy damage credited to the operator | `NpcService.Struck` → `Deeds.Struck` |
 | Combo (melee hits within cooldown + `ComboGap`), AxeLimb | `Melee.strike` → `:Melee` |
 | Bandage, Splint, Stitch, Transfuse, Defib, Limb, Cure, Sleep, Zombie | `NpcService.Treated` via `Progress.TreatStunts` |
 | Throw, FlingHands/Flight/Tool, Height, Bones, Juggle, HomeRun, PushLaunch; Lava, Quicksand, Honey, Ice, Acid, Drown (`Progress.HazardStunts`) | `Flights`, started by `:Thrown` (`GrabEnd`) and `:Launched` (`Hits.Apply`, tool blasts in `Hits.Explode`) |

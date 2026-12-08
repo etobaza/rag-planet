@@ -9,6 +9,7 @@ local Flight = require(ReplicatedStorage.World.Flight)
 local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Packets = require(ReplicatedStorage.Packets)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Feats = require(script.Feats)
 local Focus = require(script.Focus)
@@ -18,7 +19,7 @@ local Standins = require(script.Standins)
 local Types = require(script.Types)
 
 type Pilot = Types.Pilot
-local FlightService = { Name = "FlightService" }
+local FlightService = { Name = "FlightService", Wrecked = Signal.new() }
 local pilots: { [Player]: Pilot } = {}
 local ruins = Impacts.New()
 local inputLimit = RateLimit.new(20, 1)
@@ -41,7 +42,8 @@ local function shock(
 	strength: number,
 	force: number
 ): boolean
-	if not Impacts.Shock(state, ruins, strength) then
+	local done, share = Impacts.Shock(state, ruins, strength)
+	if not done then
 		return false
 	end
 	pilot.ShockAt = os.clock() + Planet.ShockCooldown
@@ -53,8 +55,18 @@ local function shock(
 	if city == 1 then
 		local t = math.clamp(force, 0, 1)
 		services.NpcService:Shockwave(center, 60 + 60 * t, 40 + 70 * t, player)
+		if share > 0 then
+			FlightService.Wrecked:Fire(player, center, share)
+		end
 	end
 	return true
+end
+
+local function smashed(player: Player, state: Flight.State, share: number)
+	local city, center = render(state)
+	if city == 1 and share > 0 then
+		FlightService.Wrecked:Fire(player, center, share)
+	end
 end
 
 local function mark(player: Player, pilot: Pilot)
@@ -113,6 +125,11 @@ local function dressed(player: Player, character: Model)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		humanoid.Died:Once(function()
+			for _, part in character:GetChildren() do
+				if part:IsA("BasePart") and part:CanSetNetworkOwnership() then
+					part:SetNetworkOwner(player)
+				end
+			end
 			task.wait(2)
 			if player.Character == character then
 				character:Destroy()
@@ -339,9 +356,10 @@ local function walk(player: Player, pilot: Pilot, dt: number)
 			pilot.Dive, pilot.DiveAt = fall, now
 		end
 		if delta.Magnitude > 0 and moving.Magnitude >= Planet.ImpactSpeed then
-			local hit, crushed = Impacts.Sweep(state, dt, ruins)
+			local hit, crushed, share = Impacts.Sweep(state, dt, ruins)
 			if crushed > 0 then
 				Feats.Smash(player, pilot, crushed)
+				smashed(player, state, share)
 			end
 			if
 				hit
@@ -392,11 +410,12 @@ end
 local function step(player: Player, pilot: Pilot, dt: number)
 	local state = pilot.State
 	state.Velocity = Flight.Brake(state.Altitude, velocity(pilot, dt))
-	local hit, crushed = Impacts.Sweep(state, dt, ruins)
+	local hit, crushed, share = Impacts.Sweep(state, dt, ruins)
 	if hit then
 		pilot.Course = 0
 		if crushed > 0 then
 			Feats.Smash(player, pilot, crushed)
+			smashed(player, state, share)
 		end
 		if crushed == 0 then
 			Flight.Advance(state, state.Velocity, math.max(0, dt * hit - 0.002))
@@ -564,6 +583,27 @@ function FlightService.Pilots(_self: any): { { Position: Vector3, Velocity: Vect
 		end
 	end
 	return list
+end
+
+function FlightService.Where(_self: any, player: Player): (Vector3?, Vector3)
+	local pilot = pilots[player]
+	if not pilot or not pilot.Ready then
+		return nil, Vector3.zero
+	end
+	local city, position = render(pilot.State)
+	if city ~= 1 then
+		return nil, Vector3.zero
+	end
+	return position, pilot.State.Velocity * Planet.SurfaceScale
+end
+
+function FlightService.Respawn(_self: any, player: Player)
+	local character = player.Character
+	if character then
+		character:Destroy()
+		player.Character = nil
+	end
+	respawn(player)
 end
 
 function FlightService.Ruin(_self: any, city: number, x: number, z: number)

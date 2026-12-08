@@ -13,13 +13,18 @@ local Layout = require(ReplicatedStorage.World.CityLayout)
 local Roads = require(ReplicatedStorage.World.Roads)
 local Roster = require(ReplicatedStorage.Traffic.Roster)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Solids = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightController.Solids)
 local ModelLibrary = require(script.Parent.Parent.Utils.ModelLibrary)
 
 type Lot = { Names: { string }, Spots: { number }, Origin: CFrame }
 type Real = { Model: Model, Owner: Player, At: number, Id: number }
 
-local TrafficService: Lifecycle.System & { [string]: any } = { Name = "TrafficService" }
+local TrafficService: Lifecycle.System & { [string]: any } = {
+	Name = "TrafficService",
+	Taken = Signal.new(),
+	Crashed = Signal.new(),
+}
 local services: { [string]: any } = {}
 local connections: { any } = {}
 local limits = {
@@ -219,6 +224,7 @@ local function take(player: Player, id: any, position: any, yaw: any): boolean
 	end
 	taken += 1
 	driver(frame, car.Mind)
+	TrafficService.Taken:Fire(player, position)
 	return true
 end
 
@@ -336,6 +342,7 @@ local function crash(player: Player, id: any, position: any, yaw: any, velocity:
 		end
 	end
 	wrecked += 1
+	TrafficService.Crashed:Fire(player, position, harm)
 end
 
 local function hit(player: Player, id: any, target: any, speed: any)

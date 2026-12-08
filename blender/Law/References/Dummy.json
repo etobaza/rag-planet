@@ -1,0 +1,79 @@
+{
+ "Space": "UpperTorso part space, Roblox axes (+Y up, -Z front), studs",
+ "Origins": {
+  "Head": [
+   0.0,
+   1.5283,
+   0.0541
+  ],
+  "UpperTorso": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "LowerTorso": [
+   0.0,
+   -0.8335,
+   0.0117
+  ],
+  "RightUpperArm": [
+   1.2901,
+   0.2671,
+   0.0838
+  ],
+  "RightLowerArm": [
+   1.4388,
+   -0.4609,
+   0.0599
+  ]
+ },
+ "Sizes": {
+  "Head": [
+   1.1978,
+   1.2024,
+   1.2091
+  ],
+  "UpperTorso": [
+   1.9407,
+   1.9501,
+   1.1151
+  ],
+  "LowerTorso": [
+   1.6449,
+   0.5008,
+   1.0024
+  ],
+  "RightUpperArm": [
+   0.6648,
+   1.1353,
+   0.8144
+  ],
+  "RightLowerArm": [
+   0.8147,
+   0.9662,
+   0.8637
+  ]
+ },
+ "HatAttachment": {
+  "Part": "Head",
+  "Position": [
+   0,
+   0.6069,
+   0.0059
+  ]
+ },
+ "RightGripAttachment": {
+  "Part": "RightHand",
+  "PartOrigin": [
+   1.4845,
+   -0.9595,
+   0.066
+  ],
+  "Position": [
+   0.0152,
+   -0.1605,
+   -0.0064
+  ]
+ },
+ "Source": "ray-sampled from precise collision copies of ReplicatedStorage.Rigs.Dummy; +-0.01 stud, head 7.5 deg grid, others 15 deg"
+}

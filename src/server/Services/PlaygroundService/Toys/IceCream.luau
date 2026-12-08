@@ -211,18 +211,24 @@ function IceCream.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 							spot.Model = dummy
 							local target = slots[index].Position
 							Crowd.Say(context, dummy, "QueueAngry")
-							Crowd.Send(context, dummy, target, function(ok: boolean)
-								if not ok or spots[index].Model ~= dummy or current ~= token then
-									if spots[index].Model == dummy then
-										spots[index].Model = nil
+							Crowd.Summon(context, dummy, {
+								Target = target,
+								IsCurrent = function()
+									return spots[index].Model == dummy and current == token
+								end,
+								Arrive = function(ok: boolean)
+									if not ok or spots[index].Model ~= dummy or current ~= token then
+										if spots[index].Model == dummy then
+											spots[index].Model = nil
+										end
+										return
 									end
-									return
-								end
-								Crowd.Hold(context, dummy, "Queue")
-								dummy:PivotTo(facing(index))
-								spots[index].Arrived = true
-								watchFall(index, current)
-							end)
+									Crowd.Hold(context, dummy, "Queue")
+									dummy:PivotTo(facing(index))
+									spots[index].Arrived = true
+									watchFall(index, current)
+								end,
+							})
 							break
 						end
 					end
@@ -342,19 +348,25 @@ function IceCream.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			if not spots[index].Model then
 				spots[index].Model = dummy
 				Crowd.Say(context, dummy, "Wow")
-				Crowd.Send(context, dummy, slots[index].Position, function(ok: boolean)
-					if not ok or spots[index].Model ~= dummy or current ~= token then
-						if spots[index].Model == dummy then
-							spots[index].Model = nil
+				Crowd.Summon(context, dummy, {
+					Target = slots[index].Position,
+					IsCurrent = function()
+						return spots[index].Model == dummy and current == token
+					end,
+					Arrive = function(ok: boolean)
+						if not ok or spots[index].Model ~= dummy or current ~= token then
+							if spots[index].Model == dummy then
+								spots[index].Model = nil
+							end
+							return
 						end
-						return
-					end
-					Crowd.Hold(context, dummy, "Queue")
-					dummy:PivotTo(facing(index))
-					spots[index].Arrived = true
-					Crowd.Say(context, dummy, "Queue")
-					watchFall(index, current)
-				end)
+						Crowd.Hold(context, dummy, "Queue")
+						dummy:PivotTo(facing(index))
+						spots[index].Arrived = true
+						Crowd.Say(context, dummy, "Queue")
+						watchFall(index, current)
+					end,
+				})
 			end
 		end
 		if not job then

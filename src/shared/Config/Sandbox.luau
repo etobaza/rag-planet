@@ -23,6 +23,7 @@ return table.freeze({
 	BleedOutBlood = 15,
 	FaintBlood = 45,
 	ReviveSeconds = 40,
+	Regen = table.freeze({ Tick = 0.25, Rate = 0.03, Rested = 0.1, Rest = 4 }),
 	ReachSlack = 9,
 	GrabReach = 60,
 	Gravity = 60,
@@ -69,6 +70,15 @@ return table.freeze({
 			table.freeze({ Robux = 149, Color = Color3.fromRGB(190, 116, 255) }),
 			table.freeze({ Robux = 199, Color = Color3.fromRGB(255, 194, 72) }),
 		}),
+	}),
+	Summon = table.freeze({
+		Reach = 8,
+		Stall = 2,
+		Rise = 2.5,
+		Deadline = 12,
+		Step = 1,
+		Tick = 0.25,
+		Probe = 5,
 	}),
 	SkinColor = Color3.fromRGB(196, 198, 201),
 	Actions = table.freeze({

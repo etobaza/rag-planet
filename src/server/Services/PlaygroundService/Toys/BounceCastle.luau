@@ -390,26 +390,37 @@ function BounceCastle.Build(context: Types.Context, zone: Types.Zone): Types.Mac
 				visitors[dummy] = now
 				Crowd.Say(context, dummy, "Wow")
 				local current = token
-				Crowd.Send(context, dummy, entry.Position, function(ok: boolean)
-					if current ~= token or visitors[dummy] ~= now then
-						return
-					end
-					if not ok then
-						visitors[dummy] = nil
-						return
-					end
-					Crowd.Send(context, dummy, center, function(arrived: boolean)
-						if current ~= token or visitors[dummy] ~= now then
+				local function invited(): boolean
+					return current == token and visitors[dummy] == now
+				end
+				Crowd.Summon(context, dummy, {
+					Target = entry.Position,
+					IsCurrent = invited,
+					Arrive = function(ok: boolean)
+						if not invited() then
 							return
 						end
-						if arrived then
-							Crowd.Hold(context, dummy, "Bounce")
-							npcs:Emote(dummy, "Hop", 3)
-						else
+						if not ok then
 							visitors[dummy] = nil
+							return
 						end
-					end)
-				end)
+						Crowd.Summon(context, dummy, {
+							Target = center,
+							IsCurrent = invited,
+							Arrive = function(arrived: boolean)
+								if not invited() then
+									return
+								end
+								if arrived then
+									Crowd.Hold(context, dummy, "Bounce")
+									npcs:Emote(dummy, "Hop", 3)
+								else
+									visitors[dummy] = nil
+								end
+							end,
+						})
+					end,
+				})
 				return
 			end
 		end

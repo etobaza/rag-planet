@@ -7,7 +7,6 @@ local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Glide = require(ReplicatedStorage.Utils.Glide)
 local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
 local Crowd = require(script.Parent.Parent.Crowd)
-local Jobs = require(script.Parent.Parent.Jobs)
 local Motion = require(script.Parent.Parent.Motion)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
@@ -29,7 +28,6 @@ local poses = { "HandsUp", "Wave", "Cheer" }
 local recruitRange = 90
 local formSeconds = 30
 local colors = Shape.Colors
-local flat = Vector3.new(1, 0, 1)
 
 local function standIn(model: Model)
 	local stage = Shape.Part(
@@ -96,9 +94,7 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local bell = Motion.Group(model, { "Bell" })
 	local slots = Shape.Numbered(model, "Slot")
 	local entry = Shape.Attachment(model, "Approach")
-	local top = Shape.Attachment(model, "Landing")
 	local steps = if entry then entry.WorldPosition else (root.CFrame * CFrame.new(0, 0, -15.1)).Position
-	local landing = if top then top.WorldPosition else (root.CFrame * CFrame.new(0, 2.4, -7.7)).Position
 	local bellAt = Shape.At(model, "Bell")
 	local bellTravel = bell.Primary:GetAttribute("Range") :: number? or 20
 	local bellRig = GlideRig.Group(bell, true)
@@ -355,51 +351,6 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 	end
 
-	local function climb(dummy: Model, current: number)
-		local body = dummy:FindFirstChild("HumanoidRootPart")
-		local humanoid = dummy:FindFirstChildOfClass("Humanoid")
-		if not body or not body:IsA("BasePart") or not humanoid then
-			walking[dummy] = nil
-			return
-		end
-		Crowd.Hold(context, dummy, "PyramidSteps")
-		local speed, deadline = humanoid.WalkSpeed, os.clock() + 7
-		humanoid.WalkSpeed = 7
-		Jobs.Every(context, "Pyramid stairs", 0.1, function()
-			local function stop()
-				if walking[dummy] == current then
-					walking[dummy] = nil
-				end
-				if context.Busy[dummy] == "PyramidSteps" then
-					humanoid:Move(Vector3.zero)
-					humanoid.WalkSpeed = speed
-					Crowd.Free(context, dummy)
-				end
-			end
-			if
-				current ~= token
-				or state ~= "Forming"
-				or not dummy.Parent
-				or context.Busy[dummy] ~= "PyramidSteps"
-				or humanoid.Health <= 0
-				or humanoid.PlatformStand
-				or os.clock() > deadline
-			then
-				stop()
-				return false
-			end
-			local delta = landing - body.Position
-			local foot = body.Position.Y - body.Size.Y * 0.5 - humanoid.HipHeight
-			if (delta * flat).Magnitude <= 1.5 and math.abs(foot - landing.Y) < 0.55 then
-				stop()
-				occupy(dummy, current)
-				return false
-			end
-			humanoid:MoveTo(landing)
-			return true
-		end)
-	end
-
 	local function recruit(player: Player)
 		if state ~= "Idle" or not TowerAccess.PlayerNear(player, bellAt, 15) then
 			return
@@ -435,16 +386,20 @@ function Pyramid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			local dummy = candidates[index]
 			walking[dummy] = current
 			Crowd.Say(context, dummy, "Cheer")
-			Crowd.Send(context, dummy, steps, function(ok: boolean)
-				if current ~= token or walking[dummy] ~= current or (state :: string) ~= "Forming" then
-					return
-				end
-				if ok then
-					climb(dummy, current)
-				else
-					walking[dummy] = nil
-				end
-			end)
+			Crowd.Summon(context, dummy, {
+				Target = steps,
+				IsCurrent = function()
+					return current == token and walking[dummy] == current and (state :: string) == "Forming"
+				end,
+				Arrive = function(ok: boolean)
+					if walking[dummy] == current then
+						walking[dummy] = nil
+					end
+					if ok then
+						occupy(dummy, current)
+					end
+				end,
+			})
 		end
 		task.delay(formSeconds, function()
 			if current ~= token or (state :: string) ~= "Forming" then

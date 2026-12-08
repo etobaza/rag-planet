@@ -130,6 +130,10 @@ function Seating.Exit(vehicle: Vehicle, seat: BasePart, character: Model?): CFra
 	return CFrame.lookAlong(Vector3.new(box.Position.X, top + lift, box.Position.Z), look)
 end
 
+function Seating.Stand(model: Model, ground: Vector3, look: Vector3): CFrame
+	return CFrame.lookAlong(ground + Vector3.new(0, standing(model), 0), look)
+end
+
 function Seating.Seats(vehicle: Vehicle): { BasePart }
 	local list: { BasePart } = { vehicle.DriverSeat }
 	for _, seat in vehicle.Seats do
@@ -358,13 +362,17 @@ function Seating.Npc(context: Context, vehicle: Vehicle, model: Model, seat: Bas
 	return true
 end
 
-function Seating.Prompts(vehicle: Vehicle)
-	local npcDriver = false
-	for _, occupant in vehicle.Npcs do
+function Seating.Driver(vehicle: Vehicle): Model?
+	for model, occupant in vehicle.Npcs do
 		if occupant.Seat == vehicle.DriverSeat then
-			npcDriver = true
+			return model
 		end
 	end
+	return nil
+end
+
+function Seating.Prompts(vehicle: Vehicle)
+	local npcDriver = Seating.Driver(vehicle) ~= nil
 	for _, prompt in vehicle.Prompts do
 		if prompt.Name == "Drive" then
 			prompt.Enabled = not vehicle.Wrecked and vehicle.DriverSeat.Occupant == nil and not npcDriver

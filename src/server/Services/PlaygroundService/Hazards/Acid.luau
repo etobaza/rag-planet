@@ -156,9 +156,10 @@ function Acid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 			Crowd.Fx(context, Wire.Acid, victim.Torso.Position, Vector3.yAxis, 2)
 		end
 		local kept = Bed.Body(bed, victim)
-		if kept and (not kept.Severing or kept.Immortal) then
+		if kept and kept.Immortal then
 			return
 		end
+		local whole = kept ~= nil and not kept.Severing
 		local elapsed = now - victim.Since
 		local eaten = victim.Data.Eaten :: { boolean }
 		for index, tier in tiers do
@@ -167,6 +168,8 @@ function Acid.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 				if index == #tiers then
 					melt(bed, victim)
 					return
+				elseif whole then
+					continue
 				end
 				local any = false
 				for _, name in tier.Parts do

@@ -24,6 +24,7 @@ local Gun = require(script.Gun)
 local Impacts = require(script.Impacts)
 local Lanes = require(script.Lanes)
 local Loose = require(script.Loose)
+local Parts = require(script.Parts)
 local Seating = require(script.Seating)
 local Types = require(script.Types)
 local Wreck = require(script.Wreck)
@@ -42,6 +43,9 @@ local VehicleService = {
 	Name = "VehicleService",
 	Stunt = Signal.new(),
 	Removed = Signal.new(),
+	Struck = Signal.new(),
+	Wrecked = Signal.new(),
+	Driven = Signal.new(),
 	Actions = table.freeze({ Leave = 1, Horn = 2, Aim = 3, Fire = 4 }),
 }
 
@@ -57,6 +61,7 @@ local context: Types.Context = {
 	Targets = {},
 	Lanes = {},
 	Stunt = nil,
+	Wrecked = nil,
 }
 local pads: { Pad } = {}
 local customPads = false
@@ -249,7 +254,9 @@ local function driverChanged(vehicle: Vehicle)
 		Loose.Righten(vehicle)
 		Loose.Own(vehicle, player)
 		vehicle.Model:SetAttribute("Driver", player.UserId)
-		if vehicle.Pad == nil and vehicle.Rider == nil and vehicle.Chair == nil then
+		if vehicle.Agent then
+			VehicleService.Driven:Fire(vehicle.Model, player)
+		elseif vehicle.Pad == nil and vehicle.Rider == nil and vehicle.Chair == nil then
 			enforceClaims(player, vehicle)
 		end
 	elseif previous then
@@ -394,6 +401,8 @@ local function spawnVehicle(kind: string, origin: CFrame, tint: Color3?, room: n
 	ready.EmptySince = os.clock()
 	ready.Claimed, ready.Driver, ready.LastDriver = nil, nil, nil
 	ready.Loose, ready.Coast = nil, nil
+	ready.Agent = false
+	ready.Eased = 0
 	context.ByModel[ready.Model] = ready
 	table.insert(context.Vehicles, ready)
 	Loose.Own(ready, nil)
@@ -418,6 +427,9 @@ despawn = function(vehicle: Vehicle)
 		end
 	end
 	vehicle.Pad, vehicle.Rider, vehicle.Chair = nil, nil, nil
+	vehicle.Agent = false
+	vehicle.Model:SetAttribute("Chauffeur", nil)
+	vehicle.Model:SetAttribute("Path", nil)
 	if vehicle.Frozen then
 		Build.Freeze(vehicle, false)
 	end
@@ -499,8 +511,8 @@ local function spawnRiders()
 end
 
 local function loadKits()
-	for _, kind in Vehicles.Kinds do
-		local library = ModelLibrary.Get("Vehicles/" .. kind)
+	for kind, row in Vehicles.Rows do
+		local library = ModelLibrary.Get((row.Library or "Vehicles") .. "/" .. kind)
 		if not library or not started then
 			continue
 		end
@@ -640,7 +652,7 @@ local function fast(dt: number, now: number)
 		if not vehicle.Moving then
 			continue
 		end
-		if change >= vehicle.Row.CrashSpeed and not vehicle.Wrecked then
+		if change >= vehicle.Row.CrashSpeed and not vehicle.Wrecked and now >= vehicle.Eased then
 			crash(vehicle, change, before, now)
 		elseif change >= knock and not occupied(vehicle) then
 			Loose.Topple(vehicle)
@@ -720,7 +732,7 @@ local function retire(vehicle: Vehicle, now: number): boolean
 		despawn(vehicle)
 		return true
 	end
-	if vehicle.Pad or vehicle.Rider or vehicle.Chair or occupied(vehicle) then
+	if vehicle.Pad or vehicle.Rider or vehicle.Chair or vehicle.Agent or occupied(vehicle) then
 		vehicle.EmptySince = now
 		return false
 	end
@@ -955,6 +967,9 @@ function VehicleService.Init(_self: any, registry: { [string]: any })
 	context.Stunt = function(player: Player, key: string)
 		VehicleService.Stunt:Fire(player, key)
 	end
+	context.Wrecked = function(model: Model, by: Player?)
+		VehicleService.Wrecked:Fire(model, by)
+	end
 end
 
 function VehicleService.Start(_self: any)
@@ -1095,6 +1110,85 @@ function VehicleService.Remove(_self: any, model: Model, crewed: boolean?)
 	end
 end
 
+function VehicleService.Chauffeur(_self: any, model: Model, prefer: Player?): Player?
+	local vehicle = context.ByModel[model]
+	if not vehicle or vehicle.Wrecked or vehicle.Driver then
+		return nil
+	end
+	vehicle.Agent = true
+	local holder = Loose.Near(vehicle, prefer)
+	if not holder then
+		model:SetAttribute("Chauffeur", nil)
+		if not vehicle.Frozen then
+			settle(vehicle)
+		end
+		return nil
+	end
+	vehicle.Loose, vehicle.Coast = nil, nil
+	if vehicle.Frozen then
+		Build.Freeze(vehicle, false)
+	end
+	if Loose.Holder(vehicle) ~= holder then
+		Loose.Own(vehicle, holder)
+	end
+	model:SetAttribute("Chauffeur", holder.UserId)
+	return holder
+end
+
+function VehicleService.Idle(_self: any, model: Model)
+	local vehicle = context.ByModel[model]
+	if not vehicle then
+		return
+	end
+	vehicle.Agent = true
+	model:SetAttribute("Chauffeur", nil)
+	model:SetAttribute("Path", nil)
+	if not vehicle.Driver and not vehicle.Frozen then
+		settle(vehicle)
+	end
+end
+
+function VehicleService.Release(_self: any, model: Model)
+	local vehicle = context.ByModel[model]
+	if not vehicle then
+		return
+	end
+	vehicle.Agent = false
+	vehicle.EmptySince = os.clock()
+	model:SetAttribute("Chauffeur", nil)
+	model:SetAttribute("Path", nil)
+end
+
+function VehicleService.Board(_self: any, model: Model, npc: Model, driver: boolean): boolean
+	local vehicle = context.ByModel[model]
+	if not vehicle or vehicle.Wrecked then
+		return false
+	end
+	local occupant = vehicle.Npcs[npc]
+	if occupant and (occupant.Seat == vehicle.DriverSeat) == driver then
+		return true
+	end
+	local seat = if driver then vehicle.DriverSeat else Seating.Free(vehicle, false, nil, nil)
+	if not seat or (driver and (vehicle.DriverSeat.Occupant or Seating.Driver(vehicle))) then
+		return false
+	end
+	if occupant then
+		Seating.Release(context, vehicle, npc, nil, npc:GetPivot())
+	end
+	local seated = Seating.Npc(context, vehicle, npc, seat)
+	refreshPrompts(vehicle)
+	return seated
+end
+
+function VehicleService.Alight(_self: any, model: Model, npc: Model, ground: Vector3?, look: Vector3?)
+	local vehicle = context.ByModel[model]
+	if vehicle and vehicle.Npcs[npc] then
+		local spot = if ground and look then Seating.Stand(npc, ground, look) else nil
+		Seating.Release(context, vehicle, npc, nil, spot)
+		refreshPrompts(vehicle)
+	end
+end
+
 function VehicleService.Lend(_self: any, model: Model, player: Player, seconds: number)
 	local vehicle = context.ByModel[model]
 	if not vehicle then
@@ -1119,6 +1213,72 @@ function VehicleService.Wake(_self: any, part: BasePart, by: Player?): boolean
 		return Loose.Release(vehicle, by)
 	end
 	return os.clock() - vehicle.Woke < Vehicles.Loose.Fresh
+end
+
+function VehicleService.Hit(
+	_self: any,
+	part: BasePart,
+	point: Vector3,
+	impulse: Vector3,
+	amount: number,
+	by: Player?,
+	kind: number?
+): boolean
+	local model = VehicleService:Find(part)
+	local vehicle = model and context.ByModel[model]
+	if not vehicle then
+		return false
+	end
+	if vehicle.Wrecked or amount <= 0 then
+		return true
+	end
+	local dealt = Parts.Hit(context, vehicle, part, point, impulse, amount, kind)
+	VehicleService.Struck:Fire(vehicle.Model, by, amount)
+	Wreck.Damage(context, vehicle, dealt, by, kind)
+	return true
+end
+
+function VehicleService.Ease(_self: any, model: Model, seconds: number)
+	local vehicle = context.ByModel[model]
+	if vehicle then
+		vehicle.Eased = os.clock() + seconds
+	end
+end
+
+function VehicleService.Puncture(_self: any, model: Model, count: number): number
+	local vehicle = context.ByModel[model]
+	local popped = 0
+	if vehicle and not vehicle.Wrecked then
+		for _, piece in vehicle.Pieces do
+			if popped >= count then
+				break
+			elseif piece.Kind == "Tyre" and not piece.Gone then
+				Parts.Pop(context, vehicle, piece)
+				popped += 1
+			end
+		end
+	end
+	return popped
+end
+
+function VehicleService.Blast(
+	_self: any,
+	model: Model,
+	center: Vector3,
+	radius: number,
+	amount: number,
+	speed: number,
+	by: Player?
+)
+	local vehicle = context.ByModel[model]
+	if not vehicle then
+		return
+	end
+	Parts.Blast(context, vehicle, center, radius, speed)
+	if not vehicle.Wrecked and amount > 0 then
+		VehicleService.Struck:Fire(model, by, amount)
+		Wreck.Damage(context, vehicle, amount, by, Body.Blast)
+	end
 end
 
 function VehicleService.Strike(

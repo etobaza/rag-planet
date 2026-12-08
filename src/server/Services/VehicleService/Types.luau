@@ -5,13 +5,21 @@ local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Lanes = require(script.Parent.Lanes)
 
-export type Panel = {
-	Part: BasePart,
-	Detached: boolean,
-	Looks: { Look },
-}
-
 export type Look = { Part: BasePart, Transparency: number, CanQuery: boolean }
+
+export type Piece = {
+	Part: BasePart,
+	Kind: "Panel" | "Pane" | "Lamp" | "Tyre",
+	Index: number,
+	Hp: number,
+	Full: number,
+	Gone: boolean,
+	Looks: { Look },
+	Host: Piece?,
+	Wheel: BasePart?,
+	Size: Vector3?,
+	Grip: PhysicalProperties?,
+}
 
 export type Rider = {
 	Lane: number,
@@ -47,7 +55,10 @@ export type Vehicle = {
 	Rest: { [BasePart]: CFrame },
 	DriverSeat: VehicleSeat,
 	Seats: { Seat },
-	Panels: { Panel },
+	Panels: { Piece },
+	Pieces: { Piece },
+	ByPart: { [BasePart]: Piece },
+	Burning: number?,
 	Painted: { BasePart },
 	Turret: Motor6D?,
 	Barrel: Motor6D?,
@@ -67,6 +78,8 @@ export type Vehicle = {
 	Pad: number?,
 	Rider: Rider?,
 	Chair: Chair?,
+	Agent: boolean,
+	Eased: number,
 	Npcs: { [Model]: Occupant },
 	Velocity: Vector3,
 	Position: Vector3,
@@ -99,6 +112,7 @@ export type Context = {
 	Targets: { Instance },
 	Lanes: { Lanes.Lane },
 	Stunt: ((Player, string) -> ())?,
+	Wrecked: ((Model, Player?) -> ())?,
 }
 
 return nil

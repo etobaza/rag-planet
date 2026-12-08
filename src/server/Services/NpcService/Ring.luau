@@ -72,6 +72,7 @@ local function available(npc: Npc): boolean
 	return upright(npc)
 		and npc.Boxer == nil
 		and not npc.Zombie
+		and npc.Law == nil
 		and npc.Role ~= "Armed"
 		and npc.HeldBy == nil
 		and npc.Rig.Model:GetAttribute("Busy") == nil

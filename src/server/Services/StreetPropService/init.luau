@@ -9,12 +9,13 @@ local Packets = require(ReplicatedStorage.Packets)
 local PropHits = require(ReplicatedStorage.World.PropHits)
 local Ledger = require(ReplicatedStorage.World.PropLedger)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local book = require(script.Parent.Parent.Utils.StreetLedger)
 local Fields = require(script.Fields)
 local Movers = require(script.Movers)
 
-local StreetPropService = { Name = "StreetPropService" }
+local StreetPropService = { Name = "StreetPropService", Knocked = Signal.new() }
 local services: { [string]: any } = {}
 local connections: { any } = {}
 local syncLimit = RateLimit.new(2, 10)
@@ -201,7 +202,9 @@ local function claim(player: Player, id: number, velocity: Vector3)
 		return
 	end
 	local level = velocity * flat
-	lower(id, if level.Magnitude > speed then level.Unit * speed else level, false, Config.Restore)
+	if lower(id, if level.Magnitude > speed then level.Unit * speed else level, false, Config.Restore) then
+		StreetPropService.Knocked:Fire(player, position, 1)
+	end
 end
 
 local function groups()
@@ -233,7 +236,7 @@ function StreetPropService.Strike(
 	point: Vector3,
 	radius: number,
 	velocity: Vector3,
-	_by: Player?,
+	by: Player?,
 	weight: number?
 ): number
 	local power = velocity.Magnitude * (weight or Config.Weights.Car)
@@ -243,10 +246,13 @@ function StreetPropService.Strike(
 			count += 1
 		end
 	end)
+	if by and count > 0 then
+		StreetPropService.Knocked:Fire(by, point, count)
+	end
 	return count
 end
 
-function StreetPropService.Blast(_self: any, center: Vector3, radius: number, _by: Player?): number
+function StreetPropService.Blast(_self: any, center: Vector3, radius: number, by: Player?): number
 	local count = 0
 	Fields.Circle(center, radius, function(field, index)
 		local away = (Fields.World(field, index) - center) * flat
@@ -257,6 +263,9 @@ function StreetPropService.Blast(_self: any, center: Vector3, radius: number, _b
 			count += 1
 		end
 	end)
+	if by and count > 0 then
+		StreetPropService.Knocked:Fire(by, center, count)
+	end
 	return count
 end
 

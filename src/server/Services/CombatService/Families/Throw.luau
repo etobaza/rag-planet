@@ -95,6 +95,7 @@ local function boomerang(
 				landing.Services.FxService:Emit(Wire.Thud, result.Position, result.Normal, 3, nil)
 				return false
 			end
+			local blocked = Hits.Blocked(landing, part, shot.Velocity, tool)
 			Hits.Apply(
 				landing,
 				part,
@@ -107,7 +108,9 @@ local function boomerang(
 				false,
 				tool
 			)
-			Shots.Knockout(landing, model, tool.Knockout)
+			if not blocked then
+				Shots.Knockout(landing, model, tool.Knockout)
+			end
 			if model then
 				shot.Params:AddToFilter(model)
 			end

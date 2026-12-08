@@ -76,6 +76,7 @@ function Shots.Pierce(context: Types.Context, shot: Live, result: RaycastResult)
 		return false
 	end
 	local scale = if tool.Hold > 0 then 0.5 + 0.5 * shot.Power else 1
+	local blocked = Hits.Blocked(context, part, direction, tool)
 	Hits.Apply(
 		context,
 		part,
@@ -88,6 +89,9 @@ function Shots.Pierce(context: Types.Context, shot: Live, result: RaycastResult)
 		false,
 		tool
 	)
+	if blocked then
+		return false
+	end
 	if tool.Sticks and context.Services.NpcService:Find(part) then
 		local pinned = Stuck.Lodge(context, tool, part, result.Position, direction, shot.Power)
 		if pinned and (tool.Key == "Bow" or tool.Key == "Crossbow") then
@@ -114,6 +118,7 @@ function Shots.Blunt(context: Types.Context, shot: Live, result: RaycastResult):
 	local speed = math.clamp(shot.Velocity.Magnitude / math.max(tool.Speed, 1), 0.4, 1.2)
 	local amount = if isBody then tool.Damage * speed else 0
 	local push = (direction + Vector3.yAxis * 0.25).Unit
+	local blocked = Hits.Blocked(context, part, push, tool)
 	Hits.Apply(
 		context,
 		part,
@@ -126,7 +131,7 @@ function Shots.Blunt(context: Types.Context, shot: Live, result: RaycastResult):
 		false,
 		tool
 	)
-	if isBody then
+	if isBody and not blocked then
 		Shots.Knockout(context, model, tool.Knockout)
 	end
 	if tool.Key == "Bottle" then

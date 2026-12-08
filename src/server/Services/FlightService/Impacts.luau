@@ -254,11 +254,12 @@ local function touches(grid: Structure.Grid, center: Vector3, site: Vector2, rad
 	return dx * dx + dy * dy + dz * dz < radius * radius
 end
 
-function Impacts.Shock(state: Flight.State, damage: Damage, strength: number): boolean
+function Impacts.Shock(state: Flight.State, damage: Damage, strength: number): (boolean, number)
 	local city, east, south, distance = Flight.District(state)
 	if state.Altitude > 520 or state.Altitude < 0 or distance > Planet.CityRadius * Planet.Cell then
-		return false
+		return false, 0
 	end
+	local share = 0
 	local radius = Planet.ShockRadius * strength
 	local district, cell, limit = damage.Cities[city], Planet.Cell, Planet.CityRadius
 	local center = Vector3.new(east, state.Altitude, south)
@@ -270,17 +271,18 @@ function Impacts.Shock(state: Flight.State, damage: Damage, strength: number): b
 		for z = math.max(-limit, math.ceil((south - margin) / cell)), math.min(limit, math.floor((south + margin) / cell)) do
 			local grid, site = plot(district, city, x, z)
 			if grid and touches(grid, center, site, radius) then
-				strike(damage, city, x, z, grid, capsule(site, center, center, radius))
+				share += strike(damage, city, x, z, grid, capsule(site, center, center, radius)) / grid.Count
 			end
 		end
 	end
 	for _, works in Works.Registry(Planet.Cities[city].Seed, limit).Sites do
 		local origin = Vector2.new(works.X * cell, works.Z * cell)
 		if Works.Touches(works, east - origin.X, state.Altitude, south - origin.Y, radius) then
-			strike(damage, city, works.X, works.Z, works.Grid, capsule(origin, center, center, radius), works)
+			local shape = capsule(origin, center, center, radius)
+			share += strike(damage, city, works.X, works.Z, works.Grid, shape, works) / works.Grid.Count
 		end
 	end
-	return true
+	return true, share
 end
 
 local function brush(
@@ -326,15 +328,16 @@ local function contact(
 	return t, grid, site
 end
 
-function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number?, number)
+function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number?, number, number)
 	local delta = state.Velocity * dt
 	if math.min(state.Altitude, state.Altitude + delta.Y) > 540 then
-		return nil, 0
+		return nil, 0, 0
 	end
 	local city, east, south, distance = Flight.District(state)
 	if distance > (Planet.CityRadius + 2) * Planet.Cell + delta.Magnitude then
-		return nil, 0
+		return nil, 0, 0
 	end
+	local share = 0
 	local start = Vector3.new(east, state.Altitude, south)
 	local first: number? = nil
 	local crushed = 0
@@ -351,8 +354,12 @@ function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number
 			first = first or t
 			if not canBreak then
 				stop = true
-			elseif strike(damage, city, x, z, grid, capsule(site, start, start + delta, radius)) > 0 then
-				crushed += 1
+			else
+				local removed = strike(damage, city, x, z, grid, capsule(site, start, start + delta, radius))
+				if removed > 0 then
+					crushed += 1
+					share += removed / grid.Count
+				end
 			end
 		end
 		for _, works in Works.Covering(seed, Planet.CityRadius, x, z) do
@@ -371,8 +378,10 @@ function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number
 			end
 			local origin = Vector2.new(works.X * Planet.Cell, works.Z * Planet.Cell)
 			local shape = capsule(origin, start, start + delta, radius)
-			if strike(damage, city, works.X, works.Z, works.Grid, shape, works) > 0 then
+			local removed = strike(damage, city, works.X, works.Z, works.Grid, shape, works)
+			if removed > 0 then
 				crushed += 1
+				share += removed / works.Grid.Count
 			end
 		end
 		return stop
@@ -380,7 +389,7 @@ function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number
 	if first and state.Tumble <= 0 then
 		state.Tumble = if canBreak then 1.25 else 0.25
 	end
-	return first, crushed
+	return first, crushed, share
 end
 
 return Impacts

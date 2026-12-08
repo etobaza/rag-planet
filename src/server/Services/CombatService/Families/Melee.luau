@@ -81,10 +81,14 @@ local function strike(
 		Combat.Swing(tool, part.Name, direction, scaleKnock, root.AssemblyLinearVelocity, downed)
 	local body = if model then npcs:Body(model) else nil
 	local state = if body and limb then body.Limbs[limb] else nil
-	local whole = state ~= nil and not state.Severed
+	local wounds = if state and limb ~= "Head" and limb ~= "Torso" then state.Wounds else nil
 	Hits.Apply(context, part, tool.Kind, amount, point, push, impulse, fighter.Player, true, tool)
 	if model and amount > 0 then
-		context.Services.ProgressService:Melee(fighter.Player, tool, whole and state ~= nil and state.Severed)
+		context.Services.ProgressService:Melee(
+			fighter.Player,
+			tool,
+			wounds ~= nil and state ~= nil and state.Wounds > wounds
+		)
 	end
 	if model and tool.Knockout > 0 and body and body.Alive then
 		body.Daze = math.max(body.Daze, tool.Knockout)

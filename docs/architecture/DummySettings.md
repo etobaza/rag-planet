@@ -20,7 +20,8 @@
 - `Armed`: every third non-Brute holds a melee weapon from `ArmedWeapons`, retaliates after one hit, swings hooks and haymakers, and strikes and shoves harder. Players are still only shoved. The weapon shows only while the dummy lives and keeps its right arm.
 - `Bystanders` off: the spawner's dummies ignore alerts and stimuli.
 - `CantDie` (`Body.Immortal`, also set by `SetNoDeath`): no death of any cause. The head and torso cannot be severed (`Body.Severable`), blasts, crushes and frost never gib or shatter, and acid, lava and animals never dissolve, ash or swallow the body; a fatal injury knocks it out instead and caps the damage just short of death.
-- `Severing` off: cuts wound and bleed instead of severing or halving; a neck cut still kills. Acid only poisons and tints; it dissolves no parts and never melts the body.
+- No dummy loses a limb or its head: `NpcService` sets `Body.Severing` off for every dummy, so cuts wound and bleed instead of severing or halving, and a neck cut still kills. The severing paths in `Body`, `Ragdoll` and `Cuts.luau` are dormant and the saved `Severing` setting has no consumer.
+- Acid skips its limb and head stages and melts the whole body at the end. A hand shake wounds the held limb (`ShakeRip`), and the Robot Limb (`Prosthetic`) mends a broken arm or leg.
 - `Graves` off: the crowd does not bury the spawner's dead; the player's shovel still does.
 - `KeepBodies`: dead bodies are never restocked, cleared or removed for room; the per-player cap still replaces the oldest dummy.
 - `Helpers` is the player's own rule in the Settings window: off, no dummy treats that player.

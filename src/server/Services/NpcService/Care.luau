@@ -678,6 +678,7 @@ function Care.HelpPlayer(world: World, now: number)
 			and humanoid.Health > 0
 			and (viewer.Down or humanoid.Health < humanoid.MaxHealth)
 			and player:GetAttribute("Walking") == true
+			and (player:GetAttribute("Stars") or 0) == 0
 			and viewer.Helpers
 			and not viewer.Armed
 		then

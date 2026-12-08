@@ -41,6 +41,7 @@ local categories: { [string]: Category } = {
 	Toy = { Tier = "Mid", Bus = "Sfx" },
 	Animal = { Tier = "Mid", Bus = "Sfx" },
 	Vehicle = { Tier = "Far", Bus = "Sfx" },
+	Law = { Tier = "Far", Bus = "Sfx" },
 	Event = { Tier = "Huge", Bus = "Sfx" },
 	Voice = { Tier = "Mid", Bus = "Voice" },
 	UI = { Bus = "UI" },

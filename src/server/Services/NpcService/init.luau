@@ -32,6 +32,7 @@ local Ring = require(script.Ring)
 local Graves = require(script.Graves)
 local Grid = require(script.Grid)
 local Haunts = require(script.Haunts)
+local Law = require(script.Law)
 local Hazards = require(script.Hazards)
 local Memory = require(script.Memory)
 local Move = require(script.Move)
@@ -54,6 +55,7 @@ local NpcService = {
 	Respawned = Signal.new(),
 	Treated = Signal.new(),
 	Struck = Signal.new(),
+	Grabbed = Signal.new(),
 }
 local byModel: { [Model]: Npc } = {}
 local ordered: { Npc } = {}
@@ -139,7 +141,14 @@ local function wake(npc: Npc): boolean
 end
 
 local function sleep(npc: Npc)
-	if npc.Asleep or npc.HeldBy or npc.Holder or npc.Rig.Model:GetAttribute("Busy") ~= nil then
+	local model = npc.Rig.Model
+	if
+		npc.Asleep
+		or npc.HeldBy
+		or npc.Holder
+		or model:GetAttribute("Busy") ~= nil
+		or model:GetAttribute("Riding") ~= nil
+	then
 		return
 	end
 	npc.Asleep = true
@@ -462,6 +471,9 @@ local function remove(npc: Npc, reason: ("Replace" | "Lost")?)
 end
 
 local steer: (npc: Npc, now: number, route: boolean) -> ()
+local lawThink: (npc: Npc, now: number) -> ()
+local lawStep: (now: number) -> ()
+local enlist: (spot: Vector3, prepare: (npc: Npc) -> ()) -> Model?
 
 local function stimulus(kind: string, position: Vector3, radius: number, by: Player?, victim: any)
 	local now = os.clock()
@@ -685,6 +697,13 @@ local function damage(
 	end
 	local outcome =
 		Body.Hit(npc.Body, part.Name, kind, amount, now, localDetail(part, point, impulse, detail))
+	local law = npc.Law
+	if law and amount > 0 then
+		law.Hp -= amount
+		if law.Hp <= 0 and npc.Body.Alive then
+			outcome.Killed = Body.Die(npc.Body, "Trauma").Killed or outcome.Killed
+		end
+	end
 	marks(npc, part, kind, amount, point, impulse, outcome)
 	react(npc, outcome, point, impulse, now)
 	if outcome.Reaction ~= "" and not physical[npc.Mode] and npc.Body.Conscious and not outcome.Knocked then
@@ -997,9 +1016,12 @@ end
 
 local function external(npc: Npc): boolean
 	local model = npc.Rig.Model
-	return model:GetAttribute("Riding") ~= nil
-		or model:GetAttribute("Dodge") ~= nil
-		or model:GetAttribute("Task") ~= nil
+	local dodge = model:GetAttribute("Dodge")
+	if type(dodge) == "number" and workspace:GetServerTimeNow() >= dodge then
+		model:SetAttribute("Dodge", nil)
+		dodge = nil
+	end
+	return model:GetAttribute("Riding") ~= nil or dodge ~= nil or model:GetAttribute("Task") ~= nil
 end
 
 local function mind(npc: Npc, now: number): boolean
@@ -1033,6 +1055,10 @@ local function mind(npc: Npc, now: number): boolean
 		return false
 	end
 	if (npc.State == "GetUp" or npc.State == "Prank") and now < npc.Until then
+		return false
+	end
+	if npc.Law then
+		lawThink(npc, now)
 		return false
 	end
 	if Ring.Think(world, npc, now) then
@@ -1447,6 +1473,7 @@ local function physics(dt: number, now: number)
 				if
 					state == Enum.HumanoidStateType.Swimming
 					or state == Enum.HumanoidStateType.Climbing
+					or state == Enum.HumanoidStateType.Seated
 					or npc.Rig.Model:GetAttribute("Hazard") == "Water"
 				then
 					npc.Air = 0
@@ -1514,6 +1541,7 @@ local function frame(dt: number)
 	debug.profilebegin("Sandbox Npc Physics")
 	physics(math.min(dt, 0.1), now)
 	Ring.Step(world, now)
+	lawStep(now)
 	debug.profileend()
 	debug.profilebegin("Sandbox Npc Think")
 	thinks(now)
@@ -1747,6 +1775,14 @@ function NpcService.Init(_self: any, registry: { [string]: any })
 		Seats = {},
 	}
 	steer = City.Extend(NpcService, byModel, world)
+	lawThink, lawStep = Law.Extend(
+		NpcService,
+		byModel,
+		world,
+		function(spot: Vector3, prepare: (npc: Npc) -> ())
+			return enlist(spot, prepare)
+		end
+	)
 end
 
 function NpcService.Start(_self: any)
@@ -1843,7 +1879,7 @@ local function dress(npc: Npc, prefs: Prefs.Prefs)
 	local model, id = npc.Rig.Model, npc.Id
 	npc.Undying, npc.Keep, npc.Grave, npc.Bystander = prefs.Undying, prefs.Keep, prefs.Grave, prefs.Bystander
 	npc.Body.Immortal = world.NoDeath or prefs.Undying
-	npc.Body.Severing = prefs.Severing
+	npc.Body.Severing = false
 	local every = NpcConfig.Roles.Armed
 	if prefs.Armed and npc.Role ~= "Brute" and id % every == 0 then
 		local weapons = NpcConfig.ArmedWeapons
@@ -1860,7 +1896,8 @@ local function spawnAt(
 	ambient: boolean,
 	quiet: boolean?,
 	slot: Summon?,
-	previous: Npc?
+	previous: Npc?,
+	prepare: ((npc: Npc) -> ())?
 ): Model?
 	local source, parent = template, folder
 	if not source or not parent then
@@ -1908,6 +1945,9 @@ local function spawnAt(
 		npc.Traits, npc.Defib = slot.Traits, slot.Defib
 	end
 	dress(npc, prefs)
+	if prepare then
+		prepare(npc)
+	end
 	if previous then
 		npc.Post = previous.Post
 		model:SetAttribute("City", previous.Rig.Model:GetAttribute("City"))
@@ -1938,6 +1978,13 @@ local function spawnAt(
 		fx():Emit(Wire.Pop, spot + Vector3.new(0, 3, 0), Vector3.yAxis, 1)
 	end
 	return model
+end
+
+function enlist(spot: Vector3, prepare: (npc: Npc) -> ()): Model?
+	if #ordered >= math.min(Sandbox.NpcLimit, NpcConfig.Cap) and not makeRoom() then
+		return nil
+	end
+	return spawnAt(spot, nil, false, true, nil, nil, prepare)
 end
 
 function NpcService.Spawn(_self: any, at: Vector3?, by: Player?, quiet: boolean?): Model?
@@ -2112,7 +2159,8 @@ function NpcService.Hit(
 		local before = if by then statuses(npc.Body) else nil
 		outcome = damage(npc, part, kind, scaled, point, impulse, now, detail)
 		local root = by and by.Character and by.Character.PrimaryPart
-		if by and root and npc.Body.Alive and npc.Body.Conscious and not physical[npc.Mode] then
+		local calm = npc.Law == nil and npc.Body.Alive and npc.Body.Conscious and not physical[npc.Mode]
+		if by and root and calm then
 			Fight.Provoke(world, npc, by, now)
 			if npc.State ~= "Fight" then
 				Brain.Scare(world, npc, root.Position, amount * 1.5, now)
@@ -2204,6 +2252,9 @@ end
 function NpcService.Ride(_self: any, model: Model, group: string?)
 	local npc = byModel[model]
 	if npc then
+		if group then
+			wake(npc)
+		end
 		Ragdoll.Ride(npc.Rig, group)
 	end
 end
@@ -2237,6 +2288,7 @@ function NpcService.Grab(_self: any, model: Model, player: Player): boolean
 	if (was == "Down" or was == "Stuck") and Hazards.Inside(npc, now) then
 		Memory.Helped(world, npc, player, now)
 	end
+	NpcService.Grabbed:Fire(model, player, was)
 	return true
 end
 
@@ -2810,7 +2862,7 @@ end
 function NpcService.SetNoDeath(_self: any, on: boolean)
 	world.NoDeath = on
 	for _, npc in ordered do
-		npc.Body.Immortal = on or npc.Undying
+		npc.Body.Immortal = npc.Law == nil and (on or npc.Undying)
 	end
 end
 
@@ -2874,7 +2926,7 @@ function NpcService.Talk(_self: any, player: Player, model: any, kind: any, code
 	local intent = Talk.Unpack(kind, code, flags)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not npc or not intent or not root or not root:IsA("BasePart") then
+	if not npc or npc.Law or not intent or not root or not root:IsA("BasePart") then
 		return
 	end
 	if (root.Position - npc.Rig.Root.Position).Magnitude > NpcConfig.TalkRange * math.max(1, npc.Scale) then

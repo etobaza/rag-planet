@@ -11,13 +11,12 @@ local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
 local Impacts = require(script.Parent.Impacts)
 local Loose = require(script.Parent.Loose)
+local Parts = require(script.Parent.Parts)
 local Seating = require(script.Parent.Seating)
-local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
 type Context = Types.Context
-type Panel = Types.Panel
 
 local Wreck = {}
 
@@ -25,42 +24,13 @@ local damage = Vehicles.Damage
 local charcoal = Color3.fromRGB(34, 32, 30)
 local random = Random.new()
 local blastScale = 40 / 14
+local fuse = 0
 
-local function hide(panel: Panel)
-	local parts: { Instance } = panel.Part:GetDescendants()
-	table.insert(parts, panel.Part)
-	for _, item in parts do
-		if item:IsA("BasePart") then
-			table.insert(
-				panel.Looks,
-				{ Part = item, Transparency = item.Transparency, CanQuery = item.CanQuery }
-			)
-			item.Transparency = 1
-			item.CanQuery = false
-		end
-	end
-end
-
-function Wreck.Detach(context: Context, vehicle: Vehicle, panel: Panel, strength: number)
-	local index = table.find(vehicle.Panels, panel)
-	if panel.Detached or not index then
-		return
-	end
-	panel.Detached = true
-	local part = panel.Part
-	local away = part.Position - vehicle.Chassis.Position
+local function shed(context: Context, vehicle: Vehicle, panel: Types.Piece, strength: number)
+	local away = panel.Part.Position - vehicle.Chassis.Position
 	local flat = Vector3.new(away.X, 0, away.Z)
 	local direction = (if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis) + Vector3.new(0, 0.8, 0)
-	local spin = Vector3.new(random:NextNumber(-6, 6), random:NextNumber(-6, 6), random:NextNumber(-6, 6))
-	hide(panel)
-	Rubble.Send(
-		vehicle.Model,
-		{ index },
-		vehicle.Chassis.AssemblyLinearVelocity + direction * strength,
-		spin,
-		0
-	)
-	context.Services.FxService:Emit(Wire.Spark, part.Position, direction.Unit, 4)
+	Parts.Detach(context, vehicle, panel, direction * strength)
 end
 
 local function refresh(context: Context, vehicle: Vehicle)
@@ -73,7 +43,7 @@ local function refresh(context: Context, vehicle: Vehicle)
 	local loose = Crash.Panels(vehicle.Health, row.Health, damage.Panel, damage.PanelStep, #vehicle.Panels)
 	local detached = 0
 	for _, panel in vehicle.Panels do
-		if panel.Detached then
+		if panel.Gone then
 			detached += 1
 		end
 	end
@@ -81,8 +51,8 @@ local function refresh(context: Context, vehicle: Vehicle)
 		if detached >= loose then
 			break
 		end
-		if not panel.Detached then
-			Wreck.Detach(context, vehicle, panel, 14)
+		if not panel.Gone then
+			shed(context, vehicle, panel, 14)
 			detached += 1
 		end
 	end
@@ -107,6 +77,7 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	local engine = chassis:FindFirstChild("Engine")
 	local center = if engine and engine:IsA("Attachment") then engine.WorldPosition else chassis.Position
 	vehicle.Wrecked = true
+	vehicle.Burning = nil
 	vehicle.WreckedAt = os.clock()
 	vehicle.Health = 0
 	vehicle.Stage = 3
@@ -127,9 +98,7 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	Loose.Own(vehicle, holder)
 	Loose.Topple(vehicle)
 	Drive.Park(vehicle.Rig, row)
-	for _, panel in vehicle.Panels do
-		Wreck.Detach(context, vehicle, panel, 26)
-	end
+	Parts.Scatter(context, vehicle, 26)
 	for _, item in vehicle.Painted do
 		item.Color = item.Color:Lerp(charcoal, 0.78)
 	end
@@ -172,24 +141,50 @@ function Wreck.Explode(context: Context, vehicle: Vehicle, by: Player?)
 	if culprit and context.Stunt then
 		context.Stunt(culprit, "Wreck")
 	end
+	if context.Wrecked then
+		context.Wrecked(model, culprit)
+	end
 end
 
-function Wreck.Damage(context: Context, vehicle: Vehicle, amount: number, by: Player?)
+local function ignite(context: Context, vehicle: Vehicle, by: Player?)
+	fuse += 1
+	local token = fuse
+	vehicle.Burning = token
+	vehicle.Stage = 3
+	vehicle.Model:SetAttribute("Stage", 3)
+	local engine = vehicle.Chassis:FindFirstChild("Engine")
+	local center = if engine and engine:IsA("Attachment")
+		then engine.WorldPosition
+		else vehicle.Chassis.Position
+	context.Services.FxService:Emit(Wire.Fire, center, Vector3.yAxis, 5)
+	task.delay(Vehicles.Parts.Fuse, function()
+		if vehicle.Burning == token and context.ByModel[vehicle.Model] == vehicle then
+			Wreck.Explode(context, vehicle, by)
+		end
+	end)
+end
+
+function Wreck.Damage(context: Context, vehicle: Vehicle, amount: number, by: Player?, kind: number?)
 	if vehicle.Wrecked or amount <= 0 then
 		return
 	end
+	local burning = vehicle.Burning ~= nil
 	vehicle.Health = math.max(0, vehicle.Health - amount)
 	vehicle.Model:SetAttribute("Health", vehicle.Health)
-	if vehicle.Health <= 0 then
-		Wreck.Explode(context, vehicle, by)
-	else
+	if vehicle.Health > 0 then
 		refresh(context, vehicle)
+	elseif kind ~= Body.Bullet then
+		Wreck.Explode(context, vehicle, by)
+	elseif not burning then
+		ignite(context, vehicle, by)
 	end
 end
 
 function Wreck.Repair(vehicle: Vehicle)
 	local row = vehicle.Row
 	vehicle.Wrecked = false
+	vehicle.Burning = nil
+	Parts.Restore(vehicle)
 	vehicle.Health = row.Health
 	vehicle.Stage = 0
 	vehicle.Strikes = 0

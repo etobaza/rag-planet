@@ -39,7 +39,7 @@ NPC sedans, bicycles and scooters on the streets, parked cars to drive away, and
 - The shell carries the vehicle's real mass and is unanchored with the car's velocity before the player's vehicle touches it. A car only passed re-anchors and blends back to its lane; one knocked off its path or tipped is a wreck.
 - A wreck is promoted: the client sends `TrafficCrash`; the server checks the roster (car exists, near its schedule, no real twin), range, lane, rate and caps, then spawns a real vehicle lent to that client, which hides it until owned, then copies its local pose and velocity onto it.
 - Clients drop an ambient car while a real vehicle with its `TrafficId` exists and a while after; it returns only out of sight.
-- Local shots and swings are traced against full models; a cycle also by its rider's box (`Ram.Rider`), a driver hit. A light body hit makes the driver flee by car; a driver or heavy hit promotes the car with harm set: it stops as a real car and the driver flees or tumbles out, taking the tool's damage on a driver hit.
+- Local shots and swings are traced against full models; a cycle also by its rider's box (`Ram.Rider`), a driver hit. Any hit promotes the car with harm set: it stops as a real car and the driver flees or tumbles out, taking the tool's damage on a driver hit. If refused, a light body hit makes the driver flee by car.
 - No dummy sits in a traffic vehicle on the server; the driver is adopted beside it (`Driver.Door`; cycles `Dismount`).
 - The server decides takes: a walking player in reach, not in a vehicle and under the caps, and a car passing the roster checks.
 - A taken parked car is hidden with `StreetPropService:Hide` for the parked time.

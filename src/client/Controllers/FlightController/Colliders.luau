@@ -9,6 +9,7 @@ local Wrecks = require(script.Parent.Wrecks)
 local Blasts = require(script.Parent.Blasts)
 local Downed = require(script.Parent.Downed)
 local Solids = require(script.Parent.Solids)
+local Footing = require(script.Parent.Kit.Footing)
 
 type Block = {
 	Lot: Layout.Site,
@@ -17,6 +18,7 @@ type Block = {
 	Names: { string },
 	Spots: { number },
 	Origin: CFrame,
+	Slabs: { number }?,
 	Mask: buffer?,
 	Alive: number,
 	Sign: string,
@@ -45,6 +47,7 @@ local cell, limit = Planet.Cell, Planet.CityRadius
 local base = Planet.RenderHeight
 local reach = 34
 local batch = 16
+local sink = 1.5
 local kinds = { "Ground", "Tower", "Works" }
 
 local function fresh(state: State): Part
@@ -100,6 +103,7 @@ local function survey(city: number, x: number, z: number): Block
 		Names = {},
 		Spots = {},
 		Origin = Solids.Origin(x, z),
+		Slabs = nil,
 		Mask = nil,
 		Alive = -1,
 		Sign = "",
@@ -117,7 +121,9 @@ local function gather(block: Block, kind: string, city: number, wrecks: Wrecks.R
 	end
 	block.Stale[kind] = false
 	if kind == "Ground" then
-		Solids.Ground(lot, origin, emit)
+		local slabs = Solids.Slabs(lot)
+		block.Slabs = slabs
+		Solids.Lay(slabs, origin, emit)
 	elseif kind == "Tower" then
 		local wreck = Wrecks.Standing(wrecks, city, lot.X, lot.Z)
 		block.Mask, block.Alive = if wreck then wreck.Mask else nil, if wreck then wreck.Alive else -1
@@ -337,7 +343,7 @@ local function seek(state: State, city: number, wrecks: Wrecks.Registry): boolea
 				return true
 			end
 			local kind = due(block)
-			local far = math.abs(bx - x) + math.abs(bz - z)
+			local far = math.abs(bx - x) + math.abs(bz - z) + (if kind == "Ground" then 0 else 4)
 			if kind and far < gap then
 				nearest, wanted, gap = block, kind, far
 			end
@@ -404,6 +410,21 @@ end
 
 function Colliders.Refresh(state: State)
 	state.PropX = math.huge
+end
+
+function Colliders.Sunk(state: State, at: Vector3): number?
+	local x, z = math.round(at.X / s / cell), math.round(at.Z / s / cell)
+	local block = state.Blocks[(x + limit + 1) * 1024 + z + limit + 1]
+	local slabs = block and block.Slabs
+	if not block or not slabs or not block.Parts.Ground then
+		return nil
+	end
+	local origin = block.Origin.Position
+	local top, bottom = Footing.Floor(slabs, (at.X - origin.X) / s, (at.Z - origin.Z) / s, s)
+	if top and bottom and at.Y < origin.Y + bottom - sink then
+		return origin.Y + top
+	end
+	return nil
 end
 
 function Colliders.Covers(state: State, x: number, z: number): boolean

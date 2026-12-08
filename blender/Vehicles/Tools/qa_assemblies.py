@@ -189,7 +189,7 @@ def verify_door_windows(kind, parts):
         points, faces = mesh_geometry(obj)
         return [obj.matrix_world @ point for point in points], faces
 
-    shell = [bvh(*surface(name)) for name in ("Roof", "Glass")]
+    shell = [bvh(*surface(name)) for name in parts if name == "Roof" or name.startswith("Glass")]
     for door in ("DoorL", "DoorR", "DoorRearL", "DoorRearR"):
         if door not in parts:
             continue
@@ -352,7 +352,7 @@ def render_cabin(scene, kind, folder, parts):
     camera_data.clip_start = .06
     seat = Vector(FIT[kind]["seats"][0])
     eye = seat + Vector((0, 3.25, -.77))
-    panes = [obj for name,obj in parts.items() if name.endswith("Glass")]
+    panes = [obj for name,obj in parts.items() if "Glass" in name]
     for pane in panes:
         pane.hide_render = True
     scene.render.resolution_y = 560

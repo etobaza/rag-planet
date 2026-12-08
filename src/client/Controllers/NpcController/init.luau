@@ -11,6 +11,7 @@ local Rig = require(ReplicatedStorage.Sandbox.Joints)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local NpcLook = require(ReplicatedStorage.Config.NpcLook)
 local Packets = require(ReplicatedStorage.Packets)
+local Aim = require(script.Aim)
 local Bubbles = require(script.Bubbles)
 local Clips = require(script.Clips)
 local Face = require(script.Face)
@@ -502,6 +503,12 @@ local handlers: { [string]: (npc: Npc, now: number) -> () } = {
 	Scale = onScale,
 	Thrash = onThrash,
 	Xray = onXray,
+	Aim = function(npc: Npc, _now: number)
+		Aim.Set(npc, numberOf(npc.Model, "Aim", 0) ~= 0)
+	end,
+	Shots = function(npc: Npc, _now: number)
+		Aim.Shot(npc)
+	end,
 }
 for _, name in { "Burning", "Shocked", "Zombie", "Poison", "Scald" } do
 	handlers[name] = function(npc: Npc, now: number)
@@ -656,6 +663,7 @@ local function prime(npc: Npc, now: number)
 	local pose = attribute(model, "Pose")
 	npc.PoseName = if type(pose) == "string" then pose else ""
 	Weapon.Refresh(npc)
+	Aim.Set(npc, numberOf(model, "Aim", 0) ~= 0)
 	for _, part in npc.PartList do
 		if string.find(part.Name, "Hand", 1, true) or string.find(part.Name, "Foot", 1, true) then
 			part.CastShadow = false
@@ -710,6 +718,7 @@ local function untrack(child: Instance, removed: boolean)
 	Internals.Forget(npc)
 	Status.Clear(npc)
 	Weapon.Clear(npc)
+	Aim.Clear(npc)
 	local folder = ghostFolder
 	if removed and folder and npc.Distance < NpcLook.GhostDistance and npc.Fade.Value < 0.5 then
 		Fade.Ghost(npc.Model, os.clock(), folder)
@@ -893,6 +902,7 @@ local function procedural(npc: Npc, now: number, dt: number)
 	end
 	LookAt.Scan(npc, passers, now)
 	LookAt.Apply(npc, now, dt)
+	Aim.Apply(npc, dt)
 	Gait.Procedural(npc, now)
 	Posture.Crawl(npc)
 	local planted = npc.OnScreen
@@ -958,6 +968,7 @@ local function step(dt: number)
 			anchorRoot(npc, now)
 			LoopBlend.Step(npc, now, dt)
 			Posture.Apply(npc)
+			Aim.Apply(npc, dt)
 			Posture.Crawl(npc)
 			Joints.Commit(npc)
 		end

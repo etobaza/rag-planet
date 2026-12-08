@@ -20,6 +20,7 @@ local groups: { [string]: { Entry } } = {
 		{ "MarkerStyle", "Marker style", { "Thin", "Classic", "Dot", "Circle" } },
 		{ "MarkerSize", "Marker size" },
 		{ "BulletForce", "Bullet force", { "Low", "Normal", "High" } },
+		{ "AimAssist", "Aim assist", { "Off", "Light", "Normal", "Strong" } },
 		{ "ShoulderCam", "Shoulder camera" },
 		{ "Shake", "Screen shake" },
 		{ "Vibration", "Vibration" },
@@ -56,6 +57,7 @@ local groups: { [string]: { Entry } } = {
 		{ "FightBack", "Dummies fight back" },
 		{ "AnimalsAttack", "Animals attack me" },
 		{ "Untouchable", "Untouchable" },
+		{ "Wanted", "Wanted level" },
 	},
 }
 

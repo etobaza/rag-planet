@@ -102,14 +102,14 @@ function Deeds.Struck(
 	Flights.Hit(context, model, player)
 end
 
-function Deeds.Melee(context: Context, player: Player, tool: Tools.Tool, severed: boolean)
+function Deeds.Melee(context: Context, player: Player, tool: Tools.Tool, cut: boolean)
 	if not context.Sessions[player] then
 		return
 	end
 	if not tool.Auto then
 		combo(context, player, tool)
 	end
-	if severed and tool.Key == "FireAxe" then
+	if cut and tool.Key == "FireAxe" then
 		Stunts.Report(context, player, "AxeLimb", 1, nil)
 	end
 end

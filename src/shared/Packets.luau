@@ -148,6 +148,9 @@ local Packets = {
 		Packet.Boolean8
 	),
 	FlightFeat = Packet("FlightFeat", Packet.NumberU8, Packet.NumberU16, Packet.NumberU8),
+	LawNotice = Packet("LawNotice", Packet.NumberU8, Packet.NumberU8, Packet.NumberU8),
+	LawRocket = Packet("LawRocket", Packet.Vector3F32, Packet.Vector3F32, Packet.NumberF32),
+	LawCover = Packet("LawCover", Packet.Instance, Packet.Vector3F32),
 }
 
 return Packets

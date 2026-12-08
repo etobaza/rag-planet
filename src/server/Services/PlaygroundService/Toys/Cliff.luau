@@ -398,21 +398,12 @@ function Cliff.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Crowd.Fetch(context, {
 			At = approach,
 			Walk = approach.Position,
+			Spot = landing,
 			Near = 5,
 			Owner = model,
 			IsCurrent = current,
 			Board = function(dummy: Model)
-				if
-					not TowerAccess.Climb(context, model, dummy, climb, landing, current, function(ok)
-						if ok then
-							walkPlank(dummy, player, run)
-						else
-							fetching = false
-						end
-					end)
-				then
-					fetching = false
-				end
+				walkPlank(dummy, player, run)
 			end,
 			Fail = function()
 				fetching = false

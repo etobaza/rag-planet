@@ -8,18 +8,21 @@ local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Hits = require(script.Hits)
 local Projectiles = require(script.Projectiles)
 local ToolModels = require(script.ToolModels)
 local Types = require(script.Types)
+local Vitals = require(script.Vitals)
 
 type Fighter = Types.Fighter
 
 local CombatService = {
 	Name = "CombatService",
 	Actions = Sandbox.Actions,
+	Fired = Signal.new(),
 }
 local context: Types.Context = { Services = {}, Fighters = {} }
 local fighters = context.Fighters
@@ -85,6 +88,7 @@ local function bind(player: Player, character: Model)
 		return
 	end
 	fighter.Rig = Ragdoll.Build(character)
+	Vitals.Bind(player, character)
 	fighter.Grabbed, fighter.GrabbedPart, fighter.Held = nil, nil, nil
 	character:SetAttribute("Tool", 0)
 	local equippedTool = fighter.Tool
@@ -136,6 +140,7 @@ local function left(player: Player)
 		context.Services.NpcService:Release(fighter.Grabbed, player)
 	end
 	fighters[player] = nil
+	Vitals.Release(player)
 	for _, limit in limits do
 		limit:Remove(player)
 	end
@@ -251,6 +256,7 @@ local function fire(player: Player, id: number, origin: Vector3, direction: Vect
 	end
 	local power = math.clamp(charge, 0, 1)
 	acted(player)
+	CombatService.Fired:Fire(player, tool, origin)
 	local street = context.Services.StreetPropService
 	if street and tool.Family == "Gun" then
 		street:Shot(origin, direction.Unit, tool.Range, tool.Damage)
@@ -523,6 +529,7 @@ function CombatService.Start(_self: any)
 		RunService.Heartbeat:Connect(function(dt: number)
 			Projectiles.Step(context, math.min(dt, 0.1))
 			local now = os.clock()
+			Vitals.Step(now)
 			for player, fighter in fighters do
 				if fighter.RagdollUntil > 0 and now >= fighter.RagdollUntil then
 					CombatService:Topple(player, 0)
@@ -539,6 +546,7 @@ function CombatService.Destroy(_self: any)
 	end
 	table.clear(connections)
 	Projectiles.Clear()
+	Vitals.Clear()
 	table.clear(fighters)
 end
 

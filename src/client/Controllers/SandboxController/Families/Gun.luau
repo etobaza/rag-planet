@@ -5,7 +5,9 @@ local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Packets = require(ReplicatedStorage.Packets)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Shield = require(ReplicatedStorage.Law.Shield)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Strike = require(script.Parent.Strike)
 local Types = require(script.Parent.Parent.Types)
 
@@ -47,7 +49,7 @@ local function reset(context: Types.Context)
 end
 
 local function target(part: BasePart): boolean
-	if Strike.Body(part) or not part.Anchored then
+	if Strike.Body(part) or Strike.Loose(part) then
 		return true
 	end
 	local parent = part.Parent
@@ -173,6 +175,14 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 		end
 		for _, hit in bodies do
 			local part = hit.Part
+			local model = Strike.Npc(part)
+			if model and Shield.Blocks(model, part, ray) then
+				Strike.Effect(context, Wire.Spark, hit.Point, -ray, 4)
+				if target(part) then
+					Packets.ToolHit:Fire(tool.Id, part, hit.Point, ray)
+				end
+				continue
+			end
 			Strike.Impact(context, part, tool.Kind, tool.Damage, hit.Point, ray)
 			if target(part) then
 				Packets.ToolHit:Fire(tool.Id, part, hit.Point, ray)

@@ -7,11 +7,11 @@ Read this index, then only the docs of the areas you change. [The guide](docs/ag
 ## Areas
 
 - [Planet flight](docs/architecture/PlanetFlight.md): orbital travel, city streaming, street life, impacts.
-- [Island](docs/architecture/Island.md): coast, strait, bridges, districts, sea surface and the loop that keeps pilots near the island.
-- [Landmarks](docs/architecture/Landmarks.md): stadium, port, airport, power plant, lighthouse, ferry terminal, and the breakable pieces of landmarks and bridges.
+- [Island](docs/architecture/Island.md): coast, strait, bridges, districts, sea surface, the loop that keeps pilots near.
+- [Landmarks](docs/architecture/Landmarks.md): stadium, port, airport, power plant, lighthouse, ferry terminal, breakable landmark and bridge pieces.
 - [On foot](docs/architecture/OnFoot.md): avatars, walking collision. [Flight modes](docs/architecture/FlightModes.md): low and puppet flight, dash, poses. [Flight effects](docs/architecture/FlightFx.md): cone, fireball, wakes, scars, sounds. [Clouds](docs/architecture/Clouds.md): sky clouds.
 - [City streets](docs/architecture/CityStreets.md): the street plan, lots, ground meshes and street furniture.
-- [City kit](docs/architecture/CityKit.md): text-authored facade modules, their verifier, the textured shells drawn from them and the instance pool near the pilot.
+- [City kit](docs/architecture/CityKit.md): text-authored facade modules, their verifier, the textured shells and the instance pool near the pilot.
 - [Ragdoll sandbox](docs/architecture/Sandbox.md): park playground, its NPCs, tools, toys, gore and sandbox HUD.
 - [City folk](docs/architecture/CityFolk.md): city dummies, their server floor, long throws. [City crowd](docs/architecture/CityCrowd.md): far walkers.
 - [Dummies](docs/architecture/Dummies.md) and [settings](docs/architecture/DummySettings.md) cover bodies, brains, care, zombies, fights, talk, medic tools and graves.
@@ -28,6 +28,7 @@ Read this index, then only the docs of the areas you change. [The guide](docs/ag
 - [Progression and economy](docs/architecture/Progress.md) covers KOs, unlocks, milestones, daily tests, calendar, gifts, stunts, [flight feats](docs/architecture/FlightFeats.md), stickers, saved data, boards, passes and products.
 - [World events](docs/architecture/Events.md): one-tap park events, weather and time grades, headlines. [Ambience](docs/architecture/Ambience.md): sound beds and emitters.
 - [Interface](docs/architecture/Interface.md): every screen, the HUD per device, windows, toasts, icon atlases. [Multiplayer](docs/architecture/Multiplayer.md): own servers, game list, rooms, codes, invites, PvP.
-- [Traffic](docs/architecture/Traffic.md) and [Street props](docs/architecture/StreetProps.md) cover NPC cars and breakable furniture.
-- [Vehicles](docs/architecture/Vehicles.md) and [Driving](docs/architecture/Driving.md) cover six drivable vehicles, pads, NPC riders, wheelchairs, wrecks and the driver's client.
-- [Animals and pets](docs/architecture/Animals.md) covers pen predators and their staged meals, rescues, opt-in attacks on players, the guard dog, event animals and cat and dog pets.
+- [Wanted](docs/architecture/Wanted.md): stars, law units, gangs; [Law vehicles](docs/architecture/LawVehicles.md).
+- [Traffic](docs/architecture/Traffic.md), [Street props](docs/architecture/StreetProps.md): NPC cars, breakable furniture.
+- [Vehicles](docs/architecture/Vehicles.md), [Driving](docs/architecture/Driving.md), [Vehicle damage](docs/architecture/VehicleDamage.md): vehicles.
+- [Animals and pets](docs/architecture/Animals.md) covers pen predators, staged meals, rescues, opt-in attacks, the guard dog, event animals, pets.

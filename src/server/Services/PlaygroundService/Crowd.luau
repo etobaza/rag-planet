@@ -8,6 +8,7 @@ local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Summon = require(ReplicatedStorage.Sandbox.Summon)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Jobs = require(script.Parent.Jobs)
 local Types = require(script.Parent.Types)
@@ -15,7 +16,9 @@ local Types = require(script.Parent.Types)
 export type Fetch = {
 	At: CFrame,
 	Walk: Vector3?,
+	Spot: CFrame?,
 	Near: number?,
+	Reach: number?,
 	Owner: Instance,
 	IsCurrent: (() -> boolean)?,
 	CanBoard: ((model: Model) -> boolean)?,
@@ -23,10 +26,23 @@ export type Fetch = {
 	Fail: (() -> ())?,
 }
 
+export type Call = {
+	Target: Vector3,
+	Spot: CFrame?,
+	Reach: number?,
+	IsCurrent: (() -> boolean)?,
+	Arrive: (ok: boolean) -> (),
+}
+
 local Crowd = {}
 local errands: { [Model]: (boolean) -> () } = {}
+local flat = Vector3.new(1, 0, 1)
+local footing = RaycastParams.new()
+footing.FilterType = Enum.RaycastFilterType.Exclude
+footing.RespectCanCollide = true
 
 local calm = { Idle = true, Wander = true, Watch = true }
+local inert = { Down = true, Dead = true, Held = true, Frozen = true }
 local knocks: { [string]: { number } } = {
 	Vehicle = { 18, 7, 0.3, 0.3 },
 	Train = { 18, 7, 0.45, 0.4 },
@@ -488,12 +504,18 @@ local function recruit(context: Types.Context, at: Vector3): Model?
 	return nil
 end
 
-function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arrive: (ok: boolean) -> ())
+local function dispatch(
+	context: Types.Context,
+	model: Model,
+	target: Vector3,
+	reach: number?,
+	arrive: (ok: boolean, kept: boolean) -> ()
+): ((ok: boolean) -> ())?
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local root = model.PrimaryPart
 	if not humanoid or not root then
-		arrive(false)
-		return
+		arrive(false, false)
+		return nil
 	end
 	Crowd.Hold(context, model, "Errand")
 	local finished = false
@@ -502,17 +524,17 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 			return
 		end
 		finished = true
-		local ownsReservation = errands[model] == finish
-		if ownsReservation then
+		local kept = errands[model] == finish
+		if kept then
 			Crowd.Free(context, model)
 		end
-		arrive(ownsReservation and ok and model.Parent ~= nil and model:GetAttribute("Alive") == true)
+		arrive(kept and ok and model.Parent ~= nil and model:GetAttribute("Alive") == true, kept)
 	end
 	errands[model] = finish
 	local npcs = context.Services.NpcService
 	if npcs.Errand then
-		npcs:Errand(model, target, finish)
-		return
+		npcs:Errand(model, target, finish, reach)
+		return finish
 	end
 	local started, lastMove, last = os.clock(), os.clock(), root.Position
 	humanoid.WalkSpeed = 14
@@ -523,7 +545,7 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 			return false
 		end
 		local at = root.Position
-		if ((at - target) * Vector3.new(1, 0, 1)).Magnitude < 5 then
+		if ((at - target) * flat).Magnitude < (reach or 5) then
 			finish(true)
 			return false
 		end
@@ -538,50 +560,158 @@ function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arriv
 		humanoid:MoveTo(target)
 		return true
 	end)
+	return finish
+end
+
+function Crowd.Send(context: Types.Context, model: Model, target: Vector3, arrive: (ok: boolean) -> ())
+	dispatch(context, model, target, nil, function(ok: boolean)
+		arrive(ok)
+	end)
+end
+
+local function ground(context: Types.Context, target: Vector3): Vector3
+	local base = math.max(target.Y, context.Floor)
+	local ignore: { Instance } = { context.Npcs }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	footing.FilterDescendantsInstances = ignore
+	local from = Vector3.new(target.X, base + Sandbox.Summon.Probe, target.Z)
+	local hit = workspace:Raycast(from, Vector3.new(0, context.Floor - from.Y - 1, 0), footing)
+	return if hit then hit.Position else Vector3.new(target.X, base, target.Z)
+end
+
+local function place(context: Types.Context, model: Model, target: Vector3, spot: CFrame?)
+	local root = model.PrimaryPart
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid then
+		return
+	end
+	local feet = if spot then spot.Position else ground(context, target)
+	local look = if spot then spot.LookVector else root.CFrame.LookVector
+	local stand = Summon.Stand(feet, look, humanoid.HipHeight + root.Size.Y / 2)
+	model:PivotTo(stand * root.CFrame:ToObjectSpace(model:GetPivot()))
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+end
+
+function Crowd.Summon(context: Types.Context, model: Model, call: Call)
+	local root = model.PrimaryPart
+	if not root then
+		call.Arrive(false)
+		return
+	end
+	local target = call.Target
+	local job: Types.Job? = nil
+	local ended = false
+	local function settle()
+		local movable = (not call.IsCurrent or call.IsCurrent())
+			and model.Parent ~= nil
+			and model:GetAttribute("Alive") == true
+			and context.Busy[model] == nil
+			and not inert[model:GetAttribute("Mode") :: string]
+		if movable then
+			place(context, model, target, call.Spot)
+		end
+		call.Arrive(movable)
+	end
+	local reach = call.Reach or Sandbox.Summon.Reach
+	local finish = dispatch(context, model, target, reach, function(ok: boolean, kept: boolean)
+		ended = true
+		Jobs.Stop(job)
+		if ok then
+			settle()
+		elseif kept then
+			task.defer(settle)
+		else
+			call.Arrive(false)
+		end
+	end)
+	if ended or not finish then
+		return
+	end
+	local complete: (ok: boolean) -> () = finish
+	local track = Summon.Start(root.Position.X, root.Position.Z, os.clock())
+	job = Jobs.Every(context, "Summon", Sandbox.Summon.Tick, function()
+		local at = root.Position
+		local gap = ((at - target) * flat).Magnitude
+		if Summon.Step(track, at.X, at.Z, gap, os.clock(), reach) == "Walk" then
+			return true
+		end
+		local npcs = context.Services.NpcService
+		if npcs.Errand then
+			npcs:Errand(model, at, complete, math.huge)
+		end
+		complete(false)
+		return false
+	end)
 end
 
 local function fetchIsCurrent(fetch: Fetch): boolean
 	return fetch.Owner.Parent ~= nil and (not fetch.IsCurrent or fetch.IsCurrent())
 end
 
+local function decline(fetch: Fetch)
+	Crowd.Caption(fetch.Owner, "Bring a dummy!")
+	if fetch.Fail then
+		fetch.Fail()
+	end
+end
+
 local function errand(context: Types.Context, model: Model, fetch: Fetch)
 	Crowd.Say(context, model, "Curious")
-	Crowd.Send(context, model, fetch.Walk or fetch.At.Position, function(ok: boolean)
-		if not fetchIsCurrent(fetch) then
-			return
-		end
-		if ok and (not fetch.CanBoard or fetch.CanBoard(model)) then
-			fetch.Board(model)
-		else
-			Crowd.Caption(fetch.Owner, "Bring a dummy!")
-			if fetch.Fail then
-				fetch.Fail()
+	Crowd.Summon(context, model, {
+		Target = fetch.Walk or fetch.At.Position,
+		Spot = fetch.Spot,
+		Reach = fetch.Reach,
+		IsCurrent = function()
+			return fetchIsCurrent(fetch)
+		end,
+		Arrive = function(ok: boolean)
+			if not fetchIsCurrent(fetch) then
+				return
 			end
+			if ok and (not fetch.CanBoard or fetch.CanBoard(model)) then
+				fetch.Board(model)
+			else
+				decline(fetch)
+			end
+		end,
+	})
+end
+
+local function waiting(context: Types.Context, fetch: Fetch): Model?
+	local near = fetch.Near or 14
+	local models = Crowd.Query(context, fetch.At, Vector3.new(near * 2, near * 2, near * 2))
+	for _, model in models do
+		local free = context.Busy[model] == nil and (fetch.Spot == nil or Crowd.Calm(context, model))
+		if free and (not fetch.CanBoard or fetch.CanBoard(model)) then
+			return model
 		end
-	end)
+	end
+	return nil
 end
 
 function Crowd.Fetch(context: Types.Context, fetch: Fetch): boolean
 	if not fetchIsCurrent(fetch) then
 		return false
 	end
-	local near = fetch.Near or 14
-	local models = Crowd.Query(context, fetch.At, Vector3.new(near * 2, near * 2, near * 2))
-	for _, model in models do
-		if context.Busy[model] == nil and (not fetch.CanBoard or fetch.CanBoard(model)) then
-			fetch.Board(model)
-			return true
+	local ready = waiting(context, fetch)
+	if ready then
+		if fetch.Spot then
+			place(context, ready, fetch.Spot.Position, fetch.Spot)
 		end
+		fetch.Board(ready)
+		return true
 	end
 	local model = recruit(context, fetch.At.Position)
 	if not fetchIsCurrent(fetch) then
 		return false
 	end
 	if not model then
-		Crowd.Caption(fetch.Owner, "Bring a dummy!")
-		if fetch.Fail then
-			fetch.Fail()
-		end
+		decline(fetch)
 		return false
 	end
 	Crowd.Caption(fetch.Owner, "Calling a volunteer...")

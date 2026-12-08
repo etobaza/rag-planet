@@ -15,6 +15,7 @@ local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Aim = require(script.Aim)
+local Assist = require(script.Assist)
 local Avatar = require(script.Avatar)
 local Camera = require(script.Camera)
 local Feedback = require(script.Feedback)
@@ -82,6 +83,7 @@ local trove: typeof(Trove.new())? = nil
 local characterTrove: typeof(Trove.new())? = nil
 local cameraState = Camera.New()
 local aimState = Aim.New()
+local assistState = Assist.New()
 local freeState = FreeCam.New()
 local postureState = Posture.New()
 local viewState = Viewmodel.New()
@@ -175,7 +177,8 @@ local function build()
 	context = {
 		Controllers = controllers,
 		Aim = function()
-			return Aim.Ray(aimState)
+			local origin, direction = Aim.Ray(aimState)
+			return origin, Assist.Bend(assistState, origin, direction)
 		end,
 		Target = function(range: number)
 			return Aim.Target(aimState, range)
@@ -353,12 +356,56 @@ aimMode = function()
 	pointer()
 end
 
+local function riding(): boolean
+	local vehicles = controllers.VehicleController
+	local character = avatarState.Character
+	return (character ~= nil and character:GetAttribute("RocketRiding") == true)
+		or (vehicles ~= nil and vehicles:IsRiding())
+end
+
+local function assist(dt: number, now: number): boolean
+	local camera = workspace.CurrentCamera
+	local humanoid = avatarState.Humanoid
+	local span = Assist.Span(current())
+	local live = span > 0
+		and camera ~= nil
+		and assistState.Strength > 0
+		and aimState.Centered
+		and device() ~= "Keys"
+		and not blocked
+		and not avatarState.Ragdolled
+		and not Hand.Busy(handState)
+		and not riding()
+	if not live or not camera then
+		if assistState.Live then
+			Assist.Idle(assistState)
+		end
+		return false
+	end
+	assistState.Live, assistState.Range, assistState.Touch = true, span, aimState.Touch
+	local moving = humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0.1
+	Assist.Step(
+		assistState,
+		camera,
+		cameraState.Offset,
+		avatarState.Character,
+		using or aiming,
+		moving,
+		math.min(dt, 0.1),
+		now
+	)
+	return true
+end
+
 local function step(dt: number)
 	debug.profilebegin("Sandbox Controller step")
 	local now = os.clock()
+	local assisted = false
 	if freeState.Active then
 		FreeCam.Step(freeState, dt, avatarState.Humanoid)
+		Assist.Idle(assistState)
 	else
+		assisted = assist(dt, now)
 		Camera.Step(cameraState, dt, now)
 	end
 	local equipped, tool = family()
@@ -372,6 +419,7 @@ local function step(dt: number)
 	end
 	Feedback.Step(feedbackState, now)
 	local active = freeState.Active
+		or assisted
 		or Camera.Active(cameraState)
 		or Feedback.Active(feedbackState)
 		or Hand.Active(handState)
@@ -538,16 +586,14 @@ local function rocketRiding(): boolean
 	return character ~= nil and character:GetAttribute("RocketRiding") == true
 end
 
-local function riding(): boolean
-	local vehicles = controllers.VehicleController
-	return rocketRiding() or (vehicles ~= nil and vehicles:IsRiding())
-end
-
 local function use(down: boolean)
 	if not walking or freeState.Active or (down and (avatarState.Ragdolled or riding())) then
 		return
 	end
 	using = down
+	if down then
+		Assist.Snap(assistState, os.clock())
+	end
 	local active, tool = family()
 	if active and tool and active.Use then
 		active.Use(context, tool, down)
@@ -560,6 +606,9 @@ local function alt(down: boolean)
 		return
 	end
 	aiming = down
+	if down then
+		Assist.Snap(assistState, os.clock())
+	end
 	local active, tool = family()
 	if active and tool and active.Alt then
 		active.Alt(context, tool, down)
@@ -705,6 +754,8 @@ local function applySettings(values: any)
 	bulletForce = if type(force) == "number" then force else 2
 	feedbackState.Muted = freeState.Active or not vibration
 	marker = read("Marker") ~= false
+	local help = read("AimAssist")
+	assistState.Strength = Assist.Levels[if type(help) == "number" then help else 3] or 1
 	pointer()
 	wake()
 end

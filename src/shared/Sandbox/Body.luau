@@ -2086,6 +2086,20 @@ local function prosthetic(state: State, part: string?): (boolean, string)
 			return true, "Prosthetic"
 		end
 	end
+	for _, name in { "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
+		local owner = state.Limbs[name]
+		if (group == nil or group == name) and owner.Broken then
+			owner.Broken, owner.Splinted, owner.Shattered = false, false, false
+			owner.Health = math.max(owner.Health, 80)
+			for bone in state.Bones do
+				if Body.Parts[bone] == name then
+					state.Bones[bone] = nil
+				end
+			end
+			addPain(state, 4)
+			return true, "Prosthetic"
+		end
+	end
 	return false, "Misuse"
 end
 

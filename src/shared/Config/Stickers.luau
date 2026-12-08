@@ -82,7 +82,7 @@ local pageRows: { Row } = {
 	page("Toolbox", 75, "FireStorm", {
 		entry("HomeRun", 1, "Home run"),
 		entry("AxeLimb", 3, "Lumberjack"),
-		entry("Sever", 10, "Some assembly required"),
+		entry("AxeLimb", 10, "Timber!"),
 		entry("Gib", 1, "Confetti"),
 		entry("ShakeRip", 1, "Shake it off"),
 		entry("Pull", 1, "Pulled out"),

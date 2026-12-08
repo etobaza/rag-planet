@@ -139,9 +139,7 @@ function Hand.Tear(context: Types.Context, player: Player, part: Instance)
 	local away = if torso and torso:IsA("BasePart") then joint.Position - torso.Position else Vector3.yAxis
 	local outward = if away.Magnitude > 0.01 then away.Unit else Vector3.yAxis
 	npcs:Hit(joint, Body.Sharp, (state.Health + 1) / scale, joint.Position, outward, player, true)
-	if state.Severed then
-		context.Services.ProgressService:Stunt(player, "ShakeRip", 1)
-	end
+	context.Services.ProgressService:Stunt(player, "ShakeRip", 1)
 end
 
 function Hand.Slam(context: Types.Context, fighter: Types.Fighter, origin: BasePart, point: Vector3)

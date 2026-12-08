@@ -1,7 +1,6 @@
 --!strict
 
 local Crowd = require(script.Parent.Parent.Crowd)
-local Jobs = require(script.Parent.Parent.Jobs)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Shape = require(script.Parent.Parent.Shape)
 local Types = require(script.Parent.Parent.Types)
@@ -10,7 +9,6 @@ local StairTower = {}
 
 local push = 13.5
 local lift = 6
-local flat = Vector3.new(1, 0, 1)
 local colors = Shape.Colors
 local metal = Enum.Material.Metal
 
@@ -31,13 +29,7 @@ local function standIn(model: Model)
 			metal
 		)
 	end
-	local point = 0
-	local function waypoint(x: number, height: number, z: number)
-		point += 1
-		Shape.Marker(model, "Path" .. point, CFrame.new(x, height, z))
-	end
 	Shape.Marker(model, "Base", CFrame.new(-lane, 0, -13.85))
-	waypoint(-lane, 0, -11.38)
 	for index = 1, 6 do
 		local sign = if index % 2 == 1 then 1 else -1
 		local x = -sign * lane
@@ -58,12 +50,7 @@ local function standIn(model: Model)
 			Shape.Part(model, "Rail", Vector3.new(0.15, 0.3, span), rail, colors.Dark, metal)
 		end
 		deck(high.Y, sign * 13.08)
-		waypoint(x, high.Y, sign * 12.6)
-		if index < 6 then
-			waypoint(-x, high.Y, sign * 12.6)
-		end
 	end
-	waypoint(0, 48, -13.64)
 	Shape.Marker(model, "Top", CFrame.new(0, 48, -13.64))
 	Shape.Marker(model, "Edge1", CFrame.new(0, 48, -15.73))
 end
@@ -75,7 +62,6 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local root = Shape.Root(model)
 	local base = Shape.At(model, "Base")
 	local edges = Shape.Numbered(model, "Edge")
-	local route = Shape.Numbered(model, "Path")
 	local south = 1
 	for index, edge in edges do
 		Shape.Spot(context, "Drop", edge)
@@ -87,7 +73,6 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	local token = 0
 	local fetching = false
 	local climbing: Model? = nil
-	local walking: Types.Job? = nil
 	local used: { [number]: boolean } = {}
 
 	local function shove(dummy: Model, edge: CFrame, player: Player)
@@ -104,69 +89,31 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	end
 
 	local function release()
-		Jobs.Stop(walking)
-		walking = nil
 		local dummy = climbing
 		climbing = nil
 		if dummy and context.Busy[dummy] == "Tower" then
-			local humanoid = dummy:FindFirstChildOfClass("Humanoid")
-			if humanoid and dummy.PrimaryPart then
-				humanoid:MoveTo(dummy.PrimaryPart.Position)
-			end
 			Crowd.Free(context, dummy)
 		end
 	end
 
-	local function climb(dummy: Model, edge: CFrame, player: Player)
-		local humanoid = dummy:FindFirstChildOfClass("Humanoid")
-		local body = dummy.PrimaryPart
-		if not humanoid or not body or not Crowd.Calm(context, dummy) then
-			return
-		end
+	local function stage(dummy: Model, edge: CFrame, player: Player)
+		local current = token
 		climbing = dummy
 		Crowd.Hold(context, dummy, "Tower")
-		local waypoints = table.clone(route)
-		table.insert(waypoints, edge * CFrame.new(0, 0, 1.12))
-		local index = 1
-		local untilAt = os.clock() + 6
-		local waitAt: number? = nil
-		humanoid.WalkSpeed = 12
-		walking = Jobs.Every(context, "TowerClimb", 0.16, function()
-			if
-				not dummy.Parent
-				or not Crowd.Alive(context, dummy)
-				or context.Busy[dummy] ~= "Tower"
-				or dummy:GetAttribute("Mode") ~= "Idle" and dummy:GetAttribute("Mode") ~= "Wander"
-				or os.clock() > untilAt
-			then
-				release()
-				return false
+		Crowd.Caption(dummy, "Long way down...")
+		Crowd.Say(context, dummy, "Scared")
+		task.delay(0.8, function()
+			if current ~= token or climbing ~= dummy then
+				return
 			end
-			if waitAt then
-				if os.clock() >= waitAt then
-					release()
-					shove(dummy, edge, player)
-					return false
-				end
-				return true
+			local ready = dummy.Parent ~= nil
+				and context.Busy[dummy] == "Tower"
+				and dummy:GetAttribute("Mode") ~= "Held"
+				and Crowd.Alive(context, dummy)
+			release()
+			if ready then
+				shove(dummy, edge, player)
 			end
-			local point = waypoints[index].Position
-			local offset = body.Position - point
-			local feet = offset.Y - humanoid.HipHeight - body.Size.Y / 2
-			if (offset * flat).Magnitude <= 1.35 and math.abs(feet) < 1.30 then
-				index += 1
-				untilAt = os.clock() + 6
-				if index > #waypoints then
-					humanoid:MoveTo(body.Position)
-					Crowd.Caption(dummy, "Long way down...")
-					Crowd.Say(context, dummy, "Scared")
-					waitAt = os.clock() + 0.8
-					return true
-				end
-				point = waypoints[index].Position
-			end
-			humanoid:MoveTo(point)
-			return true
 		end)
 	end
 
@@ -178,7 +125,7 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 	end
 
 	local function fetch(edge: CFrame, player: Player)
-		if fetching or climbing or #route == 0 then
+		if fetching or climbing then
 			return
 		end
 		fetching = true
@@ -186,6 +133,7 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		Crowd.Fetch(context, {
 			At = base,
 			Walk = base.Position,
+			Spot = edge * CFrame.new(0, 0, 1.12),
 			Near = 6,
 			Owner = model,
 			IsCurrent = function()
@@ -196,7 +144,7 @@ function StairTower.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 			end,
 			Board = function(dummy: Model)
 				fetching = false
-				climb(dummy, edge, player)
+				stage(dummy, edge, player)
 			end,
 			Fail = function()
 				fetching = false

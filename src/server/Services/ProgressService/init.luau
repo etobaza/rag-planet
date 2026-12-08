@@ -381,8 +381,8 @@ function ProgressService.Launched(_self: any, player: Player, model: Model, spee
 	Flights.Launch(context, player, model, "Tool", tool or (if holding then holding.Key else nil))
 end
 
-function ProgressService.Melee(_self: any, player: Player, tool: Tools.Tool, severed: boolean)
-	Deeds.Melee(context, player, tool, severed)
+function ProgressService.Melee(_self: any, player: Player, tool: Tools.Tool, cut: boolean)
+	Deeds.Melee(context, player, tool, cut)
 end
 
 function ProgressService.Grabbed(_self: any, player: Player, model: Model)

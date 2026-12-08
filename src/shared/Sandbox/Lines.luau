@@ -2652,6 +2652,114 @@ add("Why", "Calm", "🤔", "Chatter", true, {
 	"That's classified.",
 })
 
+add("CopSpot", "Angry", "🚨", "Chatter", false, {
+	"Police! Stop right there!",
+	"Freeze! Hands where I can see them!",
+	"Suspect in sight!",
+	"That's the one! Move in!",
+	"Don't make this worse!",
+	"You there! Do not run!",
+	"Dispatch, I have eyes on the suspect.",
+	"Stay where you are!",
+})
+
+add("CopFire", "Angry", "🚨", "Effort", false, {
+	"Drop it! Now!",
+	"Taking the shot!",
+	"Suspect is hostile!",
+	"You were warned!",
+	"Shots fired, shots fired!",
+	"Last chance!",
+})
+
+add("CopLost", "Calm", "🤔", "Chatter", false, {
+	"Lost visual. Fan out!",
+	"Where did they go?",
+	"Check the alley.",
+	"They can't have gone far.",
+	"Dispatch, suspect is gone.",
+	"Keep looking. Somebody saw something.",
+})
+
+add("CopCuff", "Angry", "🚨", "Chatter", false, {
+	"You're under arrest!",
+	"Don't move. Cuffs are coming.",
+	"Got you. Nice and easy.",
+	"It's over. Hold still.",
+	"You're coming with me.",
+})
+
+add("AgentSpot", "Angry", "🕶️", "Chatter", false, {
+	"Federal agents! Don't move!",
+	"Target acquired.",
+	"We've been watching you.",
+	"This is the Bureau. Stand down!",
+	"Subject located. Closing in.",
+	"You're on our list now.",
+})
+
+add("ArmySpot", "Angry", "🪖", "Effort", false, {
+	"Contact front!",
+	"Hostile spotted! Engage!",
+	"Target in the open!",
+	"Move, move, move!",
+	"Weapons free!",
+	"Eyes on the target!",
+})
+
+add("ThugSpot", "Angry", "😠", "Chatter", false, {
+	"Wrong street, pal!",
+	"Get 'em!",
+	"This is our block!",
+	"You picked a bad day!",
+	"Nobody messes with us!",
+	"Hand it over!",
+})
+
+add("CrewSpot", "Angry", "💰", "Chatter", false, {
+	"Grab the bags! Go, go!",
+	"Nobody be a hero!",
+	"Clock's ticking!",
+	"Keep them back!",
+	"We're leaving rich today!",
+	"Cops! Hurry it up!",
+})
+
+add("HunterSpot", "Angry", "🎯", "Chatter", false, {
+	"There's our payday!",
+	"Bounty's right there!",
+	"Easy money. Take 'em down!",
+	"Nothing personal. It's a contract.",
+	"Target confirmed!",
+	"Don't let the bounty get away!",
+})
+
+add("ThugFlee", "Alarm", "😰", "Scared", false, {
+	"I'm out of here!",
+	"Forget this!",
+	"Not worth it!",
+	"You didn't see me!",
+	"Run for it!",
+})
+
+add("Mugged", "Alarm", "😨", "Scared", false, {
+	"Help! I'm being robbed!",
+	"Take it! Just take it!",
+	"Somebody help me!",
+	"Please, not my wallet!",
+	"Thief! Thief!",
+	"Leave me alone!",
+})
+
+add("Phone", "Alarm", "📱", "Chatter", false, {
+	"Hello, police? You need to see this!",
+	"I'm calling the cops!",
+	"Yes, officer, right here! Hurry!",
+	"Police? There's a maniac on my street!",
+	"I'm reporting this!",
+	"Operator! Send everyone!",
+})
+
 local iconList = {
 	{ "Gun", "🔫" },
 	{ "Knife", "🔪" },

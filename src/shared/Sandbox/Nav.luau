@@ -424,8 +424,7 @@ function Nav.Nearest(x: number, z: number, allow: string?): (number?, number?)
 	return nil, nil
 end
 
-function Nav.Path(x0: number, z0: number, x1: number, z1: number, allow: string?): { Point }?
-	local pass = allowed(allow)
+local function route(x0: number, z0: number, x1: number, z1: number, pass: number): { Point }?
 	local startC, startR = nearest(column(x0), row(z0), pass, 16)
 	local goalC, goalR = nearest(column(x1), row(z1), pass, 16)
 	if not startC or not startR or not goalC or not goalR then
@@ -516,6 +515,35 @@ function Nav.Path(x0: number, z0: number, x1: number, z1: number, allow: string?
 		index = far + 1
 	end
 	return points
+end
+
+local function owned(x: number, z: number, pass: number): boolean
+	local c, r = column(x), row(z)
+	return inside(c, r) and owner[r * cols + c + 1] == pass
+end
+
+local function enter(x0: number, z0: number, x1: number, z1: number, pass: number): { Point }?
+	if not owned(x1, z1, pass) or owned(x0, z0, pass) then
+		return nil
+	end
+	local c, r = nearest(column(x1), row(z1), 0, 16)
+	if not c or not r then
+		return nil
+	end
+	local doorX, doorZ = centerX(c), centerZ(r)
+	if not clear(doorX, doorZ, x1, z1, pass) then
+		return nil
+	end
+	local points = route(x0, z0, doorX, doorZ, 0)
+	if points then
+		table.insert(points, { X = x1, Z = z1 })
+	end
+	return points
+end
+
+function Nav.Path(x0: number, z0: number, x1: number, z1: number, allow: string?): { Point }?
+	local pass = allowed(allow)
+	return (if pass ~= 0 then enter(x0, z0, x1, z1, pass) else nil) or route(x0, z0, x1, z1, pass)
 end
 
 function Nav.Around(x: number, z: number, radius: number, random: () -> number): (number, number)

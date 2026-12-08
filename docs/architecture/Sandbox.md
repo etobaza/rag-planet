@@ -45,7 +45,7 @@ The playground in the cleared park cells, its NPCs ("dummies"), tools, toys, gor
 - Players are never harmed by machines or blasts beyond a knockdown; players cannot hurt each other unless both set `Pvp`.
 - A player's own ragdoll is predicted on its client and sent as `SandboxAction` Ragdoll or GetUp, retried with backoff until the character's `Ragdoll` attribute agrees; after the retries the server's value wins.
 - The grab spring exists only on the grabber's client and only after `GrabStart` succeeds; every release path (drop, throw, own ragdoll, flight, death) sends `GrabEnd`, which hands ownership back after `OwnershipSeconds`.
-- `HandTear` asks to sever a limb of the body the sender is holding; the shake meter is client-side, the server checks only the hold and a rate limit.
+- `HandTear` asks to wound a limb of the body the sender is holding; the shake meter is client-side, the server checks only the hold and a rate limit.
 - Pools are terrain water, so players and NPCs swim through the engine's `Swimming` state; the sandbox controller only slows swimmers.
 
 ## Common changes

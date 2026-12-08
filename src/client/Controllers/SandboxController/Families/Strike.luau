@@ -17,6 +17,7 @@ type Watch = { Model: Model, Limbs: string, Until: number, Tool: Tools.Tool, Mel
 
 local Strike = {}
 local watches: { Watch } = {}
+local vehicles: Instance? = nil
 local speedShown: { [Humanoid]: number } = setmetatable({} :: any, { __mode = "k" })
 
 function Strike.Npc(part: Instance): Model?
@@ -37,6 +38,17 @@ function Strike.Body(part: Instance): Model?
 		return parent
 	end
 	return nil
+end
+
+function Strike.Loose(part: BasePart): boolean
+	if not part.Anchored then
+		return true
+	end
+	if not vehicles or not vehicles.Parent then
+		local sandbox = workspace:FindFirstChild("Sandbox")
+		vehicles = sandbox and sandbox:FindFirstChild("Vehicles")
+	end
+	return vehicles ~= nil and part:IsDescendantOf(vehicles)
 end
 
 function Strike.Breakable(part: BasePart): boolean

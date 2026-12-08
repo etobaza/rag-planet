@@ -214,6 +214,14 @@ def framed_cab(vehicle, roof, glass, corners, inner, crown, doors):
     roof.add(RUBBER,seal)
 
 
+class Panes:
+    def __init__(self):
+        self.pieces = []
+
+    def add(self, _color, piece):
+        self.pieces.append(piece)
+
+
 def cab(v, trim, truck, profile):
     if truck:
         basefront, topfront, topback, baseback = -4.20, -2.61, 1.03, 1.68
@@ -235,7 +243,10 @@ def cab(v, trim, truck, profile):
         1:("DoorR",(-3.52,.65)),2:("DoorRearR",(.98,4.04)),
         4:("DoorRearL",(4.04,.98)),5:("DoorL",(.65,-3.52)),
     }
-    framed_cab(v,roof,v.mesh("Glass"),(lower,upper),(lower_in,upper_in),crown,doors)
+    panes = Panes()
+    framed_cab(v,roof,panes,(lower,upper),(lower_in,upper_in),crown,doors)
+    for name, piece in zip(("GlassFront","GlassBack"), panes.pieces, strict=True):
+        v.mesh(name).add(PANE,piece)
     for s in (-1, 1):
         mirror_z = basefront + .47
         trim.add(CHARCOAL, beam((s*(half-.05), front_y-.17, mirror_z),
@@ -320,8 +331,8 @@ def fascia(v, trim, truck):
     for i in range(4):
         y = head_y-grille_h*.42+i*grille_h*.28
         trim.add(IRON, box((0,y,-end-.19), (span*2,.13 if truck else .082,.16), bevel=.028))
-    glow = v.mesh("Glow")
-    for s in (-1,1):
+    for s, side in ((-1,"L"),(1,"R")):
+        glow = v.mesh("Lamp"+side)
         if truck:
             for y in (head_y-.16,head_y+.37):
                 glow.add(LAMP,box((s*3.39,y,-end-.12),(1.22,.39,.44),bevel=.065))
@@ -330,7 +341,7 @@ def fascia(v, trim, truck):
             glow.add(LAMP,box((s*2.86,head_y+.015,-end-.12),(1.58,.68,.44),bevel=.073))
             trim.add(AMBER,box((s*3.96,head_y+.015,-end-.17),(.48,.68,.27),bevel=.07))
         tail_y = 7.13 if truck else 2.95
-        trim.add(TAIL,box((s*(4.12 if truck else 3.68),tail_y,end+.035),
+        v.mesh("Tail"+side).add(TAIL,box((s*(4.12 if truck else 3.68),tail_y,end+.035),
                           (.44 if truck else 1.04,1.27 if truck else .65,.26),bevel=.070))
     for s, key in ((-1,"BumperF"),(1,"BumperR")):
         y = 5.64 if truck else 1.87

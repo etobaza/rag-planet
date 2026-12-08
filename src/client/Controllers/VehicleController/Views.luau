@@ -20,6 +20,8 @@ type Mark = {
 	Placed: boolean,
 }
 
+type Rim = { Axle: Instance, Wheel: BasePart, Sparks: ParticleEmitter? }
+
 export type View = {
 	Model: Model,
 	Row: Vehicles.Row,
@@ -31,6 +33,7 @@ export type View = {
 	Running: number,
 	Skid: Sound?,
 	Marks: { Mark },
+	Rims: { Rim },
 	Rpm: number,
 	Throttle: number,
 	LastSpeed: number,
@@ -221,6 +224,7 @@ local function create(model: Model): View?
 		Running = 0,
 		Skid = nil,
 		Marks = {},
+		Rims = {},
 		Rpm = row.Rpm[1],
 		Throttle = 0,
 		LastSpeed = 0,
@@ -279,6 +283,12 @@ function Views.Remove(model: Model)
 	end
 	for _, item in view.Marks do
 		item.Marker:Destroy()
+	end
+	for _, rim in view.Rims do
+		local sparks = rim.Sparks
+		if sparks and sparks.Parent then
+			sparks.Parent:Destroy()
+		end
 	end
 	if view.Smoke then
 		view.Smoke:Destroy()
@@ -472,8 +482,52 @@ local function dress(view: View)
 	for index, spec in row.Wheels do
 		local wheel = view.Model:FindFirstChild("Wheel" .. index)
 		local rear = if row.Tracked then spec[2] > 0 else spec[3] == 0
-		if rear and wheel and wheel:IsA("BasePart") then
+		if not wheel or not wheel:IsA("BasePart") then
+			continue
+		end
+		local axle = wheel:FindFirstChild("Axle")
+		if axle then
+			table.insert(view.Rims, { Axle = axle, Wheel = wheel, Sparks = nil })
+		end
+		if rear then
 			table.insert(view.Marks, mark(wheel, row.Radius, if row.Tracked then 2.2 else row.Width))
+		end
+	end
+end
+
+local function grind(view: View)
+	local chassis = view.Chassis
+	local speed = chassis.AssemblyLinearVelocity.Magnitude
+	local near = view.Distance < 160 and speed > 10
+	for _, rim in view.Rims do
+		local sparks = rim.Sparks
+		local grinding = near and rim.Axle:GetAttribute("Flat") == true
+		if grinding and not sparks then
+			local contact = Instance.new("Attachment")
+			contact.Name = "RimSparks"
+			contact.Position = chassis.CFrame:PointToObjectSpace(
+				rim.Wheel.Position - chassis.CFrame.UpVector * view.Row.Radius * 0.7
+			)
+			contact.Parent = chassis
+			local made = emitter(
+				contact,
+				Images.Effects.Sparks,
+				ColorSequence.new(Color3.fromRGB(255, 226, 160), Color3.fromRGB(255, 140, 50)),
+				NumberSequence.new(0.55, 0.1),
+				NumberRange.new(0.18, 0.4)
+			)
+			made.EmissionDirection = Enum.NormalId.Back
+			made.Speed = NumberRange.new(10, 24)
+			made.SpreadAngle = Vector2.new(24, 24)
+			made.Acceleration = Vector3.new(0, -50, 0)
+			made.LightEmission = 1
+			made.LightInfluence = 0
+			rim.Sparks = made
+			sparks = made
+		end
+		if sparks then
+			sparks.Enabled = grinding
+			sparks.Rate = math.clamp(speed * 0.7, 8, 40) * quality
 		end
 	end
 end
@@ -586,6 +640,9 @@ function Views.Step(dt: number, origin: Vector3)
 				skidding(view)
 			else
 				view.Skidding = false
+			end
+			if #view.Rims > 0 then
+				grind(view)
 			end
 		end
 		midClock = 0

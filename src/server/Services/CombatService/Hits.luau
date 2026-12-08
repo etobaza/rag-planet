@@ -6,7 +6,9 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Combat = require(ReplicatedStorage.Sandbox.Combat)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
+local Shield = require(ReplicatedStorage.Law.Shield)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Packets = require(ReplicatedStorage.Packets)
 local Types = require(script.Parent.Types)
@@ -19,6 +21,7 @@ overlap.CollisionGroup = Ragdoll.HitGroup
 local blockers = RaycastParams.new()
 blockers.FilterType = Enum.RaycastFilterType.Exclude
 local ignored = { "Npcs", "Stuck", "Charges", "Zones" }
+local ranged: { [string]: boolean } = { Gun = true, Throw = true, Launcher = true }
 
 local function effectFor(kind: number): number
 	if kind == Body.Fire then
@@ -112,6 +115,19 @@ function Hits.Prop(
 	end
 	local vehicles = context.Services.VehicleService
 	local woken = vehicles:Wake(part, by)
+	if vehicles:Find(part) then
+		if part:CanSetNetworkOwnership() then
+			local push = impulse * Sandbox.ImpulseScale * math.min(part.AssemblyMass, Vehicles.Parts.Kick)
+			local owner = part:GetNetworkOwner()
+			if owner == nil then
+				part:ApplyImpulseAtPosition(push, point)
+			elseif owner ~= by or woken or kind == Body.Blast then
+				Packets.VehiclePush:FireClient(owner, part, push, part.CFrame:PointToObjectSpace(point))
+			end
+		end
+		vehicles:Hit(part, point, impulse, amount, by, kind)
+		return
+	end
 	if not part:CanSetNetworkOwnership() then
 		local playground = context.Services.PlaygroundService
 		if
@@ -119,6 +135,10 @@ function Hits.Prop(
 			and playground
 			and playground:Damage(part, kind or Body.Blunt, amount, point, impulse, by, weight)
 		then
+			return
+		end
+		local law = context.Services.LawService
+		if law and law:Shot(part, point, impulse, amount, by, kind) then
 			return
 		end
 		local breakable = part:GetAttribute("Breakable")
@@ -134,8 +154,6 @@ function Hits.Prop(
 	local owner = part:GetNetworkOwner()
 	if owner == nil then
 		part:ApplyImpulseAtPosition(push, point)
-	elseif (owner ~= by or woken or kind == Body.Blast) and vehicles:Find(part) then
-		Packets.VehiclePush:FireClient(owner, part, push, part.CFrame:PointToObjectSpace(point))
 	elseif owner ~= by then
 		Packets.SandboxPush:FireClient(owner, part, push)
 	end
@@ -165,6 +183,14 @@ local function detail(tool: Tools.Tool, part: BasePart, point: Vector3, directio
 	}
 end
 
+function Hits.Blocked(context: Types.Context, part: BasePart, direction: Vector3, tool: Tools.Tool?): boolean
+	if not tool or not ranged[tool.Family] then
+		return false
+	end
+	local model = context.Services.NpcService:Find(part)
+	return model ~= nil and Shield.Blocks(model, part, direction)
+end
+
 function Hits.Apply(
 	context: Types.Context,
 	part: BasePart,
@@ -179,6 +205,10 @@ function Hits.Apply(
 ): boolean
 	local push = direction.Unit * impulse
 	local services = context.Services
+	if Hits.Blocked(context, part, direction, tool) then
+		services.FxService:Emit(Wire.Spark, point, -direction.Unit, 4, if predicted then by else nil)
+		return true
+	end
 	local info = if tool then detail(tool, part, point, direction.Unit) else nil
 	if services.NpcService:Hit(part, kind, amount, point, push, by, predicted, info) then
 		local model = by and services.NpcService:Find(part)
@@ -343,6 +373,8 @@ function Hits.Explode(
 		street:Blast(center, radius, by)
 	end
 	services.CityFolkService:Blast(center, radius, kind, damage, impulse, by, cap)
+	local vehicles = services.VehicleService
+	local rocked: { [Model]: boolean } = {}
 	for _, group in grouped(context, center, radius, by) do
 		local shade = if blocked(center, group) then 0.3 else 1
 		local near = group.Near
@@ -367,6 +399,14 @@ function Hits.Explode(
 		elseif group.Victim then
 			Hits.Player(context, group.Victim, near, kind, amount, near.Position, push, by)
 		else
+			local ride: Model? = vehicles:Find(near)
+			if ride then
+				if not rocked[ride] then
+					rocked[ride] = true
+					vehicles:Blast(ride, center, radius, amount, fling, by)
+				end
+				continue
+			end
 			for _, part in group.Parts do
 				if playground and playground:Structural(part) then
 					continue

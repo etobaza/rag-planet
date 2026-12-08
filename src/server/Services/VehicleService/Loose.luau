@@ -37,6 +37,10 @@ local function holderFor(vehicle: Vehicle, by: Player?): Player?
 	return best
 end
 
+function Loose.Near(vehicle: Vehicle, by: Player?): Player?
+	return holderFor(vehicle, by)
+end
+
 function Loose.Own(vehicle: Vehicle, player: Player?)
 	for _, item in vehicle.Physical do
 		if not item.Anchored then

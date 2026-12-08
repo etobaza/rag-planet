@@ -47,7 +47,6 @@ local mine: { { any } } = {
 	{ "Armed", "Some are armed" },
 	{ "Bystanders", "Bystanders react" },
 	{ "CantDie", "Can't die" },
-	{ "Severing", "Limbs come off" },
 	{ "Graves", "Bury the dead" },
 	{ "KeepBodies", "Keep bodies" },
 }

@@ -328,5 +328,7 @@ return table.freeze({
 	Aliases = table.freeze({
 		Hand = "Grab",
 		CPR = "Cpr",
+		Wanted = "Shield",
+		AimAssist = "Aim",
 	}),
 })

@@ -31,20 +31,39 @@ local joints = {
 }
 local templates = { Wheel = true, Roller = true, Caster = true, CasterFork = true }
 local unpainted = {
-	Glow = true,
 	Steering = true,
 	ForkTrim = true,
 	Trim = true,
+	Cabin = true,
+	Canvas = true,
 	TrackL = true,
 	TrackR = true,
 	Crank = true,
 	PedalL = true,
 	PedalR = true,
 }
-local shadowless = { Wheel = true, Caster = true, Glow = true, Fork = true, Barrel = true, Steering = true }
+local shadowless = { Wheel = true, Caster = true, Fork = true, Barrel = true, Steering = true }
+local hittable = { Trim = true, Cabin = true, Canvas = true, TrackL = true, TrackR = true }
+local tuning = Vehicles.Parts
+local barColors = { LightRed = Color3.fromRGB(96, 26, 24), LightBlue = Color3.fromRGB(28, 46, 100) }
 
 local function doorWindow(name: string): string?
 	return string.match(name, "^(Door%a+)Glass$") or string.match(name, "^(Door%a+)Frame$")
+end
+
+local function isGlass(name: string): boolean
+	return string.find(name, "Glass", 1, true) ~= nil
+end
+
+local function lampKind(name: string): string?
+	if name == "Glow" or string.match(name, "^Lamp%u") then
+		return "Head"
+	elseif string.match(name, "^Tail%u") then
+		return "Tail"
+	elseif name == "LightRed" or name == "LightBlue" then
+		return "Bar"
+	end
+	return nil
 end
 
 local function vector(values: { number }): Vector3
@@ -87,16 +106,23 @@ local function visual(item: BasePart, painted: boolean, paint: Color3, name: str
 	item.CanCollide = false
 	item.CanTouch = false
 	item.Massless = true
-	item.CanQuery = painted or name == "Trim" or name == "TrackL" or name == "TrackR"
-	local glass = string.sub(name, -5) == "Glass"
-	item.CastShadow = not glass and not shadowless[name] and not templates[name]
+	local glass = isGlass(name)
+	local lamp = lampKind(name)
+	item.CanQuery = painted or glass or lamp ~= nil or hittable[name] == true
+	item.CastShadow = not glass and not lamp and not shadowless[name] and not templates[name]
 	if glass then
 		item.Material = Enum.Material.SmoothPlastic
-		item.Transparency = 0.45
+		item.Transparency = 0.5
 		item.Color = glassColor
-	elseif name == "Glow" then
+	elseif lamp == "Head" then
 		item.Material = Enum.Material.Neon
 		item.Color = glowColor
+	elseif lamp == "Tail" then
+		item.Material = Enum.Material.Neon
+		item.Color = Color3.new(1, 1, 1)
+	elseif lamp == "Bar" then
+		item.Material = Enum.Material.SmoothPlastic
+		item.Color = barColors[name]
 	else
 		item.Material = Enum.Material.SmoothPlastic
 		item.Color = if painted then paint else Color3.new(1, 1, 1)
@@ -187,6 +213,7 @@ local function wheelVisual(
 	local relative = rest.Rotation:Inverse() * offset.Rotation
 	copy.CFrame = wheel.CFrame * (if flip then CFrame.Angles(0, math.pi, 0) else CFrame.identity) * relative
 	visual(copy, false, Color3.new(1, 1, 1), "Wheel")
+	copy.CanQuery = true
 	copy.Name = "WheelMesh"
 	weld(wheel, copy)
 	copy.Parent = wheel.Parent
@@ -293,6 +320,32 @@ local function putFeet(vehicle: Vehicle, origin: CFrame)
 	end
 end
 
+local function piece(
+	vehicle: Vehicle,
+	item: BasePart,
+	kind: "Panel" | "Pane" | "Lamp" | "Tyre",
+	hp: number
+): Types.Piece
+	local made: Types.Piece = {
+		Part = item,
+		Kind = kind,
+		Index = #vehicle.Pieces + 1,
+		Hp = hp,
+		Full = hp,
+		Gone = false,
+		Looks = {},
+	}
+	table.insert(vehicle.Pieces, made)
+	vehicle.ByPart[item] = made
+	if kind == "Panel" then
+		table.insert(vehicle.Panels, made)
+	end
+	if kind ~= "Tyre" then
+		Rubble.Mark(item, made.Index)
+	end
+	return made
+end
+
 function Build.Dress(vehicle: Vehicle, kit: Kit)
 	if vehicle.Dressed then
 		return
@@ -326,7 +379,8 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		copy.Name = name
 		copy.CFrame = origin * entry.Offset
 		local panelName = doorWindow(name)
-		local painted = not unpainted[name] and name ~= "Glass" and not panelName
+		local glass, lamp = isGlass(name), lampKind(name) ~= nil
+		local painted = not unpainted[name] and not glass and not lamp and not panelName
 		visual(copy, painted, vehicle.Paint, name)
 		copy.Parent = model
 		placed[name] = copy
@@ -343,29 +397,31 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		local isPanel = table.find(row.Panels, name) ~= nil
 		weld(chassis, copy, if isPanel then "PanelWeld" else nil)
 		if isPanel then
-			table.insert(vehicle.Panels, {
-				Part = copy,
-				Detached = false,
-				Looks = {},
-			})
+			piece(vehicle, copy, "Panel", tuning.Panel)
+		elseif glass then
+			piece(vehicle, copy, "Pane", 1)
+		elseif lamp then
+			piece(vehicle, copy, "Lamp", 1)
 		end
 	end
 	for window, panelName in windows do
 		local section, panel = placed[window], placed[panelName]
-		if panel then
-			section.Parent = panel
-			local joint = Instance.new("Weld")
-			joint.Name = "WindowWeld"
-			joint.Part0 = panel
-			joint.Part1 = section
-			joint.C0 = panel.CFrame:ToObjectSpace(section.CFrame)
-			joint.Parent = section
-		else
+		if not panel then
 			section:Destroy()
+			placed[window] = nil
+			continue
 		end
-	end
-	for index, panel in vehicle.Panels do
-		Rubble.Mark(panel.Part, index)
+		local joint = Instance.new("Weld")
+		joint.Name = "WindowWeld"
+		joint.Part0 = panel
+		joint.Part1 = section
+		joint.C0 = panel.CFrame:ToObjectSpace(section.CFrame)
+		joint.Parent = section
+		if isGlass(window) then
+			piece(vehicle, section, "Pane", 1).Host = vehicle.ByPart[panel]
+		else
+			section.Parent = panel
+		end
 	end
 	local turret, barrel, fork = row.Turret, row.Barrel, row.Fork
 	if placed.Turret and turret then
@@ -406,7 +462,10 @@ function Build.Dress(vehicle: Vehicle, kit: Kit)
 		for index, spec in row.Wheels do
 			local wheel = model:FindFirstChild("Wheel" .. index)
 			if wheel and wheel:IsA("BasePart") then
-				wheelVisual(wheelEntry.Template, wheelEntry.Offset, wheel, firstRest, spec[1] > 0)
+				local mesh =
+					wheelVisual(wheelEntry.Template, wheelEntry.Offset, wheel, firstRest, spec[1] > 0)
+				local tyre = piece(vehicle, mesh, "Tyre", tuning.Tyre)
+				tyre.Wheel, tyre.Size, tyre.Grip = wheel, mesh.Size, wheel.CustomPhysicalProperties
 			end
 		end
 	end
@@ -682,6 +741,9 @@ function Build.Create(
 		DriverSeat = nil :: any,
 		Seats = {},
 		Panels = {},
+		Pieces = {},
+		ByPart = {},
+		Burning = nil,
 		Painted = { chassis },
 		Turret = nil,
 		Barrel = nil,
@@ -700,6 +762,8 @@ function Build.Create(
 		Pad = nil,
 		Rider = nil,
 		Chair = nil,
+		Agent = false,
+		Eased = 0,
 		Npcs = {},
 		Velocity = Vector3.zero,
 		Position = origin.Position,
@@ -753,16 +817,6 @@ function Build.Place(vehicle: Vehicle, origin: CFrame)
 		item.AssemblyLinearVelocity = Vector3.zero
 		item.AssemblyAngularVelocity = Vector3.zero
 		item.CFrame = origin * offset
-	end
-	for _, panel in vehicle.Panels do
-		if panel.Detached then
-			for _, look in panel.Looks do
-				look.Part.Transparency = look.Transparency
-				look.Part.CanQuery = look.CanQuery
-			end
-			table.clear(panel.Looks)
-			panel.Detached = false
-		end
 	end
 	vehicle.Position = origin.Position
 	vehicle.Velocity = Vector3.zero

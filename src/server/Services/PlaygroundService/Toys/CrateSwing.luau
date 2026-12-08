@@ -258,21 +258,14 @@ function CrateSwing.Build(context: Types.Context, zone: Types.Zone): Types.Machi
 		Crowd.Fetch(context, {
 			At = approach.WorldCFrame + Vector3.yAxis * 2,
 			Walk = approach.WorldPosition,
+			Spot = stand.WorldCFrame,
 			Near = 3.8,
 			Owner = model,
 			IsCurrent = current,
 			Board = function(dummy: Model)
-				Crowd.Send(context, dummy, stand.WorldPosition, function(ok: boolean)
-					if not current() then
-						return
-					end
-					fetching = false
-					local torso = Crowd.Torso(dummy)
-					if ok and torso and torso.Position.Y > stand.WorldPosition.Y + 1 then
-						Crowd.Caption(dummy, "Made it up the ramp")
-						Crowd.Say(context, dummy, "Calm")
-					end
-				end)
+				fetching = false
+				Crowd.Caption(dummy, "Made it up the ramp")
+				Crowd.Say(context, dummy, "Calm")
 			end,
 			Fail = function()
 				fetching = false
