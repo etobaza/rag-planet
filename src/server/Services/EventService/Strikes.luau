@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Forces = require(script.Parent.Forces)
 local Types = require(script.Parent.Types)
@@ -14,10 +13,6 @@ type Event = Types.Event
 type Drop = EventPlan.Drop
 
 local up = Vector3.yAxis
-
-local function ground(point: Vector3): Vector3
-	return Vector3.new(point.X, Site.Floor, point.Z)
-end
 
 local function landed(event: Event, t: number, previous: number, visit: (Drop) -> ())
 	for _, drop in event.Store.Drops :: { Drop } do
@@ -54,14 +49,7 @@ local Airstrike: Types.Handler = {
 		scareOnce(context, event, t, previous, 0.8, 8)
 		landed(event, t, previous, function(drop)
 			local scale = 0.85 + 0.3 * drop.Size
-			Forces.Blast(
-				context,
-				event,
-				ground(drop.Point),
-				tune.BlastRadius * scale,
-				tune.Power * scale,
-				Body.Blast
-			)
+			Forces.Blast(context, event, drop.Point, tune.BlastRadius * scale, tune.Power * scale, Body.Blast)
 		end)
 	end,
 }
@@ -78,7 +66,7 @@ local MeteorRain: Types.Handler = {
 		landed(event, t, previous, function(drop)
 			local size = 1 + 2 * drop.Size
 			local radius = tune.BaseRadius + 3 * size
-			local point = ground(drop.Point)
+			local point = drop.Point
 			Forces.Blast(context, event, point, radius, tune.Power + 18 * size, Body.Blast)
 			for _, body in Forces.Bodies(context, point, radius * 0.6) do
 				Forces.Strike(context, event, body, Body.Fire, 8)
@@ -98,7 +86,7 @@ local FireStorm: Types.Handler = {
 		local tune = event.Def.Tune
 		scareOnce(context, event, t, previous, 1, 10)
 		landed(event, t, previous, function(drop)
-			Forces.Blast(context, event, ground(drop.Point), tune.BlastRadius, tune.Power, Body.Fire)
+			Forces.Blast(context, event, drop.Point, tune.BlastRadius, tune.Power, Body.Fire)
 		end)
 		if t < event.Store.BurnAt then
 			return
@@ -106,7 +94,7 @@ local FireStorm: Types.Handler = {
 		event.Store.BurnAt = t + 0.5
 		for _, drop in event.Store.Drops :: { Drop } do
 			if t >= drop.Time and t < drop.Time + tune.Patch then
-				for _, body in Forces.Bodies(context, ground(drop.Point), tune.PatchRadius, true) do
+				for _, body in Forces.Bodies(context, drop.Point, tune.PatchRadius, true) do
 					Forces.Strike(context, event, body, Body.Fire, 5)
 				end
 			end
@@ -125,7 +113,7 @@ local SharkRain: Types.Handler = {
 		local tune = event.Def.Tune
 		scareOnce(context, event, t, previous, 1, 8)
 		landed(event, t, previous, function(drop)
-			local point = ground(drop.Point)
+			local point = drop.Point
 			local direct = Forces.Nearest(context, point, 4, true)
 			if direct then
 				Forces.Hit(context, event, direct, Body.Sharp, 200, up * 20)
@@ -138,7 +126,7 @@ local SharkRain: Types.Handler = {
 		event.Store.BiteAt = t + 0.6
 		for _, drop in event.Store.Drops :: { Drop } do
 			if t >= drop.Time and t < drop.Time + 4.2 then
-				local point = ground(drop.Point)
+				local point = drop.Point
 				for _, body in Forces.Bodies(context, point, 7, true) do
 					Forces.Hit(
 						context,
@@ -165,7 +153,7 @@ local Lightning: Types.Handler = {
 		local tune = event.Def.Tune
 		scareOnce(context, event, t, previous, 2, 12)
 		landed(event, t, previous, function(drop)
-			local point = ground(drop.Point)
+			local point = drop.Point
 			local struck: { Model } = {}
 			for _, body in Forces.Bodies(context, point, tune.Reach, true) do
 				Forces.Hit(
@@ -198,9 +186,11 @@ local Lightning: Types.Handler = {
 			for _, walker in Forces.Walkers(point, tune.Reach) do
 				Forces.Knock(context, walker, away(point, walker.Position) * 14 + up * 16, 1.5)
 			end
-			for _, part in Forces.Props(point, tune.Reach) do
+			for _, part in Forces.Props(context, point, tune.Reach) do
 				Forces.Shove(context, event, part, away(point, part.Position) * 18 + up * 20)
 			end
+			Forces.Wreck(context, point, tune.Reach * 1.4, tune.Damage, 14)
+			Forces.Litter(context, point, tune.Reach, up * 30)
 		end)
 	end,
 }
@@ -217,7 +207,7 @@ local Fireworks: Types.Handler = {
 		end
 		landed(event, t, previous, function(drop)
 			if EventPlan.Dud(event.Frame, drop.Index) then
-				local point = ground(drop.Point) + event.Frame.Right * 16
+				local point = drop.Point + event.Frame.Right * 16
 				Forces.Blast(context, event, point, 10, 22, Body.Fire)
 			end
 		end)
@@ -249,7 +239,7 @@ local function nukeRing(context: Context, event: Event, t: number, previous: num
 			Forces.Knock(context, walker, away(zero, walker.Position) * 60 + up * 30, 3)
 		end
 	end
-	for _, part in Forces.Props(zero, radius) do
+	for _, part in Forces.Props(context, zero, radius) do
 		local offset = part.Position - zero
 		if Vector2.new(offset.X, offset.Z).Magnitude > last then
 			Forces.Shove(context, event, part, away(zero, part.Position) * 70 + up * 30)
@@ -267,6 +257,9 @@ local Nuke: Types.Handler = {
 			for _, body in Forces.Bodies(context, zero, tune.CoreRadius) do
 				Forces.Strike(context, event, body, Body.Fire, 12)
 			end
+			Forces.Wreck(context, zero, tune.CoreRadius * 2.5, tune.CoreDamage, 70)
+			Forces.Raze(context, zero, tune.RazeRadius, tune.CoreDamage * 2.5)
+			Forces.Litter(context, zero, tune.CoreRadius * 2, up * 60)
 		end
 		if t >= tune.Detonate then
 			nukeRing(context, event, t, previous)

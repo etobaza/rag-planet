@@ -5,7 +5,7 @@ local Config = require(ReplicatedStorage.Config.Law)
 local Heat = require(ReplicatedStorage.Law.Heat)
 local Pursuit = require(ReplicatedStorage.Law.Pursuit)
 
-export type Report = { Kind: string, Amount: number, Cap: number, Witness: Model, Due: number }
+export type Report = { Amount: number, Cap: number, Witness: Model, Due: number }
 
 export type Wanted = {
 	Player: Player,
@@ -24,11 +24,15 @@ export type Wanted = {
 	Gaps: { [string]: number },
 	Kills: number,
 	BountyAt: number,
-	Crime: string,
 	Rubble: number,
 	RubbleAt: Vector3?,
 	RubbleDue: number,
 	Razed: number,
+	Flat: boolean,
+	FlatAt: number,
+	Sea: boolean,
+	TideAt: number,
+	TideAhead: boolean,
 }
 
 export type Car = {
@@ -67,6 +71,9 @@ export type Car = {
 	Sees: boolean,
 	SightAt: number,
 	Block: number?,
+	Cargo: { Model },
+	Duty: string?,
+	Boat: boolean,
 }
 
 export type Unit = {
@@ -85,11 +92,15 @@ export type Unit = {
 	Lost: number?,
 	Leave: number?,
 	Victim: Model?,
+	HideAt: number,
 }
 
 export type Chopper = {
 	Box: Part,
-	Owner: Player,
+	Owner: Player?,
+	Watch: Vector3?,
+	Sweep: number?,
+	SpotAt: number,
 	Center: Vector3,
 	At: Vector3,
 	Pace: number,

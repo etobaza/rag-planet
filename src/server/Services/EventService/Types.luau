@@ -11,10 +11,18 @@ export type Event = {
 	Serial: number,
 	Previous: number,
 	Store: { [string]: any },
-	Knocked: { [Model]: boolean },
-	Count: number,
+	Tally: Tally,
 	Score: number?,
 	Spawned: { Model },
+}
+
+export type Tally = {
+	Sites: { Event },
+	Viewers: { [Player]: Event },
+	Open: number,
+	Knocked: { [Model]: boolean },
+	Count: number,
+	Saved: number,
 }
 
 export type Context = {

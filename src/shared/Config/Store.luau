@@ -65,6 +65,7 @@ local everythingIncludes = {
 	"Zombie",
 	"Vip",
 	"UnlimitedEvents",
+	"Shockwave",
 }
 
 local passes: { Pass } = {
@@ -76,6 +77,7 @@ local passes: { Pass } = {
 	pass("Minigun", "Minigun", 79, { "Minigun" }, {}, {}, {}),
 	pass("Melee", "Brawler Kit", 79, {}, { "Melee" }, {}, {}),
 	pass("Guns", "Gunslinger Kit", 99, {}, { "Guns" }, {}, {}),
+	pass("Shockwave", "Shockwave", 99, {}, {}, { "Shockwave" }, {}),
 	pass("DoubleKos", "2x KOs", 129, {}, {}, { "DoubleKos" }, {}),
 	pass("Powers", "Superpower Kit", 129, {}, { "Power" }, {}, {}),
 	pass("Zombie", "Undead Dart", 199, { "ZombieDart" }, {}, { "ZombieOutbreak" }, {}),
@@ -234,6 +236,7 @@ local Setup = {
 		Tank = 2107799507,
 		Vehicles = 2105537939,
 		Everything = 2109352471,
+		Shockwave = 2116315160,
 	} :: { [string]: number },
 	Products = {
 		["FirstEvent"] = 3738786544,
@@ -423,6 +426,7 @@ local Setup = {
 		["Gift.Tank"] = 3738788434,
 		["Gift.Vehicles"] = 3738788441,
 		["Gift.Everything"] = 3738788445,
+		["Gift.Shockwave"] = 3742599773,
 	} :: { [string]: number },
 }
 

@@ -614,4 +614,8 @@ function Pet.Stop(_context: Context, animal: Animal)
 	animal.Data.Visit = nil
 end
 
+function Pet.Ground(animal: Animal): number?
+	return animal.Data.Floor
+end
+
 return Pet

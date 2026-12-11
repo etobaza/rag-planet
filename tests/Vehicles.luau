@@ -73,7 +73,7 @@ end
 
 local car = Vehicles.Rows.Car
 assert(
-	car.Top == 135 and car.Accel == 36 and car.Brake == 52 and car.Reverse == 38 and car.Gears == 5,
+	car.Top == 135 and car.Accel == 50 and car.Brake == 68 and car.Reverse == 38 and car.Gears == 5,
 	"check 21"
 )
 assert(Vehicles.Rows.Truck.Mass == 620 and Vehicles.Rows.Tank.Health == 600, "check 22")

@@ -60,6 +60,10 @@ function Squad.Spawn(
 		Seen = -math.huge,
 		Arrived = false,
 		Host = context.Host,
+		Pose = nil,
+		Face = nil,
+		Cover = false,
+		Bank = nil,
 	}
 	local model = context.Services.NpcService:Enlist(spot, kind, order, function(body: Model)
 		Gear.Dress(body, row)
@@ -83,6 +87,7 @@ function Squad.Spawn(
 		Lost = nil,
 		Leave = nil,
 		Victim = nil,
+		HideAt = 0,
 	}
 	context.Units[model] = unit
 	if car then
@@ -103,6 +108,32 @@ function Squad.Dismiss(context: Context, unit: Unit)
 	if unit.Model.Parent then
 		context.Services.NpcService:Remove(unit.Model)
 	end
+end
+
+function Squad.Hidden(at: Vector3, now: number): boolean
+	local rule = Config.Retire
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character.PrimaryPart
+		if not root then
+			continue
+		end
+		local gap = (root.Position - at).Magnitude
+		if
+			gap < rule.Near
+			or (gap < rule.Sight and Sightline.Clear(root.Position, at + Vector3.yAxis * 2, now))
+		then
+			return false
+		end
+	end
+	return true
+end
+
+function Squad.Draft(unit: Unit, player: Player)
+	local order = unit.Order
+	unit.Owner, unit.Leave, unit.Scene, unit.Lost, unit.Victim = player, nil, nil, nil, nil
+	order.Prey, order.Hold, order.Close, order.Stroll = nil, false, nil, false
+	order.Pose, order.Face, order.Cover, order.Bank = nil, nil, false, nil
 end
 
 function Squad.Count(context: Context, owner: Player?): number
@@ -134,12 +165,14 @@ local function withdraw(unit: Unit)
 	end
 end
 
+Squad.Withdraw = withdraw
+
 function Squad.Release(context: Context, player: Player, now: number)
 	for _, unit in context.Units do
 		if unit.Owner == player then
 			local order = unit.Order
 			unit.Owner, unit.Lost = nil, nil
-			order.Target, order.Blind, order.Hold, order.Close = nil, false, false, nil
+			order.Target, order.Blind, order.Hold, order.Close, order.Bank = nil, false, false, nil, nil
 			unit.Leave = now + Config.Recall + 6
 			if unit.Dead == nil then
 				withdraw(unit)
@@ -184,6 +217,21 @@ local function pursue(context: Context, unit: Unit, wanted: Types.Wanted, now: n
 	end
 end
 
+local function retired(unit: Unit, now: number): boolean
+	local leave = unit.Leave
+	if not leave or unit.Car ~= nil then
+		return false
+	end
+	local order = unit.Order
+	local due = now >= leave or (order.Board and order.Arrived)
+	if not due or now < unit.HideAt then
+		return now >= leave + Config.Retire.Cap
+	end
+	unit.HideAt = now + Config.Retire.Check
+	local at = Squad.Position(unit)
+	return now >= leave + Config.Retire.Cap or at == nil or Squad.Hidden(at, now)
+end
+
 function Squad.Step(context: Context, now: number)
 	for model, unit in context.Units do
 		if not model.Parent then
@@ -214,7 +262,7 @@ function Squad.Step(context: Context, now: number)
 					withdraw(unit)
 				end
 			end
-			if unit.Leave and (now >= unit.Leave or (order.Board and order.Arrived and not unit.Car)) then
+			if retired(unit, now) then
 				Squad.Dismiss(context, unit)
 			end
 		end
@@ -237,7 +285,7 @@ function Squad.Feud(context: Context)
 			for player, record in wanted do
 				local seen = record.At
 				if record.Heat.Stars > 0 and seen and (seen - at).Magnitude < Config.Sight then
-					unit.Owner, unit.Leave = player, nil
+					Squad.Draft(unit, player)
 					break
 				end
 			end

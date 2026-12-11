@@ -82,7 +82,8 @@ function Speech.Say(
 	now: number,
 	force: boolean?,
 	form: number?,
-	icon: number?
+	icon: number?,
+	index: number?
 )
 	if npc.Zombie and key ~= "Zombie" and key ~= "Rise" then
 		key = "Zombie"
@@ -114,7 +115,17 @@ function Speech.Say(
 	end
 	npc.Said = now
 	serial += 1
-	world.Set(npc, "Line", Lines.Code(key, random:NextInteger(1, count), form, icon, serial))
+	world.Set(
+		npc,
+		"Line",
+		Lines.Code(
+			key,
+			if index then math.clamp(index, 1, count) else random:NextInteger(1, count),
+			form,
+			icon,
+			serial
+		)
+	)
 end
 
 function Speech.Emoji(world: World, npc: Npc, key: string, now: number, icon: number?)

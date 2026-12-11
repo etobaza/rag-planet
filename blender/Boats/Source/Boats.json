@@ -1,0 +1,946 @@
+{
+ "DockCleat": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.973,
+   0.0,
+   -0.25
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.299,
+     0.0
+    ],
+    "Name": "DockCleat",
+    "Role": "Mesh",
+    "Size": [
+     1.947,
+     0.597,
+     0.5
+    ],
+    "Triangles": 156
+   }
+  ],
+  "Size": [
+   1.947,
+   0.597,
+   0.5
+  ],
+  "Triangles": 156
+ },
+ "DockFender": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.46,
+   -3.49,
+   -0.96
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -1.673,
+     -0.325
+    ],
+    "Name": "DockFender",
+    "Role": "Mesh",
+    "Size": [
+     0.92,
+     3.635,
+     1.27
+    ],
+    "Triangles": 264
+   }
+  ],
+  "Size": [
+   0.92,
+   3.635,
+   1.27
+  ],
+  "Triangles": 264
+ },
+ "DockLadder": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.79,
+   -6.2,
+   -0.425
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -1.804,
+     0.322
+    ],
+    "Name": "DockLadder",
+    "Role": "Mesh",
+    "Size": [
+     1.58,
+     8.792,
+     1.495
+    ],
+    "Triangles": 788
+   }
+  ],
+  "Size": [
+   1.58,
+   8.792,
+   1.495
+  ],
+  "Triangles": 788
+ },
+ "DockLamp": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.74,
+   0.0,
+   -2.29
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     5.246,
+     -0.975
+    ],
+    "Name": "DockLamp",
+    "Role": "Mesh",
+    "Size": [
+     1.48,
+     10.492,
+     2.63
+    ],
+    "Triangles": 508
+   },
+   {
+    "Center": [
+     0.0,
+     9.74,
+     -1.55
+    ],
+    "Name": "DockLamp_Lamp",
+    "Role": "Lamp",
+    "Size": [
+     1.0,
+     0.36,
+     0.951
+    ],
+    "Triangles": 40
+   }
+  ],
+  "Size": [
+   1.48,
+   10.492,
+   2.63
+  ],
+  "Triangles": 548
+ },
+ "DockLifebuoy": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -1.6,
+   0.0,
+   -0.84
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.73,
+     -0.21
+    ],
+    "Name": "DockLifebuoy",
+    "Role": "Mesh",
+    "Size": [
+     3.2,
+     5.46,
+     1.26
+    ],
+    "Triangles": 826
+   }
+  ],
+  "Size": [
+   3.2,
+   5.46,
+   1.26
+  ],
+  "Triangles": 826
+ },
+ "DockPedestal": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.575,
+   0.0,
+   -0.55
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     1.635,
+     -0.025
+    ],
+    "Name": "DockPedestal",
+    "Role": "Mesh",
+    "Size": [
+     1.15,
+     3.27,
+     1.05
+    ],
+    "Triangles": 320
+   },
+   {
+    "Center": [
+     0.0,
+     2.82,
+     0.0
+    ],
+    "Name": "DockPedestal_Lamp",
+    "Role": "Lamp",
+    "Size": [
+     1.05,
+     0.16,
+     0.9
+    ],
+    "Triangles": 12
+   }
+  ],
+  "Size": [
+   1.15,
+   3.27,
+   1.05
+  ],
+  "Triangles": 332
+ },
+ "DockPile": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -1.0,
+   -12.0,
+   -1.82
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -2.5,
+     -0.42
+    ],
+    "Name": "DockPile",
+    "Role": "Mesh",
+    "Size": [
+     2.0,
+     19.0,
+     2.8
+    ],
+    "Triangles": 332
+   }
+  ],
+  "Size": [
+   2.0,
+   19.0,
+   2.8
+  ],
+  "Triangles": 332
+ },
+ "PatrolBoat": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -5.086,
+   0.0,
+   -15.279
+  ],
+  "Markers": {
+   "Engine": [
+    0.0,
+    3.0,
+    9.15
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Prop": [
+    0.0,
+    0.55,
+    16.05
+   ],
+   "Seats": [
+    [
+     1.6,
+     2.98,
+     -1.4
+    ],
+    [
+     -1.6,
+     2.98,
+     -1.4
+    ],
+    [
+     -2.4,
+     2.98,
+     6.4
+    ],
+    [
+     2.4,
+     2.98,
+     6.4
+    ]
+   ]
+  },
+  "Paint": [
+   238,
+   240,
+   242
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.8,
+     -0.5
+    ],
+    "Name": "PatrolBoat_Body",
+    "Role": "Body",
+    "Size": [
+     9.999,
+     5.6,
+     29.0
+    ],
+    "Triangles": 2944
+   },
+   {
+    "Center": [
+     0.0,
+     5.268,
+     -9.0
+    ],
+    "Name": "PatrolBoat_Bow",
+    "Role": "Panel",
+    "Size": [
+     2.6,
+     0.68,
+     2.8
+    ],
+    "Triangles": 96
+   },
+   {
+    "Center": [
+     -3.449,
+     3.527,
+     1.28
+    ],
+    "Name": "PatrolBoat_SideL",
+    "Role": "Panel",
+    "Size": [
+     3.09,
+     1.953,
+     24.24
+    ],
+    "Triangles": 548
+   },
+   {
+    "Center": [
+     3.449,
+     3.527,
+     1.28
+    ],
+    "Name": "PatrolBoat_SideR",
+    "Role": "Panel",
+    "Size": [
+     3.09,
+     1.953,
+     24.24
+    ],
+    "Triangles": 548
+   },
+   {
+    "Center": [
+     0.0,
+     3.15,
+     14.0
+    ],
+    "Name": "PatrolBoat_Transom",
+    "Role": "Panel",
+    "Size": [
+     8.672,
+     1.9,
+     0.3
+    ],
+    "Triangles": 256
+   },
+   {
+    "Center": [
+     0.0,
+     3.481,
+     0.46
+    ],
+    "Name": "PatrolBoat_Trim",
+    "Role": "Trim",
+    "Size": [
+     10.171,
+     6.961,
+     31.479
+    ],
+    "Triangles": 4048
+   },
+   {
+    "Center": [
+     1.6,
+     4.99,
+     -2.99
+    ],
+    "Name": "PatrolBoat_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     0.0,
+     5.446,
+     -4.74
+    ],
+    "Name": "PatrolBoat_Glass",
+    "Role": "Glass",
+    "Size": [
+     4.662,
+     1.175,
+     1.111
+    ],
+    "Triangles": 108
+   },
+   {
+    "Center": [
+     0.0,
+     4.717,
+     -2.0
+    ],
+    "Name": "PatrolBoat_Cabin",
+    "Role": "Trim",
+    "Size": [
+     6.7,
+     5.435,
+     6.5
+    ],
+    "Triangles": 360
+   },
+   {
+    "Center": [
+     -0.95,
+     7.485,
+     -2.0
+    ],
+    "Name": "PatrolBoat_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     1.5,
+     0.3,
+     0.5
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.95,
+     7.485,
+     -2.0
+    ],
+    "Name": "PatrolBoat_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     1.5,
+     0.3,
+     0.5
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     -0.16,
+     5.877,
+     -13.02
+    ],
+    "Name": "PatrolBoat_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.24,
+     0.26,
+     0.46
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     0.16,
+     5.877,
+     -13.02
+    ],
+    "Name": "PatrolBoat_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.24,
+     0.26,
+     0.46
+    ],
+    "Triangles": 44
+   }
+  ],
+  "Size": [
+   10.171,
+   7.635,
+   31.479
+  ],
+  "Triangles": 9228
+ },
+ "Speedboat": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -4.274,
+   0.0,
+   -11.851
+  ],
+  "Markers": {
+   "Engine": [
+    0.0,
+    4.38,
+    12.45
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Prop": [
+    0.0,
+    0.55,
+    13.35
+   ],
+   "Seats": [
+    [
+     1.6,
+     2.83,
+     -1.2
+    ],
+    [
+     -1.6,
+     2.83,
+     -1.2
+    ],
+    [
+     -1.75,
+     2.83,
+     4.4
+    ],
+    [
+     1.75,
+     2.83,
+     4.4
+    ]
+   ]
+  },
+  "Paint": [
+   33,
+   84,
+   185
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.34,
+     -0.3
+    ],
+    "Name": "Speedboat_Body",
+    "Role": "Body",
+    "Size": [
+     8.4,
+     4.68,
+     22.6
+    ],
+    "Triangles": 1910
+   },
+   {
+    "Center": [
+     0.0,
+     4.39,
+     -7.0
+    ],
+    "Name": "Speedboat_Bow",
+    "Role": "Panel",
+    "Size": [
+     2.0,
+     0.667,
+     2.4
+    ],
+    "Triangles": 60
+   },
+   {
+    "Center": [
+     -2.798,
+     2.859,
+     1.1
+    ],
+    "Name": "Speedboat_SideL",
+    "Role": "Panel",
+    "Size": [
+     2.817,
+     1.619,
+     18.6
+    ],
+    "Triangles": 296
+   },
+   {
+    "Center": [
+     2.798,
+     2.859,
+     1.1
+    ],
+    "Name": "Speedboat_SideR",
+    "Role": "Panel",
+    "Size": [
+     2.817,
+     1.619,
+     18.6
+    ],
+    "Triangles": 296
+   },
+   {
+    "Center": [
+     0.0,
+     2.45,
+     11.0
+    ],
+    "Name": "Speedboat_Transom",
+    "Role": "Panel",
+    "Size": [
+     7.085,
+     1.7,
+     0.3
+    ],
+    "Triangles": 192
+   },
+   {
+    "Center": [
+     0.0,
+     3.067,
+     0.825
+    ],
+    "Name": "Speedboat_Trim",
+    "Role": "Trim",
+    "Size": [
+     8.549,
+     6.133,
+     25.351
+    ],
+    "Triangles": 4304
+   },
+   {
+    "Center": [
+     1.6,
+     4.84,
+     -2.79
+    ],
+    "Name": "Speedboat_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     0.0,
+     5.369,
+     -3.896
+    ],
+    "Name": "Speedboat_Glass",
+    "Role": "Glass",
+    "Size": [
+     6.267,
+     1.22,
+     1.099
+    ],
+    "Triangles": 148
+   },
+   {
+    "Center": [
+     -3.0,
+     5.478,
+     9.9
+    ],
+    "Name": "Speedboat_LampMast",
+    "Role": "Lamp",
+    "Size": [
+     0.26,
+     0.26,
+     0.26
+    ],
+    "Triangles": 28
+   },
+   {
+    "Center": [
+     -0.16,
+     4.967,
+     -10.02
+    ],
+    "Name": "Speedboat_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.24,
+     0.26,
+     0.46
+    ],
+    "Triangles": 44
+   },
+   {
+    "Center": [
+     0.16,
+     4.967,
+     -10.02
+    ],
+    "Name": "Speedboat_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.24,
+     0.26,
+     0.46
+    ],
+    "Triangles": 44
+   }
+  ],
+  "Size": [
+   8.549,
+   6.133,
+   25.351
+  ],
+  "Triangles": 7530
+ }
+}

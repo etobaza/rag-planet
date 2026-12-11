@@ -18,6 +18,7 @@ local Ground = {
 	Bed = -49,
 	Rail = 0.35,
 	Brim = 1,
+	Harbor = table.freeze({ 6, 9 }),
 	Gate = 8,
 	Gates = table.freeze({
 		table.freeze({ -523, -477, -427 }),
@@ -116,6 +117,7 @@ local Ground = {
 			{ 46, 74, 62 },
 			{ 222, 212, 186 },
 			{ 24, 24, 26 },
+			{ 34, 164, 92 },
 		},
 		{
 			{ 58, 76, 92 },
@@ -1759,6 +1761,9 @@ function Ground.Pier(cell: Cell): (number?, number, number, number)
 		end
 	end
 	local roll = noise(cell.X, cell.Z, cell.Seed + 151)
+	if cell.X == Ground.Harbor[1] and cell.Z == Ground.Harbor[2] then
+		roll = math.min(roll, 0.42)
+	end
 	if not found or roll > 0.42 then
 		return nil, 0, 0, 0
 	end

@@ -23,6 +23,7 @@ local function seat(result: RaycastResult): (CFrame, BasePart?)
 	local frame = CFrame.fromMatrix(result.Position + normal * 0.12, tangent, normal)
 	return frame, if part:IsA("BasePart") then part else nil
 end
+Explosive.Seat = seat
 
 local function ignoring(player: Player): { Instance }
 	local list: { Instance } = {}

@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Calendar = require(ReplicatedStorage.Progress.Calendar)
 local Daily = require(ReplicatedStorage.Progress.Daily)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Progress = require(ReplicatedStorage.Config.Progress)
@@ -112,6 +113,27 @@ local function grantCosmetics(context: Context, player: Player, reward: Progress
 	end
 end
 
+function Rewards.Owner(context: Context, player: Player): Calendar.Owner
+	local dataService = context.Services.DataService
+	return {
+		Tool = function(key: string): boolean
+			return Loadout.Permanent(context, player, key)
+		end,
+		Title = function(key: string): boolean
+			local data = dataService:GetData(player)
+			return data ~= nil and data.Cosmetics.Titles[key] == true
+		end,
+		Skin = function(key: string): boolean
+			local data = dataService:GetData(player)
+			return data ~= nil and data.Cosmetics.Skins[key] == true
+		end,
+		Unlimited = function(event: string): boolean
+			local session = context.Sessions[player]
+			return session ~= nil and Ladder.Unlimited(session.Perks, event)
+		end,
+	}
+end
+
 function Rewards.Apply(context: Context, player: Player, reward: Progress.Reward)
 	local dataService = context.Services.DataService
 	local data = dataService:GetData(player)
@@ -134,6 +156,9 @@ function Rewards.Apply(context: Context, player: Player, reward: Progress.Reward
 	end
 	if reward.StrongEvent then
 		fallback = fallback or not grantStrongEvent(context, player)
+	end
+	if reward.TrialAll then
+		Session.Trial(context, player, nil, reward.TrialAll)
 	end
 	local kos = (reward.Kos or 0) + if fallback then reward.Fallback or 0 else 0
 	if kos > 0 then

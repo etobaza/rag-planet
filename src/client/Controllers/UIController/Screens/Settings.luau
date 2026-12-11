@@ -33,6 +33,7 @@ local groups: { [string]: { Entry } } = {
 		{ "Helpers", "Dummies help me" },
 		{ "Goo", "Goo" },
 		{ "XrayBones", "X-ray bones" },
+		{ "Accidents", "City accidents" },
 	},
 	Sound = {
 		{ "Music", "Music" },
@@ -46,6 +47,7 @@ local groups: { [string]: { Entry } } = {
 		{ "MiniScan", "Body card on hit" },
 		{ "SlowButton", "Slow button" },
 		{ "LowMode", "Low effects" },
+		{ "AccidentPing", "Accident alerts" },
 	},
 	World = {
 		{ "TimeOfDay", "Time of day", { "Morning", "Dusk", "Day", "Night" } },

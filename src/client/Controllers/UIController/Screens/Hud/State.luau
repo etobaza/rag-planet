@@ -50,6 +50,10 @@ function State.AltIcon(tool: Tools.Tool?): string
 	return if tool.Key == "Crowbar" then "Pry" elseif tool.Key == "Shovel" then "Dig" else "Aim"
 end
 
+function State.Plain(tool: Tools.Tool?): boolean
+	return tool ~= nil and tool.Family == "Melee" and tool.Key ~= "Crowbar" and tool.Key ~= "Shovel"
+end
+
 function State.New(context: Types.Context): State
 	local controllers = context.Controllers
 	local sandbox = controllers.SandboxController

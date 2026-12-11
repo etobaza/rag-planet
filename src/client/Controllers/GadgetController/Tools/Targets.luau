@@ -85,7 +85,7 @@ local function wrap(state: State, context: Context, tool: Types.Tool, down: bool
 	end
 	local hit = context.Target(tool.Range)
 	if not hit or not Common.Body(hit.Instance) then
-		Out.Sound(state, "UI", "Error", nil)
+		Out.Sound(state, "UI", "Toast", nil)
 		return
 	end
 	hold.Target = hit.Instance
@@ -120,7 +120,7 @@ function Targets.Use(state: State, context: Context, tool: Types.Tool, down: boo
 	end
 	local _muzzle, direction, _point, hit = Common.Aim(context, tool.Range)
 	if not hit then
-		Out.Sound(state, "UI", "Error", nil)
+		Out.Sound(state, "UI", "Toast", nil)
 		return
 	end
 	send(tool, hit, direction)

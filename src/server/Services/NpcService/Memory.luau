@@ -2,37 +2,46 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
+local Body = require(ReplicatedStorage.Sandbox.Body)
+local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local Recall = require(script.Parent.Recall)
 local Types = require(script.Parent.Types)
 
 type Npc = Types.Npc
 type World = Types.World
 
+local tune = NpcConfig.Minds
+
+local deedKinds = {
+	[Body.Sharp] = "Cut",
+	[Body.Shred] = "Cut",
+	[Body.Bullet] = "Shot",
+	[Body.Blast] = "Blasted",
+	[Body.Fire] = "Burned",
+	[Body.Fall] = "Thrown",
+}
+
 local Memory = {}
 
-function Memory.Get(npc: Npc, player: Player): Types.Memory
-	local id = player.UserId
-	local entry = npc.Memory[id]
-	if not entry then
-		entry = {
-			Score = 0,
-			Trust = 0,
-			Talks = 0,
-			Friend = false,
-			Greeted = -1000,
-			Thanked = -1000,
-			HitAt = -1000,
-			Merge = {},
-			Order = "",
-		}
-		npc.Memory[id] = entry
-	end
-	return entry
+function Memory.Held(player: Player): Tools.Tool?
+	local character = player.Character
+	local id = character and character:GetAttribute("Tool")
+	return if type(id) == "number" then Tools.Get(id) else nil
 end
 
-local function merged(entry: Types.Memory, kind: string, now: number): boolean
-	local last = entry.Merge[kind]
-	entry.Merge[kind] = now
-	return last ~= nil and now - last < NpcConfig.MemoryMerge
+function Memory.Classify(kind: number, by: Player): (string, string?)
+	local character = by.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.SeatPart then
+		return "RanOver", nil
+	end
+	local tool = Memory.Held(by)
+	local deed = deedKinds[kind] or (if tool and tool.Family == "Gun" then "Shot" else "Hurt")
+	return deed, if tool then tool.Key else nil
+end
+
+function Memory.Get(npc: Npc, player: Player): Types.Memory
+	return Recall.Slot(npc.Memory, player.UserId, os.clock(), tune)
 end
 
 local function friends(npc: Npc): number
@@ -61,45 +70,60 @@ local function reputation(world: World, player: Player, delta: number)
 	world.Reputation[id] = math.clamp((world.Reputation[id] or 0) + delta, -cap, cap)
 end
 
-function Memory.Hurt(world: World, npc: Npc, player: Player, now: number)
-	local entry = Memory.Get(npc, player)
-	entry.HitAt = now
-	if merged(entry, "Hurt", now) then
-		return
+function Memory.Deed(
+	world: World,
+	npc: Npc,
+	player: Player,
+	deed: string,
+	weight: number,
+	now: number,
+	tool: string?
+): boolean
+	local entry = Recall.Slot(npc.Memory, player.UserId, now, tune)
+	if not Recall.Deed(entry, deed, weight, now, tune, tool) then
+		return false
 	end
-	entry.Score = math.max(-3, math.min(entry.Score - 1, -1))
-	entry.Trust = math.max(-1, entry.Trust - 0.4)
-	entry.Friend = entry.Friend and entry.Score > -2
-	reputation(world, player, -0.25)
+	local bad = Recall.Index(deed, tune)
+	if bad then
+		reputation(world, player, -0.25 * weight)
+	elseif tune.Deeds[deed].Score >= 1 then
+		if (deed == "Healed" or deed == "Saved") and friends(npc) < NpcConfig.FriendsCap then
+			entry.Friend = true
+		end
+		befriend(npc, entry)
+		reputation(world, player, 0.5 * weight)
+	end
+	return true
+end
+
+function Memory.Hurt(world: World, npc: Npc, player: Player, now: number)
+	Memory.Deed(world, npc, player, "Hurt", 1, now)
 end
 
 function Memory.Helped(world: World, npc: Npc, player: Player, now: number, healed: boolean?)
-	local entry = Memory.Get(npc, player)
-	if merged(entry, "Help", now) then
-		return
-	end
-	entry.Score = math.min(3, entry.Score + (if entry.Score < 0 then 2 else 1))
-	entry.Trust = math.min(1, entry.Trust + 0.3)
-	if healed and friends(npc) < NpcConfig.FriendsCap then
-		entry.Friend = true
-	end
-	befriend(npc, entry)
-	reputation(world, player, 0.5)
+	Memory.Deed(world, npc, player, if healed then "Healed" else "Helped", 1, now)
+end
+
+function Memory.Witness(npc: Npc, player: Player, deed: string, weight: number, now: number): boolean
+	return Recall.Deed(Recall.Slot(npc.Memory, player.UserId, now, tune), deed, weight, now, tune, nil, true)
 end
 
 function Memory.Saw(npc: Npc, player: Player, good: boolean, now: number)
-	local entry = Memory.Get(npc, player)
-	if merged(entry, if good then "SawHelp" else "SawHurt", now) then
-		return
-	end
-	entry.Score = math.clamp(entry.Score + (if good then 0.5 else -0.5), -3, 3)
+	Memory.Witness(npc, player, if good then "Helped" else "Rude", tune.Witness, now)
 end
 
 function Memory.Talked(npc: Npc, player: Player, trust: number)
+	local now = os.clock()
 	local entry = Memory.Get(npc, player)
 	entry.Talks += 1
+	entry.Met += 1
+	entry.Touched = now
 	entry.Trust = math.clamp(entry.Trust + trust, -1, 1)
 	befriend(npc, entry)
+end
+
+function Memory.Mood(npc: Npc, player: Player, now: number): Recall.Mood
+	return Recall.Mood(npc.Memory[player.UserId], now, tune)
 end
 
 function Memory.Score(npc: Npc, player: Player): number
@@ -122,24 +146,10 @@ function Memory.Friend(npc: Npc, player: Player): boolean
 end
 
 function Memory.Gossip(speaker: Npc, listener: Npc)
+	local now = os.clock()
 	for id, entry in speaker.Memory do
 		if math.abs(entry.Score) >= 1 then
-			local other = listener.Memory[id]
-			if not other then
-				other = {
-					Score = 0,
-					Trust = 0,
-					Talks = 0,
-					Friend = false,
-					Greeted = -1000,
-					Thanked = -1000,
-					HitAt = -1000,
-					Merge = {},
-					Order = "",
-				}
-				listener.Memory[id] = other
-			end
-			other.Score = math.clamp(other.Score + math.sign(entry.Score) * 0.5, -3, 3)
+			Recall.Share(entry, Recall.Slot(listener.Memory, id, now, tune), tune)
 		end
 	end
 end

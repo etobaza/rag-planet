@@ -58,6 +58,17 @@ return table.freeze({
 		Water = "Hit/Water",
 		Soft = "Hit/Soft",
 	} :: { [string]: string }),
+	Arms = table.freeze({
+		"Gun/Reload",
+		"Gadget/Pin",
+		"Gadget/Beep",
+		"Gadget/Detonator",
+		"Gadget/ChainsawStart",
+		"Gadget/LassoThrow",
+		"Gadget/PortalPass",
+		"Gadget/Megaphone",
+		"Gadget/Clatter",
+	}),
 	Breaks = table.freeze({
 		"World/BreakWood",
 		"World/BreakBrick",

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Events = require(ReplicatedStorage.Config.Events)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
 local Site = require(ReplicatedStorage.Sandbox.Site)
+local Street = require(ReplicatedStorage.Sandbox.Street)
 
 export type Frame = {
 	Def: Events.Event,
@@ -13,6 +14,7 @@ export type Frame = {
 	Heading: number,
 	Forward: Vector3,
 	Right: Vector3,
+	Lane: Street.Lane?,
 }
 
 export type Drop = {
@@ -54,15 +56,35 @@ function EventPlan.Frame(
 		Heading = heading,
 		Forward = forward,
 		Right = forward:Cross(Vector3.yAxis),
+		Lane = Street.Lane(center, heading),
 	}
+end
+
+function EventPlan.Ground(point: Vector3): Vector3
+	return Vector3.new(point.X, Street.Height(point), point.Z)
 end
 
 function EventPlan.Point(frame: Frame, ahead: number, side: number, up: number?): Vector3
 	return frame.Center + frame.Forward * ahead + frame.Right * side + Vector3.new(0, up or 0, 0)
 end
 
-function EventPlan.Inside(position: Vector3): Vector3
-	return EventPlan.Clamp(position, margin)
+local function squeeze(value: number, room: number, span: number): number
+	return math.clamp(value * math.min(1, room / span), -room, room)
+end
+
+function EventPlan.Inside(frame: Frame, position: Vector3): Vector3
+	local lane = frame.Lane
+	if not lane then
+		return EventPlan.Clamp(position, margin)
+	end
+	local offset, span = position - frame.Center, frame.Def.Radius
+	local ahead, side = offset:Dot(frame.Forward), offset:Dot(frame.Right)
+	ahead = squeeze(ahead, if ahead < 0 then lane.Behind else lane.Ahead, span)
+	return EventPlan.Ground(EventPlan.Point(frame, ahead, squeeze(side, lane.Half, span)))
+end
+
+function EventPlan.Fit(frame: Frame, position: Vector3): Vector3
+	return if frame.Lane then EventPlan.Inside(frame, position) else position
 end
 
 function EventPlan.Drops(
@@ -80,7 +102,7 @@ function EventPlan.Drops(
 		drops[index] = {
 			Index = index,
 			Time = times[index],
-			Point = EventPlan.Inside(frame.Center + Vector3.new(x, 0, z)),
+			Point = EventPlan.Inside(frame, frame.Center + Vector3.new(x, 0, z)),
 			Size = Seeded.Unit(frame.Seed, index, channel + 3),
 		}
 	end
@@ -97,7 +119,7 @@ function EventPlan.Bombs(frame: Frame): { Drop }
 		drops[index] = {
 			Index = index,
 			Time = tune.From + (tune.To - tune.From) * along,
-			Point = EventPlan.Inside(EventPlan.Point(frame, (along - 0.5) * tune.Line, side)),
+			Point = EventPlan.Inside(frame, EventPlan.Point(frame, (along - 0.5) * tune.Line, side)),
 			Size = Seeded.Unit(frame.Seed, index, 12),
 		}
 	end
@@ -114,16 +136,16 @@ end
 function EventPlan.Tornado(frame: Frame, t: number): Vector3
 	local x, z = Seeded.Wander(frame.Seed, t, frame.Def.Radius * 0.6, 0.14)
 	local approach = 1 - Seeded.Smooth(t / 12)
-	return EventPlan.Inside(frame.Center + frame.Forward * 90 * approach + Vector3.new(x, 0, z))
+	return EventPlan.Inside(frame, frame.Center + frame.Forward * 90 * approach + Vector3.new(x, 0, z))
 end
 
 function EventPlan.Hole(frame: Frame): Vector3
 	local tune = frame.Def.Tune
-	return EventPlan.Inside(EventPlan.Point(frame, tune.Ahead, 0)) + Vector3.new(0, tune.Height, 0)
+	return EventPlan.Inside(frame, EventPlan.Point(frame, tune.Ahead, 0)) + Vector3.new(0, tune.Height, 0)
 end
 
 function EventPlan.GroundZero(frame: Frame): Vector3
-	return EventPlan.Inside(EventPlan.Point(frame, frame.Def.Tune.Ahead, 0))
+	return EventPlan.Inside(frame, EventPlan.Point(frame, frame.Def.Tune.Ahead, 0))
 end
 
 function EventPlan.Ring(frame: Frame, t: number): number
@@ -139,7 +161,7 @@ end
 local function edge(frame: Frame, index: number, channel: number): Vector3
 	local angle = Seeded.Range(frame.Seed, index, channel, -1.1, 1.1)
 	local direction = frame.Forward * math.cos(angle) + frame.Right * math.sin(angle)
-	return EventPlan.Inside(frame.Center + direction * (frame.Def.Radius + 60))
+	return EventPlan.Inside(frame, frame.Center + direction * (frame.Def.Radius + 60))
 end
 
 function EventPlan.Roam(frame: Frame, index: number, t: number): Vector3
@@ -147,12 +169,17 @@ function EventPlan.Roam(frame: Frame, index: number, t: number): Vector3
 	local tune = def.Tune
 	local seed = Seeded.Mix(frame.Seed, index, 21)
 	local x, z = Seeded.Wander(seed, t, def.Radius * 0.7, tune.Pace or 0.4)
-	local roam = EventPlan.Inside(frame.Center + Vector3.new(x, 0, z))
+	local roam = EventPlan.Inside(frame, frame.Center + Vector3.new(x, 0, z))
 	local gate = edge(frame, index, 22)
 	local enter = Seeded.Smooth((t - Seeded.Range(frame.Seed, index, 23, 0, 1.5)) / 3.5)
 	local leave = Seeded.Smooth((t - def.Length + 3.5) / 3)
 	local spot = gate:Lerp(roam, enter)
 	return spot:Lerp(gate, leave)
+end
+
+function EventPlan.Narrow(frame: Frame): number
+	local lane = frame.Lane
+	return if lane then math.min(1, lane.Half / (frame.Def.Tune.Spread / 2 + 8)) else 1
 end
 
 function EventPlan.Charge(frame: Frame, index: number, t: number): Vector3
@@ -163,12 +190,12 @@ function EventPlan.Charge(frame: Frame, index: number, t: number): Vector3
 	local lane = (column / (columns - 1) - 0.5) * tune.Spread + Seeded.Range(frame.Seed, index, 31, -5, 5)
 	local wobble = math.sin(t * 1.7 + Seeded.Range(frame.Seed, index, 32, 0, tau)) * 2.5
 	local ahead = 250 + row * 11 + Seeded.Range(frame.Seed, index, 33, -4, 4) - tune.Speed * t
-	return EventPlan.Point(frame, ahead, lane + wobble)
+	return EventPlan.Point(frame, ahead, (lane + wobble) * EventPlan.Narrow(frame))
 end
 
 function EventPlan.Pool(frame: Frame, pool: number): Vector3
 	local x, z = Seeded.Disc(frame.Seed, pool, 41, frame.Def.Radius * 0.55)
-	return EventPlan.Inside(frame.Center + frame.Forward * 30 + Vector3.new(x, 0, z))
+	return EventPlan.Inside(frame, frame.Center + frame.Forward * 30 + Vector3.new(x, 0, z))
 end
 
 function EventPlan.Lurk(frame: Frame, index: number, t: number): Vector3
@@ -182,7 +209,7 @@ function EventPlan.Lurk(frame: Frame, index: number, t: number): Vector3
 end
 
 function EventPlan.Nest(frame: Frame): Vector3
-	return EventPlan.Inside(EventPlan.Point(frame, 28, 0))
+	return EventPlan.Inside(frame, EventPlan.Point(frame, 28, 0))
 end
 
 function EventPlan.Slither(frame: Frame, index: number, t: number): Vector3
@@ -196,7 +223,7 @@ function EventPlan.Slither(frame: Frame, index: number, t: number): Vector3
 	local angle = Seeded.Range(frame.Seed, index, 53, 0, tau)
 	local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * spread * 0.6
 	local home = Seeded.Smooth((t - frame.Def.Length + 4) / 3.5)
-	return nest:Lerp(EventPlan.Inside(nest + out + Vector3.new(x, 0, z) * 0.7), 1 - home)
+	return nest:Lerp(EventPlan.Inside(frame, nest + out + Vector3.new(x, 0, z) * 0.7), 1 - home)
 end
 
 function EventPlan.Swarm(frame: Frame, index: number, t: number): Vector3
@@ -206,14 +233,14 @@ function EventPlan.Swarm(frame: Frame, index: number, t: number): Vector3
 	local x, z = Seeded.Wander(seed, t, frame.Def.Radius * 0.75, tune.Pace)
 	local out = Seeded.Smooth((t - tune.From) / 2.5) * (1 - Seeded.Smooth((t - tune.To) / 2))
 	local bob = 4 + math.sin(t * 2.3 + index) * 1.5
-	local roam = EventPlan.Inside(frame.Center + Vector3.new(x, 0, z)) + Vector3.new(0, bob, 0)
+	local roam = EventPlan.Inside(frame, frame.Center + Vector3.new(x, 0, z)) + Vector3.new(0, bob, 0)
 	return hive:Lerp(roam, out)
 end
 
 function EventPlan.Stride(frame: Frame, t: number, walk: number): Vector3
 	local length = frame.Def.Length
-	local outer = EventPlan.Inside(EventPlan.Point(frame, 230, 0))
-	local inner = EventPlan.Inside(EventPlan.Point(frame, 40, 0))
+	local outer = EventPlan.Inside(frame, EventPlan.Point(frame, 230, 0))
+	local inner = EventPlan.Inside(frame, EventPlan.Point(frame, 40, 0))
 	local arrive = Seeded.Smooth(t / walk)
 	local depart = Seeded.Smooth((t - length + walk * 0.8) / (walk * 0.8))
 	local sway = math.sin(t * 0.5) * 18 * arrive * (1 - depart)
@@ -235,7 +262,7 @@ function EventPlan.Shells(frame: Frame): { Drop }
 		table.insert(shells, {
 			Index = #shells + 1,
 			Time = tune.To + 1 + Seeded.Range(frame.Seed, index, 76, 0, 1.6),
-			Point = EventPlan.Inside(frame.Center + Vector3.new(x, 0, z)),
+			Point = EventPlan.Inside(frame, frame.Center + Vector3.new(x, 0, z)),
 			Size = 0.6 + Seeded.Unit(frame.Seed, index, 77) * 0.4,
 		})
 	end
@@ -256,7 +283,10 @@ function EventPlan.Cracks(frame: Frame): { Drop }
 		cracks[index] = {
 			Index = index,
 			Time = tune.From + Seeded.Range(frame.Seed, index, 83, 0, 3),
-			Point = frame.Center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach,
+			Point = EventPlan.Fit(
+				frame,
+				frame.Center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach
+			),
 			Size = Seeded.Range(frame.Seed, index, 84, 0.6, 1),
 		}
 	end

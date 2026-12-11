@@ -15,7 +15,7 @@ local Types = require(script.Parent.Types)
 
 export type Charge = {
 	Tool: Tools.Tool,
-	Owner: Player,
+	Owner: Player?,
 	Model: Model,
 	Handle: BasePart,
 	Host: BasePart?,
@@ -108,11 +108,14 @@ local function release(charge: Charge)
 	charge.Model:Destroy()
 end
 
-local function prune(owner: Player, tool: Tools.Tool)
+Charges.Release = release
+
+local function prune(owner: Player?, tool: Tools.Tool)
 	local mine = 0
 	for index = #list, 1, -1 do
 		local charge = list[index]
-		if charge.Owner.Parent == nil then
+		local holder = charge.Owner
+		if holder and holder.Parent == nil then
 			release(charge)
 		elseif charge.Owner == owner and charge.Tool.Id == tool.Id then
 			mine += 1
@@ -229,7 +232,7 @@ end
 
 function Charges.Place(
 	context: Types.Context,
-	owner: Player,
+	owner: Player?,
 	tool: Tools.Tool,
 	at: CFrame,
 	host: BasePart?,
@@ -252,7 +255,7 @@ function Charges.Place(
 		end
 	end
 	model:SetAttribute("Charge", tool.Id)
-	model:SetAttribute("Owner", owner.UserId)
+	model:SetAttribute("Owner", if owner then owner.UserId else nil)
 	model.Parent = Folders.Get("Charges")
 	local charge: Charge = {
 		Tool = tool,

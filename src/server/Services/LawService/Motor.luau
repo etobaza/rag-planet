@@ -26,7 +26,7 @@ local flat = Vector3.new(1, 0, 1)
 local chase = Config.Chase
 local hunt = Config.Hunt
 local byModel: { [Model]: Car } = {}
-local marks = { "Law", "Lights", "Siren", "Cruise", "Hunt", "Role", "Launch", "LaunchAt" }
+local marks = { "Law", "Lights", "Siren", "Cruise", "Hunt", "Role", "Launch", "LaunchAt", "Duty" }
 local nextId = 0
 
 Motor.Road = road
@@ -195,7 +195,13 @@ end
 local function quarry(context: Context, car: Car): Types.Wanted?
 	local owner = car.Owner
 	local wanted = owner and context.Wanted[owner]
-	return if wanted and wanted.Heat.Stars > 0 and wanted.Mode == 1 and wanted.At then wanted else nil
+	return if wanted
+			and wanted.Heat.Stars > 0
+			and wanted.Mode == 1
+			and not wanted.Sea
+			and wanted.At
+		then wanted
+		else nil
 end
 
 function Motor.Known(wanted: Types.Wanted): Vector3?
@@ -264,6 +270,12 @@ local function remove(context: Context, car: Car)
 			Squad.Dismiss(context, unit)
 		end
 	end
+	for _, model in car.Cargo do
+		if model.Parent then
+			context.Services.NpcService:Remove(model)
+		end
+	end
+	table.clear(car.Cargo)
 	local vehicles = context.Services.VehicleService
 	vehicles:Release(car.Model)
 	vehicles:Remove(car.Model, true)
@@ -320,7 +332,8 @@ local function create(
 	scene: any,
 	state: string
 ): Car?
-	local row = Config.Fleet[name]
+	local boat = Config.Marine.Fleet[name]
+	local row = Config.Fleet[name] or boat
 	if not row or #context.Cars >= Config.CarLimit then
 		return nil
 	end
@@ -338,7 +351,7 @@ local function create(
 		Row = row,
 		Model = model,
 		Chassis = chassis,
-		Size = Gear.Size(row.Model),
+		Size = if boat then model:GetExtentsSize() else Gear.Size(row.Model),
 		Path = path,
 		Goal = nil,
 		Travelled = 0,
@@ -368,6 +381,9 @@ local function create(
 		Sees = false,
 		SightAt = 0,
 		Block = nil,
+		Cargo = {},
+		Duty = nil,
+		Boat = boat ~= nil,
 	}
 	model:SetAttribute("Law", name)
 	model:SetAttribute("Lights", row.Lights)
@@ -376,6 +392,8 @@ local function create(
 	table.insert(context.Cars, car)
 	return car
 end
+
+Motor.Create, Motor.Fill, Motor.Riders, Motor.Remove = create, fill, riders, remove
 
 local function berth(x: number, z: number, heading: Vector3): CFrame
 	local right = Vector3.new(-heading.Z, 0, heading.X)
@@ -392,7 +410,7 @@ function Motor.Send(
 	toward: Vector3?
 ): Car?
 	local wanted = if owner and not scene then context.Wanted[owner] else nil
-	local fleeing = wanted ~= nil and wanted.Mode == 1
+	local fleeing = wanted ~= nil and wanted.Mode == 1 and not wanted.Sea
 	local rear = wanted ~= nil and fleeing and toward ~= nil and toward:Dot(wanted.Velocity) < 0
 	local ring = if rear then hunt.Tail elseif fleeing then hunt.Ring else nil
 	local near = if ring then ring[1] else Config.SpawnNear
@@ -612,7 +630,9 @@ function Motor.Leave(context: Context, car: Car, now: number)
 		return
 	end
 	car.Leave, car.Owner = true, nil
-	if car.State == "Drive" or car.State == "Hunt" then
+	if car.Boat then
+		return
+	elseif car.State == "Drive" or car.State == "Hunt" then
 		depart(context, car, now)
 	else
 		car.Since = math.min(car.Since, now - 8)
@@ -633,6 +653,80 @@ function Motor.Relieve(context: Context, owner: Player, fleet: { string }, now: 
 		end
 	end
 	return false
+end
+
+function Motor.Mark(car: Car, duty: string?, lights: boolean, siren: boolean)
+	car.Duty = duty
+	local model = car.Model
+	model:SetAttribute("Duty", duty)
+	model:SetAttribute("Lights", lights and car.Row.Lights)
+	model:SetAttribute("Siren", if siren then car.Row.Siren else nil)
+end
+
+function Motor.Holdable(at: Vector3): boolean
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character.PrimaryPart
+		if
+			root
+			and player:GetAttribute("Walking") == true
+			and (root.Position - at).Magnitude < Config.Trouble.Reach
+		then
+			return true
+		end
+	end
+	return false
+end
+
+function Motor.Cruise(context: Context, name: string, from: Vector3, to: Vector3, scene: any): Car?
+	local path = route(from, to, 0)
+	if not path then
+		return nil
+	end
+	local x, z, hx, hz = Pursuit.Sample(path, 0)
+	local car = create(context, name, berth(x, z, Vector3.new(hx, 0, hz)), path, nil, scene, "Flee")
+	if not car then
+		return nil
+	end
+	fill(context, car)
+	if not car.Driver or not context.Services.VehicleService:Chauffeur(car.Model, nil) then
+		remove(context, car)
+		return nil
+	end
+	car.Leave = true
+	drive(car, path, nil, "Flee", os.clock())
+	car.Model:SetAttribute("Cruise", car.Row.Speed * Config.Patrol.Cruise)
+	return car
+end
+
+function Motor.Stow(context: Context, car: Car, model: Model): boolean
+	if car.State == "Wreck" or not context.Services.VehicleService:Board(car.Model, model, false) then
+		return false
+	end
+	table.insert(car.Cargo, model)
+	return true
+end
+
+function Motor.Draft(context: Context, car: Car, player: Player, now: number)
+	car.Owner, car.Scene, car.Leave = player, nil, false
+	Motor.Mark(car, nil, true, true)
+	for _, list in { car.Crew, car.Riders } do
+		for _, model in list do
+			local unit = context.Units[model]
+			if unit and unit.Dead == nil then
+				Squad.Draft(unit, player)
+			end
+		end
+	end
+	if car.Boat or (car.State ~= "Drive" and car.State ~= "Flee") then
+		return
+	end
+	local target = pursued(context, car)
+	local path = if target then approach(context, car.At, target, car) else nil
+	if path then
+		drive(car, path, target, "Drive", now)
+		car.Model:SetAttribute("Cruise", car.Row.Speed)
+	end
 end
 
 local function board(context: Context, car: Car, now: number)
@@ -689,7 +783,13 @@ local function held(context: Context, car: Car, now: number, strict: boolean): b
 		end
 	end
 	if car.Lost and (strict or now - car.Lost > chase.Lost) then
-		remove(context, car)
+		local owner = car.Owner
+		local wanted = owner and context.Wanted[owner]
+		if not strict and wanted and wanted.Mode == 2 then
+			halt(context, car, now)
+		else
+			remove(context, car)
+		end
 		return false
 	end
 	return true
@@ -822,6 +922,9 @@ end
 function Motor.Step(context: Context, now: number)
 	for index = #context.Cars, 1, -1 do
 		local car = context.Cars[index]
+		if car.Boat then
+			continue
+		end
 		sense(car)
 		riders(context, car)
 		local state = car.State
@@ -871,6 +974,11 @@ function Motor.Stolen(context: Context, model: Model, player: Player)
 	for _, rider in table.clone(car.Riders) do
 		vehicles:Alight(model, rider, nil, nil)
 	end
+	for _, prisoner in car.Cargo do
+		vehicles:Alight(model, prisoner, nil, nil)
+		prisoner:SetAttribute("Cuffed", nil)
+	end
+	table.clear(car.Cargo)
 	if car.Lawful then
 		context.Crime(player, "CarTheft", car.At, true)
 	end
@@ -920,7 +1028,7 @@ end
 function Motor.Count(context: Context, owner: Player?): (number, number, number)
 	local cars, seats, posted = 0, 0, 0
 	for _, car in context.Cars do
-		if car.State == "Wreck" or car.Leave or (owner ~= nil and car.Owner ~= owner) then
+		if car.Boat or car.State == "Wreck" or car.Leave or (owner ~= nil and car.Owner ~= owner) then
 			continue
 		end
 		if car.Block then

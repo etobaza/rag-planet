@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Config = require(ReplicatedStorage.Config.Law)
+local Heat = require(ReplicatedStorage.Law.Heat)
 local Kit = require(ReplicatedStorage.Law.Kit)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Sightline = require(script.Parent.Parent.Parent.Utils.Sightline)
@@ -231,17 +232,15 @@ function Air.Hit(
 	return true
 end
 
-function Air.Send(context: Context, owner: Player): Chopper?
-	local wanted = context.Wanted[owner]
-	local target = wanted and (wanted.At or wanted.Last)
-	if not target or #context.Choppers >= Config.AirLimit then
+local function launch(context: Context, owner: Player?, target: Vector3, stars: number): Chopper?
+	if #context.Choppers >= Config.AirLimit then
 		return nil
 	end
 	local angle = context.Random:NextNumber(0, math.pi * 2)
 	local away = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 520
 	local start = Vector3.new(target.X, 0, target.Z) + away
 	local height = math.max(Motor.Road + spec.Height, target.Y + spec.Above, ceiling(start) + spec.Clear)
-	local paint = spec.Paints[math.clamp(wanted.Heat.Stars, 1, #spec.Paints)]
+	local paint = spec.Paints[math.clamp(stars, 1, #spec.Paints)]
 	local part = Instance.new("Part")
 	part.Name = "Helicopter"
 	part.Anchored = true
@@ -256,11 +255,14 @@ function Air.Send(context: Context, owner: Player): Chopper?
 	part:SetAttribute("Paint", Color3.fromRGB(paint[1], paint[2], paint[3]))
 	part:SetAttribute("Air", true)
 	part:SetAttribute("State", "Fly")
-	part:SetAttribute("Target", owner.UserId)
+	part:SetAttribute("Target", if owner then owner.UserId else nil)
 	part:SetAttribute("Breakable", spec.Hp)
 	local chopper: Chopper = {
 		Box = part,
 		Owner = owner,
+		Watch = if owner then nil else target,
+		Sweep = nil,
+		SpotAt = 0,
 		Center = target * flat + away,
 		At = part.Position,
 		Pace = 0,
@@ -282,6 +284,31 @@ function Air.Send(context: Context, owner: Player): Chopper?
 	part.Parent = context.Folder
 	table.insert(context.Choppers, chopper)
 	return chopper
+end
+
+function Air.Send(context: Context, owner: Player): Chopper?
+	local wanted = context.Wanted[owner]
+	local target = wanted and (if wanted.Seen then wanted.At else wanted.Last or wanted.At)
+	if not wanted or not target then
+		return nil
+	end
+	return launch(context, owner, target, wanted.Heat.Stars)
+end
+
+function Air.Watch(context: Context, at: Vector3): Chopper?
+	return launch(context, nil, at, 1)
+end
+
+function Air.Draft(context: Context, owner: Player, at: Vector3): boolean
+	for _, chopper in context.Choppers do
+		local watch = chopper.Watch
+		if chopper.State == "Fly" and watch and ((watch - at) * flat).Magnitude < Config.Trouble.Divert then
+			chopper.Owner, chopper.Watch, chopper.Sweep = owner, nil, nil
+			chopper.Box:SetAttribute("Target", owner.UserId)
+			return true
+		end
+	end
+	return false
 end
 
 function Air.Leave(chopper: Chopper)
@@ -336,6 +363,40 @@ local function ram(context: Context)
 	end
 end
 
+local function sweep(center: Vector3, since: number, now: number): Vector3
+	local rule = spec.Search
+	local index = (now - since) // rule.Lap % rule.Laps
+	local angle = since * 2.4 + index * math.rad(rule.Turn)
+	return center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (rule.Start + rule.Step * index)
+end
+
+local function bearing(context: Context, chopper: Chopper, now: number): (Vector3?, Vector3?, number, boolean)
+	local owner = chopper.Owner
+	local watch = chopper.Watch
+	if not owner then
+		if not watch then
+			return nil, nil, 0, false
+		end
+		chopper.Sweep = chopper.Sweep or now
+		return sweep(watch, chopper.Sweep :: number, now), nil, 0, true
+	end
+	local wanted = context.Wanted[owner]
+	if not wanted or wanted.Heat.Stars == 0 then
+		return nil, nil, 0, false
+	end
+	local live, known = wanted.At, wanted.Last or wanted.At
+	if wanted.Seen and live then
+		chopper.Sweep = nil
+		return live, live, Config.SightAir, false
+	elseif not known then
+		return nil, nil, 0, false
+	elseif wanted.Heat.Search ~= Heat.Search then
+		return known, live, Config.SightAir, true
+	end
+	chopper.Sweep = chopper.Sweep or now
+	return sweep(known, chopper.Sweep :: number, now), live, spec.Search.Sight, true
+end
+
 function Air.Step(context: Context, now: number, dt: number)
 	if #context.Choppers == 0 then
 		table.clear(last)
@@ -361,9 +422,8 @@ function Air.Step(context: Context, now: number, dt: number)
 			end
 			continue
 		end
-		local wanted = context.Wanted[chopper.Owner]
-		local target = if wanted and wanted.Heat.Stars > 0 then wanted.At or wanted.Last else nil
-		if not wanted or not target then
+		local target, live, sight, spotting = bearing(context, chopper, now)
+		if not target then
 			Air.Leave(chopper)
 			continue
 		end
@@ -373,7 +433,9 @@ function Air.Step(context: Context, now: number, dt: number)
 			local follow = math.clamp((reach - spec.Radius) * spec.Catch, spec.Follow, spec.Speed)
 			chopper.Center += to.Unit * math.min(to.Magnitude, follow * dt)
 		end
-		local level = math.max(Motor.Road + spec.Height, target.Y + spec.Above)
+		local level = if chopper.Watch
+			then Motor.Road + spec.Watch.Height
+			else math.max(Motor.Road + spec.Height, target.Y + spec.Above)
 		chopper.Level += math.clamp(level - chopper.Level, -spec.Lift * dt, spec.Lift * dt)
 		chopper.Angle = (chopper.Angle + spec.Turn * dt) % (math.pi * 2)
 		local out = Vector3.new(math.cos(chopper.Angle), 0, math.sin(chopper.Angle))
@@ -387,9 +449,17 @@ function Air.Step(context: Context, now: number, dt: number)
 		)
 		if now >= chopper.SightAt then
 			chopper.SightAt = now + 0.5
-			chopper.Sees = wanted.At ~= nil
-				and (target - position).Magnitude <= Config.SightAir
-				and Sightline.Clear(position, target, now)
+			chopper.Sees = live ~= nil
+				and (live - position).Magnitude <= sight
+				and Sightline.Clear(position, live, now)
+		end
+		if now >= chopper.SpotAt then
+			chopper.SpotAt = now + spec.Spot
+			local center = chopper.Center
+			part:SetAttribute(
+				"Spot",
+				if spotting then Vector3.new(center.X, target.Y - 2.5, center.Z) else nil
+			)
 		end
 	end
 end

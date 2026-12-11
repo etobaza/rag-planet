@@ -175,9 +175,14 @@ local function begin(id: number, seed: number, start: number, center: Vector3, h
 	if age > def.Length or age > Events.FastForward then
 		return
 	end
-	for _, scene in scenes do
-		if scene.Frame.Seed == seed and scene.Frame.Start == start then
-			return
+	for index = #scenes, 1, -1 do
+		local scene = scenes[index]
+		if scene.Def == def and scene.Frame.Start == start then
+			if scene.Frame.Seed == seed then
+				return
+			end
+			stopScene(scene)
+			table.remove(scenes, index)
 		end
 	end
 	serial += 1
@@ -206,6 +211,7 @@ local function begin(id: number, seed: number, start: number, center: Vector3, h
 		handler.Start(scene)
 	end
 	if age < 3 then
+		Stage.Alarm(scene)
 		local ui = controllers.UIController
 		local caption = def.Caption
 		shownCaption = caption

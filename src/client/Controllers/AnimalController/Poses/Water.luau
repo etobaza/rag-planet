@@ -1,5 +1,6 @@
 --!strict
 
+local Expression = require(script.Parent.Parent.Expression)
 local Gait = require(script.Parent.Parent.Gait)
 local Types = require(script.Parent.Parent.Types)
 
@@ -36,6 +37,12 @@ function Water.Shark(view: View, dt: number, _now: number)
 		jaw = math.max(0, 1 - t * 2.5)
 	elseif state == "Snap" then
 		jaw = Gait.Window(t, 0, 0.5)
+	elseif state == "Surface" then
+		nose, jaw = 0.15, 0.2
+	elseif state == "Thrash" then
+		thrash, jaw = math.sin(t * 11) * 0.4, 0.6
+	elseif state == "Dive" then
+		nose = -0.4
 	end
 	Gait.Ease(view, "Pitch", climb + nose, 4, dt)
 	Gait.Ease(view, "Jaw", jaw, 14, dt)
@@ -77,6 +84,16 @@ function Water.Croc(view: View, dt: number, _now: number)
 		jaw = if meal then 0.15 + Gait.Pulse(t + meal.Every * 0.5, meal.Every, 0.5) * 0.7 else 0.3
 	elseif state == "Snap" then
 		jaw = Gait.Window(t, 0, 0.6)
+	elseif state == "Surface" then
+		jaw = 0.2
+	elseif state == "Thrash" then
+		jaw, yank, roll = 0.6, math.sin(t * 9) * 0.4, math.sin(t * 7) * 0.5
+	elseif state == "Dive" then
+		pitch = -0.35
+	end
+	local overlay, weight = Expression.Active(view, os.clock())
+	if overlay == "Growl" then
+		jaw = math.max(jaw, 0.5 * weight)
 	end
 	Gait.Ease(view, "Jaw", jaw, 16, dt)
 	Gait.Ease(view, "Pitch", pitch, 5, dt)

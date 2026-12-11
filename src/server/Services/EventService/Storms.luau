@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Forces = require(script.Parent.Forces)
 local Types = require(script.Parent.Types)
 
@@ -62,7 +61,7 @@ local function vortex(context: Context, event: Event, body: Types.Body, base: Ve
 			caught = now
 			event.Store.Caught[body.Model] = now
 		end
-		local height = body.Position.Y - Site.Floor
+		local height = body.Position.Y - base.Y
 		if height > tune.Height * 0.7 or now - caught > context.Random:NextNumber(1.8, 3.4) then
 			fling(context, event, body, radial, tangent)
 			return
@@ -101,10 +100,14 @@ local Tornado: Types.Handler = {
 			Forces.Knock(context, walker, up:Cross(radial) * 50 + up * 40, 3)
 		end
 		if every(event, "PropsAt", t, 0.25) then
-			for _, part in Forces.Props(base, tune.Width * 0.6) do
+			for _, part in Forces.Props(context, base, tune.Width * 0.6) do
 				local radial = flatten(part.Position - base)
 				Forces.Shove(context, event, part, up:Cross(radial) * 40 + up * 30)
 			end
+			Forces.Litter(context, base, tune.Width * 0.35, event.Frame.Right * 40 * strength + up * 30)
+		end
+		if every(event, "WreckAt", t, 1.5) then
+			Forces.Wreck(context, base, tune.Width * 0.5, 30 * strength, 45)
 		end
 	end,
 }
@@ -139,9 +142,10 @@ local BlackHole: Types.Handler = {
 			Forces.Knock(context, walker, (hole - walker.Position).Unit * 40, 2.5)
 		end
 		if every(event, "PropsAt", t, 0.5) then
-			for _, part in Forces.Props(hole, radius) do
+			for _, part in Forces.Props(context, hole, radius) do
 				Forces.Shove(context, event, part, (hole - part.Position).Unit * 30)
 			end
+			Forces.Litter(context, hole, radius * 0.35, up * 45)
 		end
 	end,
 }
@@ -160,7 +164,7 @@ local ZeroGravity: Types.Handler = {
 			local drift = Vector3.new(context.Random:NextNumber(-4, 4), 0, context.Random:NextNumber(-4, 4))
 			Forces.Push(context, event, body, up * context.Random:NextNumber(6, 14) + drift)
 		end
-		for _, part in Forces.Props(event.Frame.Center, 160) do
+		for _, part in Forces.Props(context, event.Frame.Center, 160) do
 			Forces.Shove(context, event, part, up * context.Random:NextNumber(5, 10))
 		end
 	end,
@@ -195,6 +199,17 @@ local function wavePass(context: Context, event: Event, t: number, previous: num
 	end
 end
 
+local function floodStreet(context: Context, event: Event, t: number, front: number)
+	local frame = event.Frame
+	for side = -1, 1 do
+		local point = EventPlan.Point(frame, front, side * 34)
+		Forces.Litter(context, point, 22, -frame.Forward * 30 + up * 6)
+	end
+	if every(event, "WreckAt", t, 1) then
+		Forces.Wreck(context, EventPlan.Point(frame, front + 24, 0), 70, 30, 40)
+	end
+end
+
 local Tsunami: Types.Handler = {
 	Begin = function(_context, event)
 		event.Store.Hit = {}
@@ -216,8 +231,11 @@ local Tsunami: Types.Handler = {
 				Forces.Push(context, event, body, -frame.Forward * 4 + up * 3)
 			end
 		end
-		for _, part in Forces.Props(EventPlan.Point(frame, front, 0), 40) do
+		for _, part in Forces.Props(context, EventPlan.Point(frame, front, 0), 40) do
 			Forces.Shove(context, event, part, -frame.Forward * 40 + up * 10)
+		end
+		if t > 1 and front > -event.Def.Tune.Finish then
+			floodStreet(context, event, t, front)
 		end
 	end,
 }
@@ -232,7 +250,7 @@ local function quakeBounce(context: Context, event: Event, strength: number)
 		local jitter = Vector3.new(random:NextNumber(-6, 6), 0, random:NextNumber(-6, 6)) * strength
 		Forces.Push(context, event, body, up * tune.Bounce * strength * random:NextNumber(0.4, 1) + jitter)
 	end
-	for _, part in Forces.Props(event.Frame.Center, 140) do
+	for _, part in Forces.Props(context, event.Frame.Center, 140) do
 		Forces.Shove(context, event, part, up * tune.Bounce * 0.8 * strength * random:NextNumber(0.5, 1))
 	end
 end
@@ -258,6 +276,8 @@ local Earthquake: Types.Handler = {
 				for _, walker in Forces.Walkers(event.Frame.Center, event.Def.Radius) do
 					Forces.Knock(context, walker, up * 20, 2)
 				end
+				Forces.Wreck(context, event.Frame.Center, 110, 24, 16)
+				Forces.Litter(context, event.Frame.Center, 90, up * tune.JoltUp)
 			end
 		end
 		for _, crack in event.Store.Cracks :: { EventPlan.Drop } do

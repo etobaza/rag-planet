@@ -4,6 +4,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ArmsData = require(ReplicatedStorage.Sandbox.Arms)
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local Names = require(ReplicatedStorage.Sandbox.Names)
@@ -22,6 +23,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local Innards = require(ReplicatedStorage.Sandbox.Innards)
 local AnatomyModels = require(script.AnatomyModels)
+local Arms = require(script.Arms)
 local Benches = require(script.Benches)
 local Brain = require(script.Brain)
 local Care = require(script.Care)
@@ -33,6 +35,7 @@ local Graves = require(script.Graves)
 local Grid = require(script.Grid)
 local Haunts = require(script.Haunts)
 local Law = require(script.Law)
+local Medic = require(script.Medic)
 local Hazards = require(script.Hazards)
 local Memory = require(script.Memory)
 local Move = require(script.Move)
@@ -41,6 +44,9 @@ local Prefs = require(script.Prefs)
 local Restock = require(script.Restock)
 local Speech = require(script.Speech)
 local Types = require(script.Types)
+local Alarm = require(script.Alarm)
+local Recall = require(script.Recall)
+local Senses = require(script.Senses)
 
 type Npc = Types.Npc
 type World = Types.World
@@ -56,6 +62,8 @@ local NpcService = {
 	Treated = Signal.new(),
 	Struck = Signal.new(),
 	Grabbed = Signal.new(),
+	Stirred = Signal.new(),
+	Talked = Signal.new(),
 }
 local byModel: { [Model]: Npc } = {}
 local ordered: { Npc } = {}
@@ -448,6 +456,11 @@ local function remove(npc: Npc, reason: ("Replace" | "Lost")?)
 		})
 	end
 	local replacing = reason == "Replace"
+	Alarm.Forget(npc)
+	Arms.Forget(npc)
+	if reason == nil then
+		world.Minds[npc.Id] = nil
+	end
 	Benches.Leave(world, npc, true)
 	Ring.Forget(world, npc)
 	byModel[model] = nil
@@ -473,9 +486,19 @@ end
 local steer: (npc: Npc, now: number, route: boolean) -> ()
 local lawThink: (npc: Npc, now: number) -> ()
 local lawStep: (now: number) -> ()
+local medicThink: (npc: Npc, now: number) -> ()
 local enlist: (spot: Vector3, prepare: (npc: Npc) -> ()) -> Model?
 
-local function stimulus(kind: string, position: Vector3, radius: number, by: Player?, victim: any)
+local function stimulus(
+	kind: string,
+	position: Vector3,
+	radius: number,
+	by: Player?,
+	victim: any,
+	loud: number?,
+	source: Instance?,
+	deed: string?
+)
 	local now = os.clock()
 	local list = world.Stimuli
 	local merge = NpcConfig.StimulusMerge
@@ -491,10 +514,20 @@ local function stimulus(kind: string, position: Vector3, radius: number, by: Pla
 	if #list >= NpcConfig.Stimuli then
 		table.remove(list, 1)
 	end
-	table.insert(
-		list,
-		{ Kind = kind, Position = position, At = now, By = by, Victim = victim, Radius = radius }
-	)
+	local event: Types.Stimulus = {
+		Kind = kind,
+		Position = position,
+		At = now,
+		By = by,
+		Victim = victim,
+		Radius = radius,
+		Loud = Senses.Loudness(kind, loud, NpcConfig.Minds),
+		Source = source,
+		Deed = deed,
+	}
+	table.insert(list, event)
+	Alarm.Raise(world, event, now)
+	NpcService.Stirred:Fire(kind, position, event.Loud, source, by)
 end
 
 local function killed(npc: Npc, by: Player?, now: number)
@@ -511,7 +544,11 @@ local function killed(npc: Npc, by: Player?, now: number)
 	setAttribute(npc, "DiedAt", workspace:GetServerTimeNow())
 	npc.Since = now
 	Speech.Ambient(npc, "", now)
-	stimulus("Kill", Ragdoll.Torso(npc.Rig).Position, 40, by or npc.LastHurtBy, npc)
+	local killer = by or npc.LastHurtBy
+	if killer then
+		Memory.Deed(world, npc, killer, "Killed", 1, now)
+	end
+	stimulus("Kill", Ragdoll.Torso(npc.Rig).Position, 40, killer, npc, nil, nil, "Killed")
 	NpcService.Killed:Fire(npc.Rig.Model, by or npc.LastHurtBy)
 end
 
@@ -727,6 +764,7 @@ local function impact(npc: Npc, change: number, now: number)
 	if change >= 45 then
 		damage(npc, torso, Body.Fall, change, torso.Position, Vector3.zero, now, nil)
 		fx():Emit(Wire.Thud, torso.Position, Vector3.yAxis, math.min(change - 40, 60))
+		stimulus("Thud", torso.Position, 20, nil, npc, math.min(change / 150, 0.6))
 		if change > 65 then
 			fx():Emit(Wire.Goo, torso.Position, Vector3.yAxis, math.min((change - 60) / 4, 12))
 		end
@@ -1061,6 +1099,10 @@ local function mind(npc: Npc, now: number): boolean
 		lawThink(npc, now)
 		return false
 	end
+	if npc.Medic then
+		medicThink(npc, now)
+		return false
+	end
 	if Ring.Think(world, npc, now) then
 		return false
 	end
@@ -1127,8 +1169,10 @@ local function think(npc: Npc, now: number)
 	posture(npc)
 	if mode == "Down" then
 		down(npc, dt, now)
+		Arms.Fall(world, npc, now)
 	elseif mode == "Dead" then
 		settle(npc, dt, now)
+		Arms.Fall(world, npc, now)
 	elseif mode ~= "Held" and mode ~= "Frozen" and body.Alive then
 		local route = mind(npc, now)
 		steer(npc, now, route)
@@ -1171,6 +1215,22 @@ local function refreshRules(now: number)
 	end
 end
 
+local drawn: { [Player]: { Id: number, At: number } } = {}
+
+local function draw(player: Player, tool: Tools.Tool?, root: BasePart, now: number)
+	local id = if tool then tool.Id else 0
+	local last = drawn[player]
+	if last and last.Id == id then
+		return
+	end
+	local bearing = Senses.Bearing(if tool then tool.Family else nil, NpcConfig.Minds)
+	local quiet = last and now - last.At < NpcConfig.Minds.WeaponEvery
+	drawn[player] = { Id = id, At = if quiet and last then last.At else now }
+	if bearing ~= "Plain" and bearing ~= "Medic" and not quiet then
+		stimulus("Weapon", root.Position, 16, player, nil, nil, root)
+	end
+end
+
 local function refreshViewers(now: number)
 	viewersAt = now + 0.1
 	if now >= rulesAt then
@@ -1186,6 +1246,7 @@ local function refreshViewers(now: number)
 			local tool = if type(id) == "number" then Tools.Get(id) else nil
 			local family = if tool then tool.Family else ""
 			local calmFamily = family == "" or family == "Hand" or family == "Medic" or family == "Gadget"
+			draw(player, tool, root, now)
 			table.insert(world.Viewers, {
 				Player = player,
 				Root = root,
@@ -1544,6 +1605,7 @@ local function frame(dt: number)
 	lawStep(now)
 	debug.profileend()
 	debug.profilebegin("Sandbox Npc Think")
+	Alarm.Step(world, now, think)
 	thinks(now)
 	debug.profileend()
 	debug.profileend()
@@ -1612,6 +1674,7 @@ end
 local function create(rig: Ragdoll.Rig, id: number, by: Player?, ambient: boolean, spot: Vector3): Npc
 	local name, female = Names.Get(id)
 	local now = os.clock()
+	local identity = Recall.Claim(world.Minds, id, now, NpcConfig.Minds)
 	local npc: Npc = {
 		Id = id,
 		Rig = rig,
@@ -1671,8 +1734,11 @@ local function create(rig: Ragdoll.Rig, id: number, by: Player?, ambient: boolea
 		Name = name,
 		Female = female,
 		Traits = traits(id),
-		Memory = {},
-		Fears = {},
+		Memory = identity.Memory,
+		Fears = identity.Fears,
+		Heard = 0,
+		Listener = nil,
+		Phoned = -1000,
 		Attrs = {},
 		Partner = nil,
 		Patient = nil,
@@ -1773,6 +1839,7 @@ function NpcService.Init(_self: any, registry: { [string]: any })
 			setAttribute(npc, "Act", name .. "#" .. acts)
 		end,
 		Seats = {},
+		Minds = {},
 	}
 	steer = City.Extend(NpcService, byModel, world)
 	lawThink, lawStep = Law.Extend(
@@ -1783,6 +1850,9 @@ function NpcService.Init(_self: any, registry: { [string]: any })
 			return enlist(spot, prepare)
 		end
 	)
+	medicThink = Medic.Extend(NpcService, byModel, world, function(spot: Vector3, prepare: (npc: Npc) -> ())
+		return enlist(spot, prepare)
+	end)
 end
 
 function NpcService.Start(_self: any)
@@ -1833,10 +1903,48 @@ function NpcService.Start(_self: any)
 			end
 		)
 	)
+	local combat, traffic, vehicles =
+		world.Services.CombatService, world.Services.TrafficService, world.Services.VehicleService
+	if combat and combat.Fired then
+		table.insert(
+			connections,
+			combat.Fired:Connect(function(player: Player, tool: Tools.Tool, origin: Vector3)
+				if tool.Family == "Gun" or tool.Family == "Launcher" then
+					stimulus("Shot", origin, 12, player, nil)
+				end
+			end)
+		)
+	end
+	if traffic and traffic.Crashed then
+		table.insert(
+			connections,
+			traffic.Crashed:Connect(function(player: Player, position: Vector3, harm: number)
+				stimulus("Crash", position, 30, player, nil, math.min(0.6 + harm * 0.1, 1))
+			end)
+		)
+	end
+	if vehicles and vehicles.Struck then
+		local function crash(model: Model, by: Player?, loud: number)
+			stimulus("Crash", model:GetPivot().Position, 30, by, nil, loud, model)
+		end
+		table.insert(
+			connections,
+			vehicles.Struck:Connect(function(model: Model, by: Player?, amount: number)
+				crash(model, by, math.clamp(amount / 100, 0.3, 0.8))
+			end)
+		)
+		table.insert(
+			connections,
+			vehicles.Wrecked:Connect(function(model: Model, by: Player?)
+				crash(model, by, 1)
+			end)
+		)
+	end
 	table.insert(
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
 			talkLimit:Remove(player)
+			drawn[player] = nil
 			NpcService:Clear(player)
 		end)
 	)
@@ -1875,17 +1983,12 @@ function NpcService.Destroy(_self: any)
 	Graves.Clear()
 end
 
-local function dress(npc: Npc, prefs: Prefs.Prefs)
-	local model, id = npc.Rig.Model, npc.Id
+local function dress(npc: Npc, prefs: Prefs.Prefs, by: Player?)
+	local model = npc.Rig.Model
 	npc.Undying, npc.Keep, npc.Grave, npc.Bystander = prefs.Undying, prefs.Keep, prefs.Grave, prefs.Bystander
 	npc.Body.Immortal = world.NoDeath or prefs.Undying
 	npc.Body.Severing = false
-	local every = NpcConfig.Roles.Armed
-	if prefs.Armed and npc.Role ~= "Brute" and id % every == 0 then
-		local weapons = NpcConfig.ArmedWeapons
-		npc.Role = "Armed"
-		model:SetAttribute("Weapon", weapons[id // every % #weapons + 1])
-	end
+	Arms.Dress(world, npc, prefs, by)
 	model:SetAttribute("Face", prefs.Face)
 	Prefs.Paint(model, prefs)
 end
@@ -1944,7 +2047,7 @@ local function spawnAt(
 	if slot then
 		npc.Traits, npc.Defib = slot.Traits, slot.Defib
 	end
-	dress(npc, prefs)
+	dress(npc, prefs, by)
 	if prepare then
 		prepare(npc)
 	end
@@ -2149,8 +2252,16 @@ function NpcService.Hit(
 		blame(npc, by)
 		npc.Threat = by
 		if amount > 0 then
-			Memory.Hurt(world, npc, by, now)
-			stimulus("Hurt", part.Position, NpcConfig.WitnessRange, by, npc)
+			local deed, tool = Memory.Classify(kind, by)
+			Memory.Deed(world, npc, by, deed, 1, now, tool)
+			Hazards.Remember(
+				npc,
+				npc.Rig.Root.Position,
+				NpcConfig.Minds.FearRadius,
+				NpcConfig.Minds.FearSeconds,
+				now
+			)
+			stimulus("Hurt", part.Position, NpcConfig.WitnessRange, by, npc, nil, nil, deed)
 		end
 	end
 	if amount > 0 and not wrapped then
@@ -2167,6 +2278,7 @@ function NpcService.Hit(
 			end
 		end
 		setAttribute(npc, "Hit", (npc.Attrs.Hit or 0) + 1)
+		Arms.Struck(world, npc, part, amount, now)
 		if by and outcome then
 			NpcService.Struck:Fire(model, by, outcome, before)
 		end
@@ -2341,8 +2453,8 @@ local function revived(npc: Npc, by: Player?, now: number)
 	fx():Emit(Wire.Revive, Ragdoll.Torso(npc.Rig).Position, Vector3.yAxis, 1)
 	Speech.Say(world, npc, "Revived", now, true)
 	if by then
-		Memory.Helped(world, npc, by, now, true)
-		stimulus("Help", Ragdoll.Torso(npc.Rig).Position, NpcConfig.WitnessRange, by, npc)
+		Memory.Deed(world, npc, by, "Saved", 1, now)
+		stimulus("Help", Ragdoll.Torso(npc.Rig).Position, NpcConfig.WitnessRange, by, npc, nil, nil, "Saved")
 	end
 	NpcService.Saved:Fire(npc.Rig.Model, by)
 end
@@ -2407,7 +2519,7 @@ local function treated(npc: Npc, line: string?, by: Player?, now: number)
 	end
 	if by then
 		Memory.Helped(world, npc, by, now, true)
-		stimulus("Help", Ragdoll.Torso(npc.Rig).Position, NpcConfig.WitnessRange, by, npc)
+		stimulus("Help", Ragdoll.Torso(npc.Rig).Position, NpcConfig.WitnessRange, by, npc, nil, nil, "Healed")
 	end
 end
 
@@ -2564,7 +2676,8 @@ function NpcService.Cut(_self: any, part: BasePart, impulse: Vector3, by: Player
 	end
 	if by then
 		blame(npc, by)
-		Memory.Hurt(world, npc, by, now)
+		local _, tool = Memory.Classify(Body.Sharp, by)
+		Memory.Deed(world, npc, by, "Cut", 1, now, tool)
 	end
 	react(npc, outcome, part.Position, impulse, now)
 	summary(npc)
@@ -2716,12 +2829,14 @@ function NpcService.Watch(_self: any, model: Model, point: Vector3, seconds: num
 	Brain.Spectate(world, npc, point, seconds, now)
 end
 
-function NpcService.Scare(_self: any, target: any, center: any, seconds: any, _by: any)
+function NpcService.Scare(_self: any, target: any, center: any, seconds: any, scarer: any)
 	local now = os.clock()
+	local by = if typeof(scarer) == "Instance" and scarer:IsA("Player") then scarer else nil
 	if typeof(target) == "Instance" and target:IsA("Model") then
 		local npc = byModel[target]
 		if npc and typeof(center) == "Vector3" and not physical[npc.Mode] then
 			Brain.Scare(world, npc, center, 80, now)
+			stimulus("Scream", npc.Rig.Root.Position, 12, by, npc)
 			if type(seconds) == "number" and npc.State == "Panic" then
 				npc.Until = now + seconds
 			end
@@ -2738,6 +2853,7 @@ function NpcService.Scare(_self: any, target: any, center: any, seconds: any, _b
 		end
 	end
 	Hazards.Incident(world, target, radius, if type(seconds) == "number" then seconds else nil, false)
+	stimulus("Scream", target, radius, by, nil)
 end
 
 function NpcService.Incident(_self: any, first: any, second: any, third: any, fourth: any)
@@ -2745,6 +2861,7 @@ function NpcService.Incident(_self: any, first: any, second: any, third: any, fo
 		local radius = if type(second) == "number" then second else nil
 		local seconds = if type(third) == "number" then third else nil
 		Hazards.Incident(world, first, radius, seconds, false)
+		stimulus("Spectacle", first, radius or 30, nil, nil, 0.4)
 		return
 	end
 	if typeof(second) ~= "Vector3" then
@@ -2909,8 +3026,81 @@ function NpcService.RingStop(_self: any, bout: Ring.Bout)
 	Ring.Stop(world, bout)
 end
 
-function NpcService.Stimulus(_self: any, kind: string, position: Vector3, radius: number?, by: Player?)
-	stimulus(kind, position, radius or 40, by, nil)
+function NpcService.Stimulus(
+	_self: any,
+	kind: string,
+	position: Vector3,
+	radius: number?,
+	by: Player?,
+	loudness: number?,
+	source: Instance?
+)
+	stimulus(kind, position, radius or 40, by, nil, loudness, source)
+end
+
+function NpcService.Remember(_self: any, model: Model, player: Player, deed: string, weight: number?)
+	local npc = byModel[model]
+	if not npc or not NpcConfig.Minds.Deeds[deed] then
+		return
+	end
+	local now = os.clock()
+	Memory.Deed(world, npc, player, deed, weight or 1, now)
+	local bad = Recall.Index(deed, NpcConfig.Minds)
+	local at = npc.Rig.Root.Position
+	stimulus(if bad then "Hurt" else "Help", at, NpcConfig.WitnessRange, player, npc, nil, nil, deed)
+end
+
+function NpcService.Standing(_self: any, model: Model, player: Player): number
+	local npc = byModel[model]
+	return if npc then Recall.Standing(npc.Memory[player.UserId]) else 0
+end
+
+function NpcService.Recall(_self: any, model: Model, player: Player): { [string]: any }?
+	local npc = byModel[model]
+	local entry = npc and npc.Memory[player.UserId]
+	if not npc or not entry then
+		return nil
+	end
+	local now = os.clock()
+	local mood = Recall.Mood(entry, now, NpcConfig.Minds)
+	return {
+		Standing = Recall.Standing(entry),
+		Fear = entry.Fear,
+		Friend = mood == "Friend",
+		Grudge = mood == "Grudge" or mood == "Afraid",
+		Met = entry.Met,
+		Seen = if entry.Seen > -1000 then now - entry.Seen else math.huge,
+		Episodes = table.clone(entry.Episodes),
+		Witnessed = table.clone(entry.Witnessed),
+		Feared = if entry.Feared ~= "" then entry.Feared else nil,
+	}
+end
+
+function NpcService.Grudge(_self: any, model: Model): (Player?, number)
+	local npc = byModel[model]
+	if not npc then
+		return nil, 0
+	end
+	local present: { [number]: boolean } = {}
+	for _, player in Players:GetPlayers() do
+		present[player.UserId] = true
+	end
+	local id, amount = Recall.Grudge(npc.Memory, present, os.clock(), NpcConfig.Minds)
+	return if id then Players:GetPlayerByUserId(id) else nil, amount
+end
+
+function NpcService.Witnesses(_self: any, player: Player, seconds: number?): { Model }
+	local now = os.clock()
+	local window = seconds or NpcConfig.Minds.WitnessFor
+	local found = {}
+	for _, npc in ordered do
+		local entry = npc.Memory[player.UserId]
+		local deed = entry and NpcConfig.Minds.Deeds[entry.Doing]
+		if entry and deed and deed.Score < 0 and now - entry.Seen <= window and npc.Body.Alive then
+			table.insert(found, npc.Rig.Model)
+		end
+	end
+	return found
 end
 
 function NpcService.DisplayName(_self: any, model: Model): string?
@@ -2933,6 +3123,57 @@ function NpcService.Talk(_self: any, player: Player, model: any, kind: any, code
 		return
 	end
 	Orders.Talk(world, npc, player, intent, os.clock())
+	NpcService.Talked:Fire(model, player, Talk.Name(intent))
+end
+
+function NpcService.Arm(_self: any, model: Model, key: string?): boolean
+	local npc = byModel[model]
+	return npc ~= nil and Arms.Give(world, npc, key, nil)
+end
+
+function NpcService.Armed(_self: any, model: Model): string?
+	local npc = byModel[model]
+	return if npc then Arms.Held(npc) else nil
+end
+
+function NpcService.Engage(_self: any, model: Model, target: Model | Player | nil, intent: string?): boolean
+	local npc = byModel[model]
+	if not npc or npc.Law or npc.Zombie or not npc.Body.Conscious then
+		return false
+	end
+	local now = os.clock()
+	local other = if typeof(target) == "Instance" and target:IsA("Model") then byModel[target] else nil
+	local player = if typeof(target) == "Instance" and target:IsA("Player") then target else nil
+	if intent == "Help" then
+		return other ~= nil and Care.Send(world, npc, other, now)
+	end
+	return Arms.Engage(world, npc, other, player, intent or "Attack", now)
+end
+
+function NpcService.Tend(_self: any, medic: Model, patient: Model): boolean
+	local helper, hurt = byModel[medic], byModel[patient]
+	return helper ~= nil and hurt ~= nil and Care.Send(world, helper, hurt, os.clock())
+end
+
+function NpcService.Drop(_self: any, model: Model): Model?
+	local npc = byModel[model]
+	return if npc then Arms.Drop(world, npc, nil) else nil
+end
+
+function NpcService.Show(_self: any, model: Model, key: string?)
+	local npc = byModel[model]
+	if npc then
+		Arms.Show(world, npc, key)
+	end
+end
+
+function NpcService.Treatment(_self: any, model: Model, held: string?): string?
+	local npc = byModel[model]
+	return if npc then ArmsData.Treatment(npc.Body, held) else nil
+end
+
+function NpcService.ArmsStats(_self: any): { [string]: number }
+	return Arms.Stats()
 end
 
 return NpcService

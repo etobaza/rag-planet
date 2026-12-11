@@ -4,7 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local EventsConfig = require(ReplicatedStorage.Config.Events)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
-local Store = require(ReplicatedStorage.Config.Store)
+local Prices = require(script.Parent.Parent.Prices)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
@@ -19,7 +19,6 @@ local Panel = require(script.Parent.Parent.Widgets.Panel)
 local create = Vide.create
 
 local tint = ColorSequence.new(Color3.fromRGB(168, 28, 94), Color3.fromRGB(133, 21, 74))
-local robux = utf8.char(0xE002)
 local tierColors: { [string]: Color3 } = {
 	Cheap = Color3.fromRGB(63, 214, 122),
 	Mid = Color3.fromRGB(232, 188, 74),
@@ -49,20 +48,33 @@ local Events: Types.Screen = {
 		local function hidden(event: EventsConfig.Event): boolean
 			return event.Phobia ~= nil and Requests.SettingValue(saved(), event.Phobia) == true
 		end
-		local function status(event: EventsConfig.Event): string
-			if Ladder.Unlimited(Ladder.Perks(passes()), event.Key) then
-				return "Unlimited"
-			end
+		local function held(event: EventsConfig.Event): (number, number)
 			local data = charges()
 			local own = if type(data) == "table" and type(data.Charges) == "table"
 				then data.Charges[event.Key] or 0
 				else 0
-			local any = if type(data) == "table" then data.Any or 0 else 0
-			local free = controller:FreeToday().Key == event.Key
-			if free then
+			return own, if type(data) == "table" then data.Any or 0 else 0
+		end
+		local function status(event: EventsConfig.Event): string
+			if Ladder.Unlimited(Ladder.Perks(passes()), event.Key) then
+				return "Unlimited"
+			end
+			if controller:FreeToday().Key == event.Key then
 				return "Free today"
 			end
+			local own, any = held(event)
 			return `You have {own} + {any} any`
+		end
+		local function ready(event: EventsConfig.Event): boolean
+			local own, any = held(event)
+			return own + any > 0
+				or Ladder.Unlimited(Ladder.Perks(passes()), event.Key)
+				or controller:FreeToday().Key == event.Key
+		end
+		local function offer(event: EventsConfig.Event)
+			if not Requests.Buy("Product", `Event.{event.Key}.1`) then
+				ui:Toast("This purchase isn't available yet.", "Bad")
+			end
 		end
 
 		local tiles: { any } = {
@@ -139,8 +151,7 @@ local Events: Types.Screen = {
 			return Button({
 				Name = `Buy{count}`,
 				Text = function()
-					local product = Store.ProductByName[`Event.{selected().Key}.{count}`]
-					return if product then `x{count} {robux}{product.Robux}` else `x{count}`
+					return `x{count} {Prices.Text("Product", `Event.{selected().Key}.{count}`)}`
 				end,
 				Style = "Robux",
 				Size = UDim2.new(1 / 3, -4, 0, 40),
@@ -222,7 +233,14 @@ local Events: Types.Screen = {
 						Button({
 							Name = "Use",
 							Text = function()
-								return if busy() then "Starting..." else "Start"
+								local event = selected()
+								return if busy()
+									then "Starting..."
+									elseif ready(event) then "Start"
+									else `Start {Prices.Text("Product", `Event.{event.Key}.1`)}`
+							end,
+							Style = function()
+								return if ready(selected()) then "Primary" else "Robux"
 							end,
 							Size = UDim2.new(1, 0, 0, 52),
 							LayoutOrder = 4,
@@ -231,12 +249,23 @@ local Events: Types.Screen = {
 							end,
 							Activated = function()
 								local event = Vide.untrack(selected)
+								local stocked = Vide.untrack(function(): boolean
+									return ready(event)
+								end)
+								if not stocked then
+									offer(event)
+									return
+								end
 								busy(true)
 								task.spawn(function()
 									local result = controller:Request(event.Id)
 									busy(false)
 									local good = result == EventsConfig.Results.Started
 										or result == EventsConfig.Results.Queued
+									if result == EventsConfig.Results.NoCharge then
+										offer(event)
+										return
+									end
 									ui:Toast(
 										resultText[result] or resultText[EventsConfig.Results.Unknown],
 										if good then "Good" else "Bad"
@@ -262,6 +291,24 @@ local Events: Types.Screen = {
 								buy(3),
 								buy(6),
 							},
+						}),
+						Button({
+							Name = "Unlimited",
+							Text = function()
+								return `Unlimited events {Prices.Text("Pass", "UnlimitedEvents")}`
+							end,
+							Style = "Robux",
+							Size = UDim2.new(1, 0, 0, 40),
+							TextSize = Theme.TextSize.Caption,
+							LayoutOrder = 6,
+							Visible = function()
+								return Ladder.Perks(passes()).Events ~= true
+							end,
+							Activated = function()
+								if not Requests.Buy("Pass", "UnlimitedEvents") then
+									ui:Toast("This purchase isn't available yet.", "Bad")
+								end
+							end,
 						}),
 					},
 				}),

@@ -4,10 +4,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Stats = game:GetService("Stats")
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Planet = require(ReplicatedStorage.Config.Planet)
+local Store = require(ReplicatedStorage.Config.Store)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Flight = require(ReplicatedStorage.World.Flight)
 local Geodesy = require(ReplicatedStorage.World.Geodesy)
 local Layout = require(ReplicatedStorage.World.CityLayout)
@@ -73,6 +76,8 @@ local Motion = require(script.Motion)
 local motion = Motion.Create()
 local visual = motion.Visual
 local lastRequest = -1
+local lastOffer = -math.huge
+local offerGap = 3
 
 function FlightController.GetReadout(_self: any): (string, string, string, boolean)
 	return phase(), telemetry(), Flight.Name(destination()), navigation() ~= 0
@@ -158,6 +163,16 @@ function FlightController.Tumble(_self: any)
 end
 
 function FlightController.Shock(_self: any)
+	local player = Players.LocalPlayer
+	local mask = player:GetAttribute("Passes")
+	if type(mask) == "number" and not Ladder.Perks(Ladder.Unmask(mask)).Shockwave then
+		local now = os.clock()
+		if now - lastOffer >= offerGap then
+			lastOffer = now
+			MarketplaceService:PromptGamePassPurchase(player, Store.Setup.Passes.Shockwave)
+		end
+		return
+	end
 	sendAction(Flight.ShockAction)
 end
 
@@ -696,7 +711,7 @@ function FlightController.Start(_self: any)
 		input.Mode = target
 		input.Refresh()
 		cam.CameraType = Enum.CameraType.Custom
-		if hero.Humanoid then
+		if hero.Humanoid and not hero.Humanoid.SeatPart then
 			cam.CameraSubject = hero.Humanoid
 		end
 	end
@@ -849,9 +864,9 @@ function FlightController.Start(_self: any)
 				target = wanted
 			end
 		end
-		local vehicles = controllers.VehicleController
-		if target == "Air" and vehicles and vehicles:IsRiding() then
-			return
+		local humanoid = hero.Humanoid
+		if target == "Air" and humanoid and humanoid.SeatPart then
+			target = "Walk"
 		end
 		if target ~= mode and (hero.Rig or target == "High") then
 			shift(cam, target)
@@ -919,7 +934,8 @@ function FlightController.Start(_self: any)
 		end
 		if mode == "Walk" then
 			Walker.Sprint(hero, ReplicatedStorage.FlightInputs.Boost:GetState() == true)
-			if visual.Altitude < Planet.SeaLevel + 0.8 then
+			local afloat = hero.Humanoid ~= nil and hero.Humanoid.SeatPart ~= nil
+			if visual.Altitude < Planet.SeaLevel + 0.8 and not afloat then
 				FlightController:Switch()
 			end
 			return Vector3.zero, false, false, 0
@@ -1097,7 +1113,7 @@ function FlightController.Start(_self: any)
 		overlook(cam, dt)
 		atmosphere(alt, debris.Murk, clouds(cam.CFrame, east, south, distance, alt, visual.Velocity, dt))
 		sea(eye, alt, dt)
-		harbor(alt)
+		harbor(alt, eye)
 		local splash: Vector3?
 		plunge, splash = ripple(debris, mode ~= "Walk" and wet(east, south), anchor, plunge)
 		local fall = math.abs(visual.Velocity.Y)

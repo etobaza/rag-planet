@@ -2,17 +2,18 @@
 
 local Headlines = require("../src/server/Services/EventService/Headlines")
 
-local line = Headlines.Event("Nuke", "Nuke", 12, "Sam", 0)
+local line = Headlines.Event("Nuke", "Nuke", 12, "Sam", 0, "city")
 assert(string.find(line, "12", 1, true), "a headline names the count")
 assert(line == string.upper(line), "headlines are upper case")
+assert(string.find(line, "FLATTENS CITY", 1, true), "a headline names the place")
 
-local named = Headlines.Event("Unknown", "Meteor Rain", 3, "Ana%1", 0.99)
+local named = Headlines.Event("Unknown", "Meteor Rain", 3, "Ana%1", 0.99, "park")
 assert(
 	string.find(named, "ANA%1", 1, true) or string.find(named, "METEOR RAIN", 1, true),
 	"values are filled literally"
 )
 
-local quiet = Headlines.Event("Tornado", "Tornado", 0, "Sam", 0)
+local quiet = Headlines.Event("Tornado", "Tornado", 0, "Sam", 0, "park")
 assert(not string.find(quiet, "{", 1, true), "every placeholder is filled")
 
 assert(string.find(Headlines.Rescue(8, 8, "Kim", 0), "ALL 8", 1, true), "a full rescue is celebrated")
@@ -28,7 +29,7 @@ assert(#digest <= 140 and not string.find(digest, "{", 1, true), "a digest is sh
 
 for roll = 0, 1, 0.1 do
 	assert(
-		#Headlines.Event("Nuke", "Nuke", 999, string.rep("x", 60), roll) <= 140,
+		#Headlines.Event("Nuke", "Nuke", 999, string.rep("x", 60), roll, "city") <= 140,
 		"headlines stay within the limit"
 	)
 end

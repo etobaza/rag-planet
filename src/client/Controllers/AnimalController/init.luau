@@ -7,6 +7,8 @@ local Animals = require(ReplicatedStorage.Config.Animals)
 local Packets = require(ReplicatedStorage.Packets)
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Cues = require(script.Cues)
+local Expression = require(script.Expression)
+local Gaze = require(script.Gaze)
 local Petting = require(script.Petting)
 local Quad = require(script.Poses.Quad)
 local RexPose = require(script.Poses.Rex)
@@ -15,6 +17,7 @@ local Silk = require(script.Silk)
 local SnakePose = require(script.Poses.Snake)
 local Solve = require(script.Solve)
 local SpiderPose = require(script.Poses.Spider)
+local Startle = require(script.Startle)
 local Types = require(script.Types)
 local Views = require(script.Views)
 local Water = require(script.Poses.Water)
@@ -38,6 +41,7 @@ local lowMode = false
 local session: Petting.Session? = nil
 local petView = Vide.source(nil :: View?)
 local alive = false
+local me: BasePart? = nil
 local teleport = 25
 local glide = 1.15
 local stiffness = 12
@@ -130,6 +134,14 @@ local function sync(view: View, field: string?)
 		local look = anchor:GetAttribute("Look")
 		view.Look = if typeof(look) == "Vector3" then look else nil
 	end
+	if field == nil or field == "Mood" then
+		local mood = anchor:GetAttribute("Mood")
+		view.Extra.Mood = if type(mood) == "string" then mood else nil
+	end
+	if field == nil or field == "Focus" then
+		local focus = anchor:GetAttribute("Focus")
+		Gaze.Focus(view, if typeof(focus) == "Vector3" then focus else nil)
+	end
 end
 
 local function distanceTo(view: View): number
@@ -189,7 +201,17 @@ local function add(anchor: Instance)
 	end
 	build(view)
 	sync(view, nil)
-	for _, field in { "State", "At", "Victim", "Look" } do
+	table.insert(
+		view.Connections,
+		anchor:GetAttributeChangedSignal("ReactAt"):Connect(function()
+			local name = anchor:GetAttribute("React")
+			if type(name) == "string" and view.Shown then
+				Expression.Overlay(view, name, os.clock())
+				Cues.Overlay(controllers, view, name, distanceTo(view))
+			end
+		end)
+	)
+	for _, field in { "State", "At", "Victim", "Look", "Mood", "Focus" } do
 		table.insert(
 			view.Connections,
 			anchor:GetAttributeChangedSignal(field):Connect(function()
@@ -393,10 +415,15 @@ local function step(view: View, dt: number, now: number, camera: Camera, server:
 	if not view.Puppet then
 		view.Elapsed = math.max(0, server - view.At)
 	end
+	view.Extra.PoseDt = posedDt
+	if not view.Puppet then
+		Gaze.Update(view, now, me)
+	end
 	local pose = poses[view.Rig.Kind]
 	if pose then
 		pose(view, posedDt, now)
 	end
+	Expression.Apply(view, now)
 	Solve.Write(view, parts, frames)
 	if view.Rig.Kind == "Spider" then
 		Silk.Update(view, findNpc)
@@ -418,6 +445,8 @@ local function render(dt: number)
 	local step_ = math.min(dt, 0.1)
 	local timeScale = workspace:GetAttribute("TimeScale")
 	local scale = if type(timeScale) == "number" then math.clamp(timeScale, 0, 1) else 1
+	local character = Players.LocalPlayer.Character
+	me = character and character.PrimaryPart
 	for _, view in list do
 		step(view, step_, now, camera, server, scale)
 	end
@@ -448,6 +477,7 @@ local function adopt(model: Instance)
 		local cleanup = view.Extra.Cleanup
 		view.Extra = { Cleanup = cleanup }
 		build(view)
+		sync(view, nil)
 		Views.Fade(view, view.Fade)
 	end
 end
@@ -496,6 +526,9 @@ function AnimalController.Start(_self: any)
 	made.Parent = workspace
 	folder = made
 	table.insert(connections, RunService.PreRender:Connect(render))
+	for _, connection in Startle.Connect(list) do
+		table.insert(connections, connection)
+	end
 	task.spawn(watch)
 	task.spawn(loadModels)
 	data = controllers.DataController

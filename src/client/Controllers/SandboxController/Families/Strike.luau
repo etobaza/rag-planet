@@ -57,6 +57,10 @@ end
 
 function Strike.Act(context: Types.Context, kind: Stance.Kind, side: number?, speed: number?, held: boolean?)
 	context.Act(kind, side, speed, held)
+	local npcs = context.Controllers.NpcController
+	if kind == "Shot" and npcs then
+		npcs:Hear(context.Muzzle())
+	end
 end
 
 function Strike.Sound(
@@ -262,7 +266,7 @@ function Strike.Speed(context: Types.Context, scale: number)
 end
 
 function Strike.Zoom(sight: Sight, tool: Tools.Tool, dt: number)
-	local goal = if sight.Aiming then 1 else 0
+	local goal = if sight.Aiming and tool.Zoom >= 3 then 1 else 0
 	sight.Zoom += (goal - sight.Zoom) * math.min(1, dt * 12)
 	if goal == 0 and sight.Zoom < 0.01 then
 		sight.Zoom = 0
@@ -300,7 +304,9 @@ function Strike.Aimed(
 	local start = eye + aim * along
 	local hit = workspace:Raycast(start, aim * range, params)
 	local folk = context and context.Controllers.CityFolkController
+	local traffic = context and context.Controllers.TrafficController
 	local far = if hit then hit.Distance else range
+	far = if traffic then traffic:Aim(start, aim, far) else far
 	local point = start + aim * (if folk then folk:Aim(start, aim, far) else far)
 	local offset = point - muzzle
 	return if offset.Magnitude > 0.5 then offset.Unit else aim

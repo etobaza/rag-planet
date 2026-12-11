@@ -117,6 +117,7 @@ local landmarks = {
 	{ X = 3, Z = -10, W = 1, D = 2, Land = "LL" },
 	{ X = -4, Z = -48, W = 1, D = 2, Land = "WW" },
 	{ X = 3, Z = 46, W = 1, D = 2, Land = "LW" },
+	{ X = -5, Z = 14, W = 2, D = 1, Land = "LL" },
 }
 
 local function spans(x: number, line: number, seed: number, radius: number): boolean

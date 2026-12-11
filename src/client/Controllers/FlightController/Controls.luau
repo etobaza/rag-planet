@@ -58,7 +58,7 @@ function Controls.Create(
 		shown[prompt] = nil
 	end))
 	trove:Add(actions.Flight.Pressed:Connect(function()
-		if input.Mode == "Walk" and ProximityPromptService.Enabled then
+		if input.Mode ~= "High" and ProximityPromptService.Enabled then
 			local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 			local binding = actions.Flight:FindFirstChild(if gamepad then "Gamepad" else "Keyboard")
 			if binding and binding:IsA("InputBinding") and binding.KeyCode ~= Enum.KeyCode.None then

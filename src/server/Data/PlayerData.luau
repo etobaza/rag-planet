@@ -22,7 +22,7 @@ export type Data = {
 	Milestones: Flags,
 	Cosmetics: { Titles: Flags, Skins: Flags },
 	Daily: { Day: number, Ids: { string }, Progress: { number }, Claimed: { boolean }, Rerolls: number },
-	Calendar: { Days: number, Last: number },
+	Calendar: { Days: number, Last: number, Streak: number },
 	Gifts: { Day: number, Seconds: number, Claimed: { boolean }, Group: boolean },
 	Events: { Charges: Counts, Any: number, FreeDay: number, Starts: number },
 	Stunts: {
@@ -33,7 +33,7 @@ export type Data = {
 		Week: number,
 		WeekFling: number,
 	},
-	Offers: { Once: Flags, StarterEnds: number, ComebackUntil: number },
+	Offers: { Once: Flags, ComebackUnlocked: boolean },
 	Ads: { Day: number, Trials: number, Events: number },
 	Gifting: { Out: { [string]: { To: number, Item: string } }, In: { [string]: number }, Passes: Flags },
 }
@@ -61,7 +61,7 @@ PlayerData.Template = {
 		Claimed = { false, false, false },
 		Rerolls = 0,
 	},
-	Calendar = { Days = 0, Last = 0 },
+	Calendar = { Days = 0, Last = 0, Streak = 0 },
 	Gifts = { Day = 0, Seconds = 0, Claimed = { false, false, false, false, false }, Group = false },
 	Events = { Charges = {}, Any = 0, FreeDay = 0, Starts = 0 },
 	Stunts = {
@@ -72,7 +72,7 @@ PlayerData.Template = {
 		Week = 0,
 		WeekFling = 0,
 	},
-	Offers = { Once = {}, StarterEnds = 0, ComebackUntil = 0 },
+	Offers = { Once = {}, ComebackUnlocked = false },
 	Ads = { Day = 0, Trials = 0, Events = 0 },
 	Gifting = { Out = {}, In = {}, Passes = {} },
 } :: Data
@@ -169,7 +169,7 @@ local checks: { [string]: Check } = {
 		Claimed = list(boolean, 3),
 		Rerolls = natural,
 	}),
-	Calendar = shape({ Days = natural, Last = natural }),
+	Calendar = shape({ Days = natural, Last = natural, Streak = natural }),
 	Gifts = shape({ Day = natural, Seconds = finite, Claimed = list(boolean, 8), Group = boolean }),
 	Events = shape({ Charges = map(natural), Any = natural, FreeDay = natural, Starts = natural }),
 	Stunts = shape({
@@ -180,7 +180,12 @@ local checks: { [string]: Check } = {
 		Week = natural,
 		WeekFling = finite,
 	}),
-	Offers = shape({ Once = flags, StarterEnds = natural, ComebackUntil = natural }),
+	Offers = shape({
+		Once = flags,
+		ComebackUnlocked = boolean,
+		StarterEnds = natural,
+		ComebackUntil = natural,
+	}),
 	Ads = shape({ Day = natural, Trials = natural, Events = natural }),
 	Gifting = shape({
 		Out = map(shape({ To = natural, Item = text })),
@@ -210,6 +215,10 @@ function PlayerData.Migrate(data: any)
 		data.SchemaVersion = 2
 		data.Onboarding = data.Onboarding or { New = false, Step = 0 }
 		data.Tools = data.Tools or { Owned = { Bat = true, Medkit = true } }
+	end
+	local offers = data.Offers
+	if offers and (offers.ComebackUntil or 0) > 0 then
+		offers.ComebackUnlocked = true
 	end
 end
 

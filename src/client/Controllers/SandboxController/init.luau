@@ -25,6 +25,7 @@ local Hand = require(script.Hand)
 local Hints = require(script.Hints)
 local Hotbar = require(script.Hotbar)
 local Posture = require(script.Posture)
+local Sight = require(script.Sight)
 local Swim = require(script.Swim)
 local Types = require(script.Types)
 local Viewmodel = require(script.Viewmodel)
@@ -72,6 +73,7 @@ local freeCam = Vide.source(false)
 local clean = Vide.source(false)
 local sprinting = Vide.source(false)
 local centered = Vide.source(false)
+local sighting = Vide.source(false)
 local reticle = Vide.source("None")
 local tearing = Vide.source(0)
 local walkingNow = Vide.source(false)
@@ -84,6 +86,7 @@ local characterTrove: typeof(Trove.new())? = nil
 local cameraState = Camera.New()
 local aimState = Aim.New()
 local assistState = Assist.New()
+local sightState = Sight.New()
 local freeState = FreeCam.New()
 local postureState = Posture.New()
 local viewState = Viewmodel.New()
@@ -341,26 +344,53 @@ local function pointer()
 	end
 end
 
-aimMode = function()
-	local mode = device()
-	local first = (cameraState.FirstPerson or zoomedIn) and not cameraState.ForceThird
-	local held = locked and not blocked and not freed
-	local fixed = held or mode ~= "Keys" or (first and not freed)
-	if cameraState.Locked and not held then
-		Camera.Unlock()
-	end
-	aimState.Centered, aimState.Touch = fixed, mode == "Touch"
-	cameraState.Centered, cameraState.Locked = fixed, held
-	centered(fixed)
-	face()
-	pointer()
-end
-
 local function riding(): boolean
 	local vehicles = controllers.VehicleController
 	local character = avatarState.Character
 	return (character ~= nil and character:GetAttribute("RocketRiding") == true)
 		or (vehicles ~= nil and vehicles:IsRiding())
+end
+
+local function sights(): Tools.Tool?
+	local tool = current()
+	local able = aiming
+		and walking
+		and Sight.Fits(tool)
+		and not (blocked or freed or freeState.Active or avatarState.Ragdolled or riding())
+	return if able then tool else nil
+end
+
+local function raise(tool: Tools.Tool?)
+	if not tool then
+		Sight.Lower(sightState)
+	elseif not sightState.On then
+		local goal: Vector3? = nil
+		if not aimState.Centered then
+			local origin, direction = Aim.Ray(aimState)
+			goal = origin + direction * math.max(aimState.FocusDistance, Camera.Zoom() + Sight.SwingAhead)
+		end
+		Sight.Raise(sightState, tool, goal, os.clock())
+	end
+	cameraState.Sighted = tool ~= nil
+	cameraState.MagnifyGoal = if tool and tool.Zoom < 3 then tool.Zoom else 1
+	sighting(tool ~= nil)
+end
+
+aimMode = function()
+	local mode = device()
+	local first = (cameraState.FirstPerson or zoomedIn) and not cameraState.ForceThird
+	local tool = sights()
+	local held = (locked or (tool ~= nil and mode == "Keys")) and not blocked and not freed
+	local fixed = held or mode ~= "Keys" or (first and not freed)
+	if cameraState.Locked and not held then
+		Camera.Unlock()
+	end
+	raise(tool)
+	aimState.Centered, aimState.Touch = fixed, mode == "Touch"
+	cameraState.Centered, cameraState.Locked = fixed, held
+	centered(fixed)
+	face()
+	pointer()
 end
 
 local function assist(dt: number, now: number): boolean
@@ -405,7 +435,14 @@ local function step(dt: number)
 		FreeCam.Step(freeState, dt, avatarState.Humanoid)
 		Assist.Idle(assistState)
 	else
+		local camera = workspace.CurrentCamera
+		if camera then
+			Sight.Step(sightState, camera, cameraState.Offset, math.min(dt, 0.1), now)
+		end
 		assisted = assist(dt, now)
+		if camera then
+			Sight.Mark(sightState, camera)
+		end
 		Camera.Step(cameraState, dt, now)
 	end
 	local equipped, tool = family()
@@ -485,7 +522,7 @@ local function equip(nextSlot: number)
 		new.Equip(context, tool)
 	end
 	Aim.Refresh(aimState)
-	face()
+	aimMode()
 	refreshHint()
 	sound("UI", "Equip", nil)
 end
@@ -567,10 +604,8 @@ local function setWalking(on: boolean)
 			Avatar.Up(avatarState, true)
 		end
 		inputs.Enabled = false
-		if locked then
-			locked = false
-			Camera.Unlock()
-		end
+		locked = false
+		aimMode()
 		if boost:GetState() == true then
 			boost:Fire(false)
 		end
@@ -613,7 +648,7 @@ local function alt(down: boolean)
 	if active and tool and active.Alt then
 		active.Alt(context, tool, down)
 	end
-	face()
+	aimMode()
 end
 
 release = function()
@@ -942,7 +977,7 @@ local function adopt(character: Model)
 			Hand.Drop(handState, aimState)
 			Avatar.Limp(avatarState, false)
 		end
-		wake()
+		aimMode()
 	end))
 	own:Add(humanoid.StateChanged:Connect(swimming))
 	own:Add(character:GetAttributeChangedSignal("PlaygroundWaterSurface"):Connect(swimming))
@@ -1140,7 +1175,7 @@ local function pose(dt: number)
 	if mine and walking and not rocketRiding() then
 		local direction = Aim.Focus(aimState, Posture.Chest(mine), mine.Root.CFrame.LookVector, os.clock())
 		local tool = current()
-		Posture.Aim(mine, direction, aiming and tool ~= nil and tool.Family ~= "Melee" and tool.Zoom >= 3)
+		Posture.Aim(mine, direction, sightState.On and tool ~= nil and tool.Family ~= "Throw")
 		local part = handState.Part
 		Posture.Reach(mine, if part then part.Position else nil)
 		local now = os.clock()
@@ -1334,6 +1369,14 @@ function SandboxController.GetReticle(_self: any): string
 	return reticle()
 end
 
+function SandboxController.CanSight(_self: any): boolean
+	return Sight.Fits(Tools.Get(loadout()[slot()] or 0))
+end
+
+function SandboxController.IsSighted(_self: any): boolean
+	return sighting()
+end
+
 function SandboxController.IsCentered(_self: any): boolean
 	return centered()
 end
@@ -1478,8 +1521,7 @@ end
 function SandboxController.RefreshRiding(_self: any)
 	local vehicles = controllers.VehicleController
 	Camera.Ride(cameraState, vehicles ~= nil and vehicles:IsDriving())
-	wake()
-	pointer()
+	aimMode()
 	refreshHint()
 end
 

@@ -6,6 +6,7 @@ local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Arms = require(script.Parent.Arms)
 local Brain = require(script.Parent.Brain)
 local Move = require(script.Parent.Move)
 local Speech = require(script.Parent.Speech)
@@ -115,7 +116,10 @@ local function armed(npc: Npc): boolean
 end
 
 local function pickMove(npc: Npc, target: Npc?): string
-	if armed(npc) then
+	local bare = Arms.Move(npc)
+	if bare and random:NextNumber() < 0.5 then
+		return bare
+	elseif armed(npc) then
 		return if random:NextNumber() < 0.6 then "Hook" else "Haymaker"
 	end
 	local total = 0
@@ -429,6 +433,9 @@ local function rival(world: World, npc: Npc): Npc?
 end
 
 function Fight.Step(world: World, npc: Npc, now: number): boolean
+	if Arms.Think(world, npc, now) then
+		return true
+	end
 	local angry = npc.AngryAt ~= nil and now < npc.AngryUntil and now >= npc.Swing
 	local held = (reactions[npc.State] or npc.State == "GetUp") and now < npc.Until
 	if angry and npc.State ~= "Fight" and not held then
@@ -452,6 +459,9 @@ function Fight.Step(world: World, npc: Npc, now: number): boolean
 			return true
 		end
 		world.Set(npc, "Look", (npc.AngryAt :: Player).UserId)
+		if Arms.Fight(world, npc, Arms.Player(world, npc.AngryAt :: Player, root), now) then
+			return true
+		end
 		if chase(world, npc, root.Position, NpcConfig.PunchReach * npc.Scale, now) and now >= npc.StepAt then
 			local name = pickMove(npc, nil)
 			local spec = NpcConfig.Moves[name]
@@ -488,6 +498,9 @@ function Fight.Step(world: World, npc: Npc, now: number): boolean
 			return true
 		end
 		world.Set(npc, "Look", -target.Id)
+		if Arms.Fight(world, npc, Arms.Npc(target), now) then
+			return true
+		end
 		local reach = NpcConfig.PunchReach * math.max(1, npc.Scale)
 		if chase(world, npc, target.Rig.Root.Position, reach, now) and now >= npc.StepAt then
 			npc.StepAt = now + NpcConfig.PunchGap * (if npc.Scale >= NpcConfig.Giant then 1.6 else 1)
@@ -595,5 +608,10 @@ function Fight.Zombie(world: World, npc: Npc, now: number)
 	Brain.Pose(world, npc, if legs == "Crawl" or legs == "Worm" then "ZombieCrawl" else nil)
 	Move.To(npc, spot :: Vector3, NpcConfig.ZombieSpeed, now)
 end
+
+Arms.Hooks.Shove = shovePlayer
+Arms.Hooks.Grudge = Fight.Grudge
+Arms.Hooks.Defended = defended
+Arms.Hooks.Provoke = Fight.Provoke
 
 return Fight

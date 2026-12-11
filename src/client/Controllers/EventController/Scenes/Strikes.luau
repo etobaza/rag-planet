@@ -144,6 +144,7 @@ local FireStorm: Types.Handler = {
 			return rock(scene, 2.2, Color3.fromRGB(255, 120, 40), false)
 		end, function(drop)
 			Stage.Impact(drop.Point, 1.2, "Blast/Fireball", true)
+			Stage.Sweep(scene, drop.Point, tune.BlastRadius, 30)
 		end)
 		local patches: { [number]: BasePart } = scene.Store.Patches
 		for _, drop in scene.Store.Drops :: { Drop } do
@@ -294,6 +295,7 @@ local Lightning: Types.Handler = {
 					Kit.Play("Event/Thunder", ground, 1)
 				end)
 				chain(ground, tune.ChainReach + tune.Reach, tune.Chain + 1)
+				Stage.Sweep(scene, ground, tune.Reach * 1.5, 22)
 			end
 		end
 	end,
@@ -479,7 +481,7 @@ local function nukeWarning(scene: Scene, t: number)
 		if not warning then
 			local made =
 				Stage.Disc(scene, tune.CoreRadius * 2, Color3.fromRGB(255, 60, 50), Enum.Material.Neon)
-			made.CFrame = Stage.Flat(scene.Store.Zero, 0.1)
+			made.CFrame = Stage.Flat(scene.Store.Zero, Stage.Lift(scene, 0.1))
 			scene.Store.Warning = made
 			scene.Store.Siren = Kit.Loop("Event/SirenLoop", nil, 0.9)
 			warning = made
@@ -536,6 +538,9 @@ local function nukeWave(scene: Scene, t: number, previous: number)
 	local zero: Vector3 = scene.Store.Zero
 	if radius > 0 and radius < reach then
 		ring(scene, radius, segments, 10 + 18 * (1 - radius / reach))
+		if Stage.Every(scene, "SweepAt", t, 0.25) then
+			Stage.Sweep(scene, zero, radius, 90)
+		end
 		for _, part in segments do
 			part.Transparency = 0.5 + 0.5 * (radius / reach)
 		end

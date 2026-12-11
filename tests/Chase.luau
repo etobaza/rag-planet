@@ -34,6 +34,16 @@ if late > 0 or not held then
 	fail("a car at the end of its path must hold the brake")
 end
 
+local hold = require("../src/shared/Config/Vehicles").Handling.Brakes.Hold
+local rolling, _, slide = Chase.Steer(straight, 598, lane, -598, 0, -1, hold + 20, 90, tuning)
+if rolling ~= -1 or slide then
+	fail("a car still rolling at the end of its path brakes on the pedal, not the handbrake")
+end
+local backing, _, backSlide = Chase.Steer(straight, 598, lane, -598, 0, -1, -(hold + 20), 90, tuning)
+if backing ~= 1 or backSlide then
+	fail("a car rolling backwards at the end of its path brakes with forward throttle")
+end
+
 local near = Chase.Pace(straight, 560, 0, -1, 0, 90, tuning)
 if near >= 90 or near > math.sqrt(2 * tuning.Brake * 40) + 0.01 then
 	fail(`the pace near the end must allow stopping in time ({near})`)

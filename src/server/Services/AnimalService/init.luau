@@ -12,6 +12,7 @@ local ModelLibrary = require(script.Parent.Parent.Utils.ModelLibrary)
 local Act = require(script.Act)
 local Hold = require(script.Hold)
 local Pens = require(script.Pens)
+local Senses = require(script.Senses)
 local Strike = require(script.Strike)
 local Types = require(script.Types)
 
@@ -333,6 +334,10 @@ local function refreshPrey()
 				for _, animal in pen.Animals do
 					animal.Skip[prey.Model] = nil
 				end
+				if pen.Awake then
+					local loud = math.clamp(prey.Velocity.Magnitude / 40, 0.4, 1.2)
+					Senses.Push("Land", prey.Position, loud, prey.Torso, nil)
+				end
 			end
 			if now then
 				inside[prey.Model] = true
@@ -458,7 +463,7 @@ local function think(animal: Animal, dt: number)
 			brain.Release(context, animal, false)
 		end
 	end
-	local ok, problem = pcall(brain.Think, context, animal, dt)
+	local ok, problem = pcall(Senses.Think :: any, animal, brain, dt)
 	if ok then
 		animal.Errors = 0
 	else
@@ -469,6 +474,7 @@ local function think(animal: Animal, dt: number)
 		if animal.Errors >= 3 then
 			animal.Errors = 0
 			animal.Resets += 1
+			animal.Data.React = nil
 			Hold.Release(context, animal, nil)
 			animal.Position = animal.Pen.Home
 			if animal.Resets >= 5 then
@@ -527,12 +533,17 @@ local function step(dt: number)
 		phobiaAt = context.Now + Animals.PhobiaEvery
 		phobias()
 	end
+	if anyAwake then
+		Senses.Step()
+	end
+	Senses.Muted = true
 	for _, animal in context.Animals do
 		if animal.Pen.Awake or animal.Hold or animal.Data.Free then
 			think(animal, elapsed)
 			commit(animal)
 		end
 	end
+	Senses.Muted = false
 	if #moveParts > 0 then
 		workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)
 		table.clear(moveParts)
@@ -561,6 +572,7 @@ local function command(player: Player, anchor: Instance, key: number, target: In
 	context.Now = os.clock()
 	local commands = Animals.Commands
 	if animal.Spec.Pet then
+		animal.Data.Bond = player
 		brains[animal.Kind].Command(context, animal, player, key)
 		return
 	end
@@ -627,11 +639,15 @@ function AnimalService.Start(_self: any)
 	context.Ray.FilterDescendantsInstances = { context.Folder, Folders.Get("Npcs") }
 	table.insert(connections, RunService.Heartbeat:Connect(step))
 	table.insert(signals, Packets.AnimalCommand.OnServerEvent:Connect(command))
+	for _, connection in Senses.Start(context) do
+		table.insert(signals, connection)
+	end
 	table.insert(
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
 			commandLimit:Remove(player)
 			Strike.Forget(context, player)
+			Senses.Forget(player)
 		end)
 	)
 	local playground = context.Services.PlaygroundService
@@ -710,6 +726,18 @@ end
 
 function AnimalService.Holding(_self: any, model: Model): boolean
 	return context.Held[model] ~= nil
+end
+
+function AnimalService.Sense(
+	_self: any,
+	kind: string,
+	position: Vector3,
+	loudness: number?,
+	source: Instance?
+)
+	if typeof(position) == "Vector3" then
+		Senses.Push(kind, position, loudness or 1, source, nil)
+	end
 end
 
 return AnimalService

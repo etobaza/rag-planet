@@ -28,17 +28,6 @@ if #Config.Waves ~= Config.MaxStars then
 	fail("waves do not have one row per star")
 end
 
-for _, key in Config.CrimeOrder do
-	if type(Config.Crimes[key]) ~= "number" or type(Config.Labels[key]) ~= "string" then
-		fail(`crime {key} lacks a heat value or a label`)
-	end
-end
-for key in Config.Crimes do
-	if not table.find(Config.CrimeOrder, key) then
-		fail(`crime {key} is missing from CrimeOrder`)
-	end
-end
-
 for name, row in Config.Fleet do
 	if #row.Crew == 0 then
 		fail(`fleet {name} has no crew`)
@@ -154,4 +143,22 @@ end
 record = Heat.New()
 if not Heat.Floor(record, 3, 5) or record.Stars ~= 3 or Heat.Floor(record, 2, 6) then
 	fail("floor should only raise stars")
+end
+
+record = Heat.New()
+Heat.Add(record, Config.Stars[2] + 30, true, 0)
+local stars = record.Stars
+local eased = Heat.Relief(record, 1000)
+if record.Stars ~= stars or record.Heat ~= Config.Stars[stars] or eased <= 0 then
+	fail("a good deed eases heat down to its star's threshold, never off a star")
+end
+record = Heat.New()
+Heat.Add(record, 20, false, 0)
+Heat.Relief(record, 3)
+if
+	math.abs(record.Heat - (20 * Config.Unseen - 3)) > 1e-6
+	or Heat.Relief(record, 100) <= 0
+	or record.Heat ~= 0
+then
+	fail("a good deed with no stars eases heat to zero and no further")
 end

@@ -143,6 +143,8 @@ local Packets = {
 		Packet.NumberU16,
 		Packet.NumberU8
 	),
+	TrafficBlast = Packet("TrafficBlast", Packet.Vector3F32, Packet.NumberF32, Packet.Boolean8),
+	TrafficShell = Packet("TrafficShell", Packet.Vector3F32),
 	TrafficHit = Packet("TrafficHit", Packet.NumberU16, Packet.Instance, Packet.NumberF32),
 	TrafficPark = Packet("TrafficPark", Packet.NumberS8, Packet.NumberS8, Packet.NumberU16):Response(
 		Packet.Boolean8
@@ -151,6 +153,9 @@ local Packets = {
 	LawNotice = Packet("LawNotice", Packet.NumberU8, Packet.NumberU8, Packet.NumberU8),
 	LawRocket = Packet("LawRocket", Packet.Vector3F32, Packet.Vector3F32, Packet.NumberF32),
 	LawCover = Packet("LawCover", Packet.Instance, Packet.Vector3F32),
+	BoatTake = Packet("BoatTake", Packet.NumberS8, Packet.NumberS8, Packet.NumberU8):Response(
+		Packet.Boolean8
+	),
 }
 
 return Packets

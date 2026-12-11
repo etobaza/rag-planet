@@ -6,6 +6,7 @@ local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
 local Cue = require(script.Parent.Parent.Cue)
 local Theme = require(script.Parent.Parent.Theme)
 local Icon = require(script.Parent.Icon)
+local Shine = require(script.Parent.Shine)
 
 local create = Vide.create
 
@@ -21,7 +22,11 @@ export type Props = {
 	Selected: (() -> boolean)?,
 	Visible: (boolean | () -> boolean)?,
 	Color: (Color3 | () -> Color3)?,
+	Promo: (() -> boolean)?,
 }
+
+local promoCycle = 6
+local promoWindow = 0.17
 
 local function Tile(props: Props): GuiObject
 	local state = Vide.source(Enum.GuiState.Idle)
@@ -43,6 +48,26 @@ local function Tile(props: Props): GuiObject
 	end
 	local function badge(): string?
 		return if props.Badge then props.Badge() else nil
+	end
+	local promo = props.Promo
+	local phase, phaseTween = VideRipple.useTween(0, { duration = promoCycle, easing = "linear" })
+	if promo then
+		Vide.effect(function()
+			local running = promo()
+			phaseTween:configure({ duration = promoCycle, repeats = if running then math.huge else 1 })
+			phaseTween:setPosition(0)
+			phaseTween:setGoal(if running then 1 else 0)
+		end)
+	end
+	local function stirred(): boolean
+		return promo ~= nil and not selected()
+	end
+	local function burst(): number
+		local at = if promo then phase() / promoWindow else 1
+		return if at < 1 then at else 0
+	end
+	local function glow(): number
+		return math.sin(burst() * math.pi)
 	end
 	return create("TextButton")({
 		Name = props.Name or "Tile",
@@ -75,15 +100,40 @@ local function Tile(props: Props): GuiObject
 				[1] = {
 					create("UIScale")({ Scale = scale }),
 					create("UICorner")({ CornerRadius = UDim.new(0, Theme.Radius.Medium) }),
+					create("UIStroke")({
+						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+						Color = Theme.Colors.Gold,
+						Thickness = Theme.StrokeThickness,
+						Enabled = stirred,
+						Transparency = function()
+							return 1 - glow()
+						end,
+					}),
+					if promo
+						then Shine({
+							Phase = phase,
+							Radius = Theme.Radius.Medium,
+							Sweep = promoWindow,
+							Visible = stirred,
+						})
+						else nil,
 					Icon({
 						Icon = props.Icon,
 						AnchorPoint = Vector2.new(0.5, 0),
-						Position = UDim2.fromScale(0.5, 0.1),
+						Position = function()
+							return UDim2.fromScale(0.5, 0.1 - 0.07 * math.sin(burst() * math.pi))
+						end,
+						Rotation = function()
+							local at = burst()
+							return math.sin(at * math.pi * 4) * 16 * (1 - at)
+						end,
 						Size = UDim2.fromScale(0.5, 0.5),
 						SizeConstraint = Enum.SizeConstraint.RelativeYY,
 						Color = function()
 							if selected() then
 								return Theme.Colors.SelectedText
+							elseif promo then
+								return Theme.Colors.Text:Lerp(Theme.Colors.Gold, glow())
 							end
 							local color = props.Color
 							return if type(color) == "function" then color() else color or Theme.Colors.Text

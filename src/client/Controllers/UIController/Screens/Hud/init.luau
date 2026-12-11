@@ -21,14 +21,6 @@ local Hud: Types.Screen = {
 	Render = function(context: Types.Context): GuiObject
 		local state = State.New(context)
 		local marks = Badges(context)
-		Vide.effect(function()
-			local tool = state.Tool()
-			if not (tool and tool.Key == "Talk" and state.Walking()) then
-				task.defer(function()
-					state.Ui:Close("Talk")
-				end)
-			end
-		end)
 		local function touch(): boolean
 			return state.Device() == "Touch"
 		end

@@ -76,7 +76,7 @@ for _, key in Lines.Keys do
 		assert(#line > 0 and #line <= 60, `{key} line "{line}" is 1 to 60 characters`)
 		assert(not unique[line], `{key} line "{line}" is not repeated`)
 		assert(
-			not string.find((string.gsub(line, "{name}", "")), "[{}]"),
+			not string.find((string.gsub(string.gsub(line, "{name}", ""), "{you}", "")), "[{}]"),
 			`{key} line "{line}" has no stray braces`
 		)
 		unique[line] = true

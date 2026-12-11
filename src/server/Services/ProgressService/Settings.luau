@@ -1,7 +1,9 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Arms = require(ReplicatedStorage.Sandbox.Arms)
 local Progress = require(ReplicatedStorage.Config.Progress)
+local Loadout = require(script.Parent.Loadout)
 local Types = require(script.Parent.Types)
 
 type Context = Types.Context
@@ -76,6 +78,12 @@ function Settings.Clean(
 	elseif
 		(setting.Name == "Title" or setting.Name == "DummySkin")
 		and not owned(context, player, setting.Name, clamped)
+	then
+		return nil
+	elseif
+		setting.Name == "ArmedWith"
+		and clamped > Arms.ToolOffset
+		and not Loadout.Owns(context, player, clamped - Arms.ToolOffset)
 	then
 		return nil
 	end

@@ -9,6 +9,7 @@ local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
+local Dents = require(script.Parent.Dents)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
@@ -16,7 +17,8 @@ type Context = Types.Context
 
 local Impacts = {}
 
-Impacts.Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7 })
+Impacts.Cue =
+	table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7, Deck = 8 })
 
 local knock = Vehicles.Knock
 local dodge = Vehicles.Dodge
@@ -63,7 +65,10 @@ end
 function Impacts.Sample(vehicle: Vehicle): number
 	local velocity = vehicle.Chassis.AssemblyLinearVelocity
 	local change = (velocity - vehicle.Velocity).Magnitude
+	local spin = vehicle.Chassis.AssemblyAngularVelocity
 	vehicle.Velocity = velocity
+	vehicle.Twist = spin - vehicle.Spin
+	vehicle.Spin = spin
 	vehicle.Position = vehicle.Chassis.Position
 	return change
 end
@@ -187,6 +192,7 @@ function Impacts.Ram(context: Context, vehicle: Vehicle, now: number)
 			continue
 		end
 		vehicle.Contacts[model] = now
+		Dents.Ram(context, vehicle, root.Position, impact)
 		local launch = direction * impact * knock.Launch + Vector3.yAxis * impact * knock.Lift
 		if player then
 			hitPlayer(player, kind, launch)

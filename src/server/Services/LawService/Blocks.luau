@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config.Law)
 local Gear = require(script.Parent.Gear)
@@ -16,7 +17,8 @@ type Block = {
 	Outer: number,
 	Until: number,
 	Props: { Model },
-	Last: Vector3?,
+	Last: { [Player]: Vector3 },
+	Popped: { [Model]: boolean },
 }
 
 local Blocks = {}
@@ -34,12 +36,21 @@ local function lift(index: number)
 	end
 end
 
+local function solid(prop: Model)
+	for _, part in prop:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide, part.CanQuery = true, true
+		end
+	end
+end
+
 function Blocks.Try(context: Context, wanted: Types.Wanted, now: number)
 	local player, at = wanted.Player, wanted.At
 	local drift = wanted.Velocity * flat
 	if
 		not at
 		or wanted.Mode ~= 1
+		or wanted.Sea
 		or wanted.Heat.Stars < rule.Stars
 		or drift.Magnitude < rule.Speed
 		or now < (readyAt[player] or 0)
@@ -82,6 +93,7 @@ function Blocks.Try(context: Context, wanted: Types.Wanted, now: number)
 			local spot = line + across * side * (inner + (index - 0.5) * width)
 			local prop = Gear.Prop("SpikeStrip", CFrame.lookAlong(spot, along), context.Folder)
 			if prop then
+				solid(prop)
 				table.insert(props, prop)
 			end
 		end
@@ -95,8 +107,30 @@ function Blocks.Try(context: Context, wanted: Types.Wanted, now: number)
 		Outer = inner + count * width,
 		Until = now + rule.Seconds,
 		Props = props,
-		Last = nil,
+		Last = {},
+		Popped = {},
 	})
+end
+
+local function cross(context: Context, block: Block, player: Player): boolean
+	local vehicles = context.Services.VehicleService
+	local model = vehicles:Occupied(player)
+	local before = block.Last[player]
+	local at = if model then model:GetPivot().Position else nil
+	block.Last[player] = at
+	if not model or not at or not before then
+		return false
+	end
+	local a, b = (before - block.At):Dot(block.Along), (at - block.At):Dot(block.Along)
+	if (a < 0) == (b < 0) then
+		return false
+	end
+	local side = math.abs((before:Lerp(at, a / (a - b)) - block.At):Dot(block.Across))
+	if side > block.Inner - rule.Slack and side < block.Outer + rule.Slack and not block.Popped[model] then
+		block.Popped[model] = true
+		vehicles:Puncture(model, rule.Tyres)
+	end
+	return true
 end
 
 function Blocks.Step(context: Context, now: number)
@@ -108,24 +142,11 @@ function Blocks.Step(context: Context, now: number)
 			lift(index)
 			continue
 		end
-		local before = block.Last
-		block.Last = at
-		if not before or wanted.Mode ~= 1 then
-			continue
-		end
-		local a, b = (before - block.At):Dot(block.Along), (at - block.At):Dot(block.Along)
-		if a >= 0 or b < 0 then
-			continue
-		end
-		local cross = math.abs((before:Lerp(at, a / (a - b)) - block.At):Dot(block.Across))
-		if cross > block.Inner - rule.Slack and cross < block.Outer + rule.Slack then
-			local vehicles = context.Services.VehicleService
-			local model = vehicles:Occupied(block.Owner)
-			if model then
-				vehicles:Puncture(model, rule.Tyres)
+		for _, player in Players:GetPlayers() do
+			if cross(context, block, player) and player == block.Owner then
+				block.Until = math.min(block.Until, now + rule.Linger)
 			end
 		end
-		block.Until = math.min(block.Until, now + rule.Linger)
 	end
 end
 

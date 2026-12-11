@@ -241,8 +241,12 @@ function Avatar.Unbind(state: State)
 	end
 	state.PoseTrack = nil
 	state.Character, state.Humanoid, state.Root, state.Rig, state.Animator = nil, nil, nil, nil, nil
+	local down = state.Ragdolled
 	state.Ragdolled, state.Wanted = false, nil
 	table.clear(state.Tracks)
+	if down then
+		state.Hooks.Up()
+	end
 end
 
 local function send(state: State, on: boolean)

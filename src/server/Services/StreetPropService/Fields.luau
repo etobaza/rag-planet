@@ -9,6 +9,7 @@ local Knock = require(StarterPlayer.StarterPlayerScripts.Controllers.FlightContr
 
 export type Field = Knock.Field
 export type Visit = (field: Field, index: number) -> ()
+export type Accept = (field: Field, index: number) -> boolean
 
 local Fields = { Stored = 0 }
 local s, cell, limit = Planet.SurfaceScale, Planet.Cell, Planet.CityRadius
@@ -90,7 +91,12 @@ function Fields.Sweep(from: Vector3, to: Vector3, half: number, visit: Visit)
 	end
 end
 
-function Fields.Ray(origin: Vector3, direction: Vector3, range: number): (Field?, number, number)
+function Fields.Ray(
+	origin: Vector3,
+	direction: Vector3,
+	range: number,
+	accept: Accept
+): (Field?, number, number)
 	local base = Planet.RenderHeight
 	local ox, oy, oz = origin.X / s, (origin.Y - base) / s, origin.Z / s
 	local dx, dy, dz = direction.X * range / s, direction.Y * range / s, direction.Z * range / s
@@ -101,7 +107,7 @@ function Fields.Ray(origin: Vector3, direction: Vector3, range: number): (Field?
 		for z = z0, z1 do
 			local field = Fields.Get(x, z)
 			if field then
-				local index, enter = Knock.Ray(field, ox - x * cell, oy, oz - z * cell, dx, dy, dz)
+				local index, enter = Knock.Ray(field, ox - x * cell, oy, oz - z * cell, dx, dy, dz, accept)
 				if index and enter < nearest then
 					best, found, nearest = field, index, enter
 				end

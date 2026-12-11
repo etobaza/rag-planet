@@ -68,6 +68,8 @@ local function eligible(context: Context, player: Player): Vector3?
 	return root.Position
 end
 
+Scenes.Eligible = eligible
+
 local function room(context: Context, seats: number): boolean
 	local _, waiting = Motor.Count(context, nil)
 	return Squad.Count(context, nil) + waiting + seats <= Config.UnitLimit

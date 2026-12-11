@@ -228,7 +228,8 @@ function Knock.Ray(
 	oz: number,
 	dx: number,
 	dy: number,
-	dz: number
+	dz: number,
+	accept: ((field: Field, index: number) -> boolean)?
 ): (number?, number)
 	local boxes, tall, spots = field.Boxes, field.Tall, field.Spots
 	local best: number?, nearest = nil, 1
@@ -238,7 +239,7 @@ function Knock.Ray(
 		local c, d = slab(oz, dz, boxes[at + 1], boxes[at + 3])
 		local e, f = slab(oy, dy, spots[index * 5 - 3], tall[index])
 		local enter = math.max(a, c, e, 0)
-		if enter <= math.min(b, d, f, nearest) then
+		if enter <= math.min(b, d, f, nearest) and (not accept or accept(field, index)) then
 			best, nearest = index, enter
 		end
 	end

@@ -129,7 +129,7 @@
      3.485,
      20.52
     ],
-    "Triangles": 1212
+    "Triangles": 2642
    },
    {
     "Center": [
@@ -159,7 +159,7 @@
      3.94,
      4.168
     ],
-    "Triangles": 110
+    "Triangles": 426
    },
    {
     "Center": [
@@ -174,7 +174,7 @@
      3.94,
      4.168
     ],
-    "Triangles": 110
+    "Triangles": 426
    },
    {
     "Center": [
@@ -189,7 +189,7 @@
      3.4,
      3.701
     ],
-    "Triangles": 72
+    "Triangles": 314
    },
    {
     "Center": [
@@ -204,7 +204,7 @@
      3.4,
      3.701
     ],
-    "Triangles": 72
+    "Triangles": 314
    },
    {
     "Center": [
@@ -219,7 +219,7 @@
      3.188,
      13.85
     ],
-    "Triangles": 844
+    "Triangles": 2100
    },
    {
     "Center": [
@@ -414,7 +414,7 @@
      1.17,
      6.35
     ],
-    "Triangles": 84
+    "Triangles": 416
    },
    {
     "Center": [
@@ -459,7 +459,7 @@
      0.63,
      0.57
     ],
-    "Triangles": 124
+    "Triangles": 252
    },
    {
     "Center": [
@@ -504,7 +504,7 @@
      0.63,
      0.57
     ],
-    "Triangles": 124
+    "Triangles": 252
    },
    {
     "Center": [
@@ -572,7 +572,7 @@
    7.81,
    21.62
   ],
-  "Triangles": 5986
+  "Triangles": 10376
  },
  "ArmyHelmet": {
   "Fit": {
@@ -775,7 +775,7 @@
      3.925,
      20.515
     ],
-    "Triangles": 1192
+    "Triangles": 2924
    },
    {
     "Center": [
@@ -805,7 +805,7 @@
      4.04,
      4.796
     ],
-    "Triangles": 110
+    "Triangles": 442
    },
    {
     "Center": [
@@ -820,7 +820,7 @@
      4.04,
      4.796
     ],
-    "Triangles": 110
+    "Triangles": 442
    },
    {
     "Center": [
@@ -835,7 +835,7 @@
      2.32,
      4.8
     ],
-    "Triangles": 488
+    "Triangles": 1160
    },
    {
     "Center": [
@@ -940,7 +940,7 @@
      1.27,
      6.3
     ],
-    "Triangles": 84
+    "Triangles": 456
    },
    {
     "Center": [
@@ -985,7 +985,7 @@
      0.765,
      1.055
     ],
-    "Triangles": 148
+    "Triangles": 276
    },
    {
     "Center": [
@@ -1030,7 +1030,7 @@
      0.6,
      0.5
     ],
-    "Triangles": 124
+    "Triangles": 252
    },
    {
     "Center": [
@@ -1045,7 +1045,7 @@
      1.2,
      0.3
     ],
-    "Triangles": 116
+    "Triangles": 188
    },
    {
     "Center": [
@@ -1098,7 +1098,7 @@
    9.86,
    21.85
   ],
-  "Triangles": 5458
+  "Triangles": 9226
  },
  "Balaclava": {
   "Fit": {
@@ -1627,7 +1627,7 @@
      3.235,
      19.095
     ],
-    "Triangles": 1138
+    "Triangles": 2104
    },
    {
     "Center": [
@@ -1657,7 +1657,7 @@
      3.639,
      4.238
     ],
-    "Triangles": 110
+    "Triangles": 312
    },
    {
     "Center": [
@@ -1672,7 +1672,7 @@
      3.639,
      4.238
     ],
-    "Triangles": 110
+    "Triangles": 312
    },
    {
     "Center": [
@@ -1687,7 +1687,7 @@
      3.09,
      3.289
     ],
-    "Triangles": 78
+    "Triangles": 280
    },
    {
     "Center": [
@@ -1702,7 +1702,7 @@
      3.09,
      3.289
     ],
-    "Triangles": 78
+    "Triangles": 280
    },
    {
     "Center": [
@@ -1717,7 +1717,7 @@
      2.782,
      8.72
     ],
-    "Triangles": 488
+    "Triangles": 1176
    },
    {
     "Center": [
@@ -1882,7 +1882,7 @@
      1.23,
      6.03
     ],
-    "Triangles": 84
+    "Triangles": 364
    },
    {
     "Center": [
@@ -1927,7 +1927,7 @@
      2.4,
      1.045
     ],
-    "Triangles": 326
+    "Triangles": 588
    },
    {
     "Center": [
@@ -1972,7 +1972,7 @@
      0.63,
      0.57
     ],
-    "Triangles": 124
+    "Triangles": 252
    },
    {
     "Center": [
@@ -2040,7 +2040,7 @@
    7.1,
    20.33
   ],
-  "Triangles": 5764
+  "Triangles": 8896
  },
  "Cuffs": {
   "Fit": {
@@ -2870,7 +2870,7 @@
      7.635,
      21.615
     ],
-    "Triangles": 1450
+    "Triangles": 4258
    },
    {
     "Center": [
@@ -2930,7 +2930,7 @@
      4.59,
      4.1
     ],
-    "Triangles": 96
+    "Triangles": 330
    },
    {
     "Center": [
@@ -2945,7 +2945,7 @@
      4.59,
      4.1
     ],
-    "Triangles": 96
+    "Triangles": 330
    },
    {
     "Center": [
@@ -2960,7 +2960,7 @@
      3.92,
      5.423
     ],
-    "Triangles": 568
+    "Triangles": 1250
    },
    {
     "Center": [
@@ -3065,7 +3065,7 @@
      1.27,
      5.4
     ],
-    "Triangles": 84
+    "Triangles": 374
    },
    {
     "Center": [
@@ -3110,7 +3110,7 @@
      2.965,
      0.905
     ],
-    "Triangles": 244
+    "Triangles": 444
    },
    {
     "Center": [
@@ -3155,7 +3155,7 @@
      0.63,
      0.57
     ],
-    "Triangles": 124
+    "Triangles": 252
    },
    {
     "Center": [
@@ -3170,7 +3170,7 @@
      6.34,
      0.38
     ],
-    "Triangles": 132
+    "Triangles": 392
    },
    {
     "Center": [
@@ -3185,7 +3185,7 @@
      6.34,
      0.38
     ],
-    "Triangles": 132
+    "Triangles": 392
    },
    {
     "Center": [
@@ -3253,7 +3253,7 @@
    10.05,
    22.75
   ],
-  "Triangles": 5758
+  "Triangles": 10854
  },
  "Vest": {
   "Fit": {

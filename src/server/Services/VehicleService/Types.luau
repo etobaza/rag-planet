@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Crumple = require(ReplicatedStorage.Sandbox.Crumple)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Lanes = require(script.Parent.Lanes)
 
@@ -82,6 +83,10 @@ export type Vehicle = {
 	Eased: number,
 	Npcs: { [Model]: Occupant },
 	Velocity: Vector3,
+	Spin: Vector3,
+	Twist: Vector3,
+	Dents: { Crumple.Dent },
+	DentsDue: boolean,
 	Position: Vector3,
 	Checked: Vector3,
 	Moving: boolean,

@@ -1,20 +1,26 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Talk = require(ReplicatedStorage.Sandbox.Talk)
+local Arms = require(script.Parent.Arms)
 local Brain = require(script.Parent.Brain)
 local Care = require(script.Parent.Care)
 local Fight = require(script.Parent.Fight)
 local Memory = require(script.Parent.Memory)
 local Move = require(script.Parent.Move)
+local Recall = require(script.Parent.Recall)
+local Senses = require(script.Parent.Senses)
 local Speech = require(script.Parent.Speech)
 local Types = require(script.Parent.Types)
 
 type Npc = Types.Npc
 type World = Types.World
+
+local tune = NpcConfig.Minds
 
 local Orders = {}
 local random = Random.new()
@@ -29,8 +35,17 @@ local obedience: { [string]: number } = {
 	Showoff = 0.62,
 	Dreamer = 0.55,
 }
-local risky: { [string]: number } =
-	{ Fight = 0.25, FightMe = 0.3, PlayDead = 0.1, Lie = 0.1, Jump = 0.05, Hide = 0.05 }
+local risky: { [string]: number } = {
+	Fight = 0.25,
+	FightMe = 0.3,
+	PlayDead = 0.1,
+	Lie = 0.1,
+	Jump = 0.05,
+	Hide = 0.05,
+	Arm = 0.2,
+	Duel = 0.25,
+	Guard = 0.1,
+}
 local legOrders: { [string]: boolean } = {
 	Follow = true,
 	Come = true,
@@ -47,6 +62,7 @@ local legOrders: { [string]: boolean } = {
 	StandOn = true,
 	GetIn = true,
 	Hug = true,
+	Guard = true,
 }
 local armOrders: { [string]: boolean } = {
 	Wave = true,
@@ -64,6 +80,9 @@ local armOrders: { [string]: boolean } = {
 	Fight = true,
 	FightMe = true,
 	Crawl = true,
+	Drop = true,
+	Arm = true,
+	Duel = true,
 }
 local poses: { [string]: { any } } = {
 	Dance = { "Dance", 8, "Dancing" },
@@ -137,16 +156,15 @@ local function able(npc: Npc, order: string): boolean
 	if armOrders[order] and Body.Arms(npc.Body) == 0 then
 		return false
 	end
-	return order ~= "StandOn"
-		and order ~= "GetIn"
-		and order ~= "PickUp"
-		and order ~= "Drop"
-		and order ~= "Swim"
+	return order ~= "StandOn" and order ~= "GetIn" and order ~= "Swim"
 end
 
-local function obeys(npc: Npc, player: Player, order: string, intent: Talk.Intent): boolean
+local function obeys(npc: Npc, player: Player, order: string, intent: Talk.Intent, bearing: string): boolean
 	local entry = Memory.Get(npc, player)
+	local mood = Recall.Mood(entry, os.clock(), tune)
 	local chance = obedience[npc.Traits.Persona] or 0.5
+	chance += tune.Bearings[bearing].Obey * 0.3
+	chance += if mood == "Grudge" then -0.4 elseif mood == "Afraid" then 0.2 else 0
 	chance += entry.Trust * 0.5 + npc.Fear / 100 * 0.4 - npc.Anger / 100 * 0.5
 	chance += (if entry.Friend then 0.35 else 0) + (if intent.Polite then 0.1 else 0) - (if intent.Rude
 		then 0.15
@@ -344,7 +362,10 @@ local actions: { [string]: (World, Npc, Player, number, number) -> string? } = {
 		Brain.Enter(world, npc, "Help", "Help", now, nil, nil)
 		return "Obey"
 	end,
-	Bring = function(world, npc, _player, now)
+	Bring = function(world, npc, player, now)
+		if Arms.Return(world, npc, player) then
+			return "ArmsDrop"
+		end
 		local patient = nearestPatient(world, npc)
 		if not patient then
 			return "Confused"
@@ -433,6 +454,31 @@ local actions: { [string]: (World, Npc, Player, number, number) -> string? } = {
 		end
 		return "Shrug"
 	end,
+	PickUp = function(world, npc, player, now)
+		return Arms.Receive(world, npc, player, now)
+	end,
+	Drop = function(world, npc)
+		return if Arms.Drop(world, npc, nil) then "ArmsDrop" else "Shrug"
+	end,
+	Arm = function(world, npc, player, now)
+		local reply = Arms.Receive(world, npc, player, now)
+		local other = rival(world, npc)
+		if reply == "ArmsTake" and other then
+			Fight.Grudge(world, npc, other, now)
+			return "Brave"
+		end
+		return reply
+	end,
+	Guard = function(world, npc, player, now)
+		return if Arms.Guard(world, npc, player, now) then "ArmsGuard" else "Shrug"
+	end,
+	Duel = function(world, npc, _player, now)
+		local other = rival(world, npc)
+		if not other or not Arms.Engage(world, npc, other, nil, "Duel", now) then
+			return "Shrug"
+		end
+		return "Brave"
+	end,
 }
 
 local function perform(world: World, npc: Npc, player: Player, order: string, now: number): string
@@ -460,7 +506,8 @@ local function order(
 	player: Player,
 	name: string,
 	intent: Talk.Intent,
-	now: number
+	now: number,
+	bearing: string
 ): string
 	local entry = Memory.Get(npc, player)
 	local chosen: string = if name == "Again" then entry.Order else name
@@ -471,35 +518,57 @@ local function order(
 	if not able(npc, name) then
 		return "Cant"
 	end
-	if not obeys(npc, player, name, intent) then
+	if not obeys(npc, player, name, intent, bearing) then
 		npc.Pride = math.min(1, npc.Pride + 0.1)
 		return if npc.Fear > 40 or npc.Traits.Persona == "Nervous" then "RefuseScared" else "Refuse"
 	end
 	entry.Order = name
 	npc.OrderBy = player
 	Memory.Talked(npc, player, 0.03)
-	return perform(world, npc, player, name, now)
+	local reply = perform(world, npc, player, name, now)
+	return if bearing == "Gunpoint" then "Stammer" else reply
 end
 
-local function social(npc: Npc, player: Player, name: string): string
+local function greeting(npc: Npc, player: Player, now: number): string?
+	local mood = Memory.Mood(npc, player, now)
+	if mood == "Friend" or mood == "Warm" then
+		return "GreetName"
+	elseif mood == "Regular" then
+		return "Regular"
+	elseif mood == "Grudge" or mood == "Afraid" then
+		return "Resent"
+	end
+	return nil
+end
+
+local function social(world: World, npc: Npc, player: Player, name: string, now: number): string
 	local entry = Memory.Get(npc, player)
 	if name == "Sorry" then
-		local forgive = entry.Score > -2 and npc.Traits.Persona ~= "Grump"
+		local forgive = entry.Score >= tune.ApologyFloor * 3 and npc.Traits.Persona ~= "Grump"
+		Memory.Deed(world, npc, player, "Apology", 1, now)
 		if forgive then
-			entry.Score = math.min(3, entry.Score + 1)
 			npc.Anger = 0
 		end
 		return if forgive then "Forgive" else "Unforgiving"
 	elseif name == "Insult" then
 		npc.Anger = math.min(100, npc.Anger + 30)
 		Memory.Talked(npc, player, -0.15)
+		Memory.Deed(world, npc, player, "Rude", 1, now)
 	elseif name == "Threat" then
 		npc.Fear = math.min(100, npc.Fear + 40)
 		Memory.Talked(npc, player, -0.2)
+		Memory.Deed(world, npc, player, "Threat", 1, now)
 	elseif name == "Compliment" or name == "Thanks" or name == "Love" then
 		Memory.Talked(npc, player, 0.1)
+		Memory.Deed(world, npc, player, "Nice", 1, now)
 	elseif name == "Hug" and Memory.Wary(npc, player) then
 		return "NotFriends"
+	elseif name == "Hello" then
+		local greet = greeting(npc, player, now)
+		Memory.Talked(npc, player, 0.02)
+		if greet then
+			return greet
+		end
 	else
 		Memory.Talked(npc, player, 0.02)
 	end
@@ -512,49 +581,161 @@ local function social(npc: Npc, player: Player, name: string): string
 	return socials[name] or "Confused"
 end
 
-local function question(world: World, npc: Npc, player: Player, name: string, now: number): string
+local function present(id: number?): Player?
+	local player = if id then Players:GetPlayerByUserId(id) else nil
+	return if player and player.Character then player else nil
+end
+
+local function question(npc: Npc, player: Player, name: string, now: number): (string, number?, Player?)
+	if name == "Remember" then
+		local key, index = Recall.Answer(npc.Memory[player.UserId], now, tune)
+		Memory.Talked(npc, player, 0.02)
+		return key, index, nil
+	end
 	local entry = Memory.Get(npc, player)
 	Memory.Talked(npc, player, 0.02)
 	if name == "HowAreYou" or name == "AreYouOkay" then
-		return if Body.Trouble(npc.Body) > 0 or npc.Body.Pain > 25 then "FeelingBad" else "Feeling"
+		local mood = Recall.Mood(entry, now, tune)
+		if name == "HowAreYou" and (mood == "Grudge" or mood == "Afraid") then
+			return "Resent", nil, nil
+		end
+		return if Body.Trouble(npc.Body) > 0 or npc.Body.Pain > 25 then "FeelingBad" else "Feeling", nil, nil
+	elseif name == "Saw" then
+		local id, doing = Recall.Sighting(npc.Memory, now, tune)
+		if not id then
+			return "SawNothing", nil, nil
+		elseif id == player.UserId then
+			local _, index = Recall.Index(doing, tune)
+			return if npc.Fear > 30 then "Lie" else "RecallSaw", index, nil
+		end
+		local culprit = present(id)
+		return if culprit then "Tattle" else "WhatHappened", nil, culprit
 	elseif name == "WhatHappened" or name == "WhoHurt" then
+		local naming = name == "WhoHurt"
 		local hurter = npc.LastHurtBy
 		local recent = hurter and now - npc.HitAt < NpcConfig.LieWindow
 		if recent and hurter == player and (npc.Fear > 30 or entry.Friend) then
-			return "Lie"
+			return "Lie", nil, nil
 		end
-		if hurter and recent then
-			world.Set(npc, "Look", hurter.UserId)
+		if recent and hurter == player and naming then
+			return "Accuse", nil, nil
 		end
-		return "WhatHappened"
+		local culprit = if recent and hurter then present(hurter.UserId) else nil
+		if culprit and naming then
+			return "Tattle", nil, culprit
+		end
+		return "WhatHappened", nil, culprit
 	elseif name == "Friends" then
-		return if entry.Friend then "Friends" else "NotFriends"
+		return if entry.Friend then "Friends" else "NotFriends", nil, nil
 	elseif name == "Scared" then
-		return if npc.Fear > 30 then "Yes" else "No"
+		return if npc.Fear > 30 then "Yes" else "No", nil, nil
 	end
-	return questions[name] or "Confused"
+	return questions[name] or "Confused", nil, nil
 end
 
-function Orders.Answer(world: World, npc: Npc, player: Player, intent: Talk.Intent, now: number): string?
+local function bearingOf(player: Player): string
+	local tool = Memory.Held(player)
+	return Senses.Bearing(if tool then tool.Family else nil, tune)
+end
+
+local function bear(world: World, npc: Npc, player: Player, bearing: string, now: number)
+	local effect = tune.Bearings[bearing]
+	npc.Fear = math.clamp(npc.Fear + effect.Fear * 100, 0, 100)
+	Memory.Talked(npc, player, effect.Trust)
+	if bearing == "Gunpoint" then
+		Memory.Deed(world, npc, player, "Threat", 0.5, now)
+	end
+end
+
+local function toned(npc: Npc, kind: number, reply: string, bearing: string): string
+	if kind == Talk.Kinds.Order then
+		return reply
+	elseif bearing == "Gunpoint" then
+		return if kind == Talk.Kinds.Social then "Stammer" else reply
+	elseif kind ~= Talk.Kinds.Social then
+		return reply
+	elseif bearing == "Medic" and Body.Trouble(npc.Body) > 0 then
+		return "TrustTool"
+	elseif bearing == "Wary" and reply ~= "Insulted" and reply ~= "Threatened" then
+		return "WaryTool"
+	end
+	return reply
+end
+
+function Orders.Answer(
+	world: World,
+	npc: Npc,
+	player: Player,
+	intent: Talk.Intent,
+	now: number,
+	bearing: string?
+): (string?, number?, Player?)
 	if npc.Zombie or not npc.Body.Alive or not npc.Body.Conscious then
-		return nil
+		return nil, nil, nil
 	end
 	local name = Talk.Name(intent)
 	local kind = intent.Kind
+	local held = bearing or "Plain"
 	if kind == Talk.Kinds.Order then
 		if busy(npc) then
-			return "Busy"
+			return "Busy", nil, nil
 		end
-		return order(world, npc, player, name, intent, now)
+		return order(world, npc, player, name, intent, now, held), nil, nil
 	elseif kind == Talk.Kinds.Social then
-		return social(npc, player, name)
+		return toned(npc, kind, social(world, npc, player, name, now), held), nil, nil
 	elseif kind == Talk.Kinds.Question then
-		return question(world, npc, player, name, now)
+		local key, index, look = question(npc, player, name, now)
+		return toned(npc, kind, key, held), index, look
 	end
-	return "Confused"
+	return "Confused", nil, nil
+end
+
+local calm: { [string]: boolean } = {
+	Idle = true,
+	Wander = true,
+	Emote = true,
+	Look = true,
+	Wave = true,
+	Visit = true,
+	View = true,
+	Observe = true,
+	Spectate = true,
+	Gather = true,
+	Investigate = true,
+	Stay = true,
+}
+
+local function attend(world: World, npc: Npc, player: Player, bearing: string, now: number)
+	if npc.Zombie or not npc.Body.Conscious then
+		return
+	end
+	npc.Listener = player
+	world.Set(npc, "Look", player.UserId)
+	if calm[npc.State] and not busy(npc) then
+		emote(world, npc, if bearing == "Gunpoint" then "HandsUp" else "", tune.ListenSeconds, now, function()
+			local at = viewerRoot(player)
+			return if at and npc.Listener == player then at.Position else nil
+		end)
+	end
+	if bearing == "Gunpoint" then
+		Speech.Say(world, npc, "Stammer", now, true)
+		return
+	end
+	local greet = greeting(npc, player, now)
+	if greet then
+		Speech.Say(world, npc, greet, now, true)
+	else
+		Speech.Emoji(world, npc, "Curious", now, Lines.Icon.Question)
+	end
 end
 
 function Orders.Talk(world: World, npc: Npc, player: Player, intent: Talk.Intent, now: number)
+	local bearing = bearingOf(player)
+	if intent.Kind == Talk.Kinds.Unknown and intent.Words == 0 then
+		bear(world, npc, player, bearing, now)
+		attend(world, npc, player, bearing, now)
+		return
+	end
 	local speakers = { npc }
 	if intent.Group then
 		for _, other in world.Near(npc.Rig.Root.Position, 40, nearby) do
@@ -564,14 +745,16 @@ function Orders.Talk(world: World, npc: Npc, player: Player, intent: Talk.Intent
 		end
 	end
 	local delay = NpcConfig.ReplyDelay[1] + NpcConfig.ReplyDelay[2] * intent.Words
+	bear(world, npc, player, bearing, now)
 	for index, speaker in speakers do
-		local reply = Orders.Answer(world, speaker, player, intent, now)
+		local reply, line, look = Orders.Answer(world, speaker, player, intent, now, bearing)
 		if reply and index <= NpcConfig.Speakers then
 			local wait = delay + (index - 1) * NpcConfig.ReplyDelay[3]
+			local lookAt = look or player
 			task.delay(wait, function()
 				if speaker.Rig.Model.Parent then
-					world.Set(speaker, "Look", player.UserId)
-					Speech.Say(world, speaker, reply, os.clock(), true)
+					world.Set(speaker, "Look", lookAt.UserId)
+					Speech.Say(world, speaker, reply, os.clock(), true, nil, nil, line)
 				end
 			end)
 		end

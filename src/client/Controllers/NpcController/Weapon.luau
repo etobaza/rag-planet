@@ -19,6 +19,7 @@ local function build(npc: Npc, key: string, hand: BasePart): Model?
 	local model = ToolArt.Held(key, tool.Grip)
 	model:ScaleTo(Sandbox.HeldScale * npc.Scale)
 	model.Name = "Weapon"
+	model:SetAttribute("Key", key)
 	local handle = model.PrimaryPart :: BasePart
 	local mount = hand:FindFirstChild("RightGripAttachment")
 	local grip = handle:FindFirstChild("Grip")
@@ -47,10 +48,12 @@ function Weapon.Refresh(npc: Npc)
 		and hand ~= nil
 		and hand.Parent == npc.Model
 		and string.sub(npc.Limbs, 4, 4) ~= "x"
+	local held = npc.Weapon
+	if held and (not armed or held:GetAttribute("Key") ~= key) then
+		Weapon.Clear(npc)
+	end
 	if armed and hand and not npc.Weapon then
 		npc.Weapon = build(npc, key :: string, hand)
-	elseif not armed and npc.Weapon then
-		Weapon.Clear(npc)
 	end
 end
 

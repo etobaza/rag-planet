@@ -2,12 +2,18 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Vide = require(ReplicatedStorage.Packages.Vide)
+local Arms = require(ReplicatedStorage.Sandbox.Arms)
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Shapes = require(ReplicatedStorage.Sandbox.Shapes)
+local Tools = require(ReplicatedStorage.Sandbox.Tools)
+local Icons = require(script.Parent.Parent.Icons)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Button = require(script.Parent.Parent.Widgets.Button)
 local Label = require(script.Parent.Parent.Widgets.Label)
 local Modal = require(script.Parent.Parent.Widgets.Modal)
@@ -28,6 +34,16 @@ local skinNames = { "None" }
 for _, skin in Progress.Skins do
 	table.insert(skinNames, skin.Name)
 end
+local armedNames = { "Clubs", "Any of mine" }
+local armedIcons = { "Armed", "Dice" }
+for index, name in Arms.FamilyNames do
+	table.insert(armedNames, name)
+	table.insert(armedIcons, Arms.FamilyIcons[index])
+end
+for _, tool in Tools.List do
+	table.insert(armedNames, tool.Name)
+	table.insert(armedIcons, if Icons.Has(tool.Key) then tool.Key else "Armed")
+end
 
 local mine: { { any } } = {
 	{
@@ -45,6 +61,7 @@ local mine: { { any } } = {
 	{ "DummySkin", "Skin", skinNames },
 	{ "OutfitColor", "Outfit" },
 	{ "Armed", "Some are armed" },
+	{ "ArmedWith", "Armed with", armedNames, armedIcons },
 	{ "Bystanders", "Bystanders react" },
 	{ "CantDie", "Can't die" },
 	{ "Graves", "Bury the dead" },
@@ -165,6 +182,23 @@ local Dummies: Types.Screen = {
 			local flags = owned()
 			return value == 0 or (skin ~= nil and type(flags) == "table" and flags[skin.Key] == true)
 		end
+		local tools = context.Data({ "Tools", "Owned" })
+		local passes = UsePasses()
+		local function armable(value: number): boolean
+			if value <= Arms.ToolOffset then
+				return true
+			end
+			local tool = Tools.Get(value - Arms.ToolOffset)
+			local row = tool and Arms.Row(tool.Key)
+			if not tool or not row or row.Use == "Bare" then
+				return false
+			end
+			local flags = tools()
+			return GameConfig.UnlockAll
+				or (type(flags) == "table" and flags[tool.Key] == true)
+				or Ladder.PassTool(passes(), tool.Key, tool.Family)
+				or (Progress.Unlocks[tool.Key] == 0 and Progress.RobuxOnly[tool.Key] == nil)
+		end
 		local function look(): Look
 			local values = saved()
 			local outfit = Requests.SettingValue(values, "OutfitColor")
@@ -204,7 +238,10 @@ local Dummies: Types.Screen = {
 						then Progress.OutfitSwatches
 						elseif key == "GooColor" then Progress.GooSwatches
 						else nil,
-					Allowed = if key == "DummySkin" then hasSkin else nil,
+					Allowed = if key == "DummySkin"
+						then hasSkin
+						elseif key == "ArmedWith" then armable
+						else nil,
 					Locked = if key == "DummySkin"
 						then function()
 							for index in Progress.Skins do

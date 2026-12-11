@@ -9,6 +9,7 @@ local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Crash = require(script.Parent.Crash)
+local Dents = require(script.Parent.Dents)
 local Impacts = require(script.Parent.Impacts)
 local Loose = require(script.Parent.Loose)
 local Parts = require(script.Parent.Parts)
@@ -201,6 +202,7 @@ function Wreck.Repair(vehicle: Vehicle)
 	end
 	Loose.Righten(vehicle)
 	table.clear(vehicle.Contacts)
+	Dents.Clear(vehicle)
 end
 
 return Wreck

@@ -26,6 +26,7 @@ type Options = {
 	Every: number?,
 	Busy: number?,
 	Call: string?,
+	Sweep: number?,
 	Action: ((scene: Scene, member: Member, beat: number, position: Vector3) -> ())?,
 	Lift: ((frame: EventPlan.Frame, index: number, t: number, position: Vector3) -> number)?,
 }
@@ -74,7 +75,8 @@ local function drive(scene: Scene, options: Options, t: number, previous: number
 		member.Last = position
 		if t >= member.CheckAt then
 			member.CheckAt = t + 0.2
-			if Stage.Nearest(position + facing * reach * 0.6, reach + 1) then
+			local near = Stage.Nearest(position + facing * reach * 0.6, reach + 1)
+			if near or (options.Sweep and Stage.Sweep(scene, position, reach + 1, options.Sweep)) then
 				member.Lunge = 1
 			end
 		end
@@ -162,6 +164,9 @@ local Bees: Types.Handler = {
 			if bees then
 				Figures.Pose(bees, CFrame.new(position - up), 0, 0)
 			end
+			if t > tune.From and t < tune.To and Stage.Every(scene, "Sweep" .. index, t, tune.Every) then
+				Stage.Sweep(scene, position, tune.Reach, 8)
+			end
 		end
 		if Seeded.Crossed(previous, t, tune.From) then
 			Kit.Burst("Debris", scene.Store.Hive.Position, 8)
@@ -196,6 +201,10 @@ local herd: Types.Handler = {
 			)
 		end
 		local front = 250 - scene.Def.Tune.Speed * t
+		if Stage.Every(scene, "SweepAt", t, 0.3) then
+			local width = scene.Def.Tune.Spread / 2 * EventPlan.Narrow(frame)
+			Stage.Sweep(scene, EventPlan.Point(frame, front + 12, 0), width, 40)
+		end
 		local along = (Kit.Camera() - frame.Center):Dot(frame.Forward)
 		local gap = math.abs(along - front - 40)
 		if gap < 90 then
@@ -262,6 +271,9 @@ local Snakes: Types.Handler = {
 			local at = Stage.Ground(EventPlan.Slither(frame, index, t)) + up * 0.3
 			local ahead = Stage.Ground(EventPlan.Slither(frame, index, t + 0.12)) + up * 0.3
 			local look = if (ahead - at).Magnitude > 0.05 then ahead else at + frame.Forward
+			if Stage.Every(scene, "Sweep" .. index, t, 0.5) then
+				Stage.Sweep(scene, at, scene.Def.Tune.Reach + 1, 8)
+			end
 			Figures.Pose(figure, CFrame.lookAt(at, look), 0, 0)
 			if index <= 3 and math.floor(t / 3 + index * 0.3) ~= math.floor(previous / 3 + index * 0.3) then
 				Kit.Play("Event/SnakeHiss", Stage.Ground(EventPlan.Slither(frame, index, t)), 0.8)
@@ -334,6 +346,7 @@ local function trexStep(scene: Scene, t: number, previous: number)
 		Kit.ShakeAt(position, 0.35, 300)
 		Kit.Burst("Dust", position + up, 6, nil, 2)
 		Kit.Play("Event/RexStep", position, 1)
+		Stage.Sweep(scene, position, 16, 25)
 	end
 	for _, at in acts.Roar do
 		if Seeded.Crossed(previous, t, at) then
@@ -345,6 +358,12 @@ local function trexStep(scene: Scene, t: number, previous: number)
 	for _, at in acts.Chomp do
 		if Seeded.Crossed(previous, t, at + 0.4) then
 			Kit.Play("Event/RexChomp", position + facing * 14 + up * 10, 1)
+			Stage.Sweep(scene, position + facing * 14, 10, 45)
+		end
+	end
+	for _, at in acts.Tail do
+		if Seeded.Crossed(previous, t, at + 0.7) then
+			Stage.Sweep(scene, position, tune.TailRadius, 50)
 		end
 	end
 	for _, at in acts.Stomp do
@@ -372,6 +391,7 @@ return {
 		Every = 4,
 		Busy = 0.6,
 		Call = "Animal/DogBark",
+		Sweep = 16,
 	}),
 	BearAttack = pack({
 		Figure = "Bear",
@@ -380,6 +400,7 @@ return {
 		Every = 7,
 		Busy = 1.4,
 		Call = "Animal/BearRoar",
+		Sweep = 30,
 	}),
 	GorillaRampage = pack({
 		Figure = "Gorilla",
@@ -388,9 +409,13 @@ return {
 		Every = 6,
 		Busy = 1.6,
 		Call = "Animal/GorillaBeat",
+		Sweep = 34,
 		Action = pound,
 	}),
-	CrocRaid = pack({ Figure = "Croc", Locate = EventPlan.Lurk, Stride = 0.7, Lift = sink }, pools),
+	CrocRaid = pack(
+		{ Figure = "Croc", Locate = EventPlan.Lurk, Stride = 0.7, Sweep = 14, Lift = sink },
+		pools
+	),
 	SnakeNest = Snakes,
 	SpiderNest = pack({
 		Figure = "Spider",
@@ -399,6 +424,7 @@ return {
 		Every = 5,
 		Busy = 0.6,
 		Call = "Animal/SpiderHiss",
+		Sweep = 12,
 	}, web),
 	TRex = { Start = trexStart, Step = trexStep },
 } :: { [string]: Types.Handler }

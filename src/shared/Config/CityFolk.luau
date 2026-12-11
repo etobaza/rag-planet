@@ -84,7 +84,7 @@ return table.freeze({
 	RamTick = 1 / 30,
 	BlastSeconds = 1.5,
 	BlastFolk = 4,
-	BlastKept = 16,
+	BlastKept = 32,
 	BlastFling = 55,
 	ShockFling = 90,
 	Fallers = table.freeze({ 5, 10, 16 }),

@@ -311,6 +311,10 @@ function GadgetService.Unsign(_self: any, model: Model)
 	Crowd.Unsign(context, model)
 end
 
+function GadgetService.Float(_self: any, part: BasePart, point: Vector3)
+	Balloons.Hit(context, nil, Tools.ByKey.Balloon, part, point, Vector3.yAxis)
+end
+
 function GadgetService.Init(_self: any, registry: { [string]: any })
 	context.Services = registry
 	for key in handlers do

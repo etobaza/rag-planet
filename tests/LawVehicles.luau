@@ -26,6 +26,12 @@ local listed: { [string]: boolean } = {}
 for _, kind in Vehicles.Law do
 	listed[kind] = true
 	local row, entry = Vehicles.Rows[kind], Kit[kind]
+	if row and row.Hull then
+		if row.Name ~= kind or row.Library ~= "Boats" or #row.Wheels > 0 or #row.Seats < 2 then
+			fail(`{kind} is a hull and needs a wheel-less Boats row with a helm and crew seats`)
+		end
+		continue
+	end
 	if not row or row.Name ~= kind or row.Library ~= "Law" then
 		fail(`{kind} needs a row from the Law library`)
 	end
@@ -85,9 +91,18 @@ end
 
 for name, fleet in Law.Fleet do
 	local row = Vehicles.Rows[fleet.Model]
-	if not listed[fleet.Model] or not row then
-		fail(`fleet {name} uses {fleet.Model}, which is not a law vehicle`)
+	if not listed[fleet.Model] or not row or row.Hull then
+		fail(`fleet {name} uses {fleet.Model}, which is not a law road vehicle`)
 	elseif #fleet.Crew < 1 or #fleet.Crew > #row.Seats then
 		fail(`fleet {name} seats {#fleet.Crew} in a {fleet.Model} with {#row.Seats} seats`)
+	end
+end
+
+for name, fleet in Law.Marine.Fleet do
+	local row = Vehicles.Rows[fleet.Model]
+	if not listed[fleet.Model] or not row or not row.Hull then
+		fail(`boat fleet {name} uses {fleet.Model}, which is not a law boat`)
+	elseif #fleet.Crew < 1 or #fleet.Crew > #row.Seats then
+		fail(`boat fleet {name} seats {#fleet.Crew} in a {fleet.Model} with {#row.Seats} seats`)
 	end
 end

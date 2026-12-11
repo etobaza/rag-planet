@@ -39,6 +39,7 @@ Client gore, effects and sound playback for the [Ragdoll sandbox](Sandbox.md): p
 - Goo is never red: `SetColor` rejects red, brown and wine hues; gore off turns goo grey and fluids clear and replaces gibs with a puff.
 - The camera owner listens to `FxController.Jolted(trauma, fov)` for blast shake and punch.
 - `Wire.Shake` is a camera shake: amount is trauma × 100, attenuated from the camera by `GoreRules.Rumble`, and played through `Jolted`.
+- `Wire.Cue` plays sound `Cues.Arms[amount]` at its position; servers name it with `Wire.Cues` (armed dummies' reload, pin, charge beep, detonator, chainsaw, lasso, blink, megaphone, dropped-tool clatter).
 
 ## Common changes
 

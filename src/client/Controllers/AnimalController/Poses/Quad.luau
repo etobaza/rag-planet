@@ -1,5 +1,6 @@
 --!strict
 
+local Expression = require(script.Parent.Parent.Expression)
 local Gait = require(script.Parent.Parent.Gait)
 local Types = require(script.Parent.Parent.Types)
 
@@ -157,6 +158,48 @@ local function cat(view: View, t: number, targets: Targets)
 	end
 end
 
+local function sense(view: View, t: number, targets: Targets, rig: string)
+	local state = view.State
+	if state == "Alert" then
+		targets.Nod, targets.Wag = 0.25, 0.05
+	elseif state == "Startle" then
+		targets.Hop, targets.Lean = Gait.Window(t, 0, 0.5) * 0.7, -0.15
+	elseif state == "Cower" or state == "Whine" then
+		targets.Low, targets.Nod, targets.Lie, targets.Wag = 0.7, -0.35, 0.25, 0
+	elseif state == "Howl" then
+		targets.Sit, targets.Nod, targets.Jaw = 1, 0.95, 0.55 + math.sin(t * 3) * 0.1
+	elseif state == "Stalk" then
+		targets.Low, targets.Nod, targets.Wag = 0.35, -0.15, 0.05
+	elseif state == "Beg" then
+		targets.Sit, targets.Rear = 1, if rig == "Bear" then 0.55 else 0.2
+		targets.Nod = 0.35 + Gait.Pulse(t, 1.2, 0.4) * 0.15
+	elseif state == "Stand" then
+		targets.Rear, targets.Nod = 1, 0.3 + math.sin(t * 5) * 0.06
+	elseif state == "Sniff" and rig ~= "Dog" and rig ~= "Cat" then
+		targets.Nod, targets.Turn = -0.5, math.sin(t * 2.2) * 0.4
+	elseif state == "Arch" then
+		targets.Hop, targets.Lean, targets.Jaw, targets.Wag = 0.25, -0.12, 0.7, 0
+	elseif state == "Nudge" then
+		targets.Nod, targets.Lean, targets.Wag = -0.35 + Gait.Pulse(t, 0.8, 0.4) * 0.35, 0.12, 0.7
+	elseif state == "Retreat" then
+		targets.Low, targets.Wag = 0.2, 0
+	end
+	local overlay, weight = Expression.Active(view, os.clock())
+	if overlay == "Growl" then
+		targets.Jaw, targets.Low = math.max(targets.Jaw, 0.55 * weight), targets.Low + 0.2 * weight
+	elseif overlay == "Snort" then
+		targets.Nod -= 0.3 * weight
+	elseif overlay == "Hop" then
+		targets.Hop += 0.6 * weight
+	end
+	local mood: string? = view.Extra.Mood
+	if mood == "Playful" then
+		targets.Wag = math.max(targets.Wag, 0.85)
+	elseif mood == "Afraid" or mood == "Startled" then
+		targets.Wag, targets.Low = math.min(targets.Wag, 0.05), targets.Low + 0.1
+	end
+end
+
 local function gorilla(view: View, t: number, targets: Targets)
 	local state = view.State
 	if state == "Sit" then
@@ -232,6 +275,7 @@ local function targetsFor(view: View, t: number): Targets
 	else
 		dog(view, t, targets)
 	end
+	sense(view, t, targets, rig)
 	return targets
 end
 
@@ -288,7 +332,7 @@ function Quad.Pose(view: View, dt: number, _now: number)
 	local swing = (0.38 + gallop * 0.32) * moving
 	local fl, fr, bl, br = legNames(view)
 	local frontHeight = view.Rig.Joints[view.Rig.Index[fl]].Y
-	local breathe = math.sin(os.clock() * (if view.State == "Sleep" then 1.6 else 2.6)) * 0.012
+	local breathe = Expression.Breath(view, dt, if view.State == "Sleep" then 1.6 else 2.6) * 0.012
 	local bob = math.abs(math.sin(phase)) * 0.05 * frontHeight * moving * (1 + gallop)
 	local rearAngle = rear * (if rigKind == "Gorilla" then 1.15 else 1.05)
 	local sitAngle = sit * (if rigKind == "Gorilla" then 0.9 else 0.55)
@@ -329,12 +373,18 @@ function Quad.Pose(view: View, dt: number, _now: number)
 	local nod = Gait.Get(view, "Nod") + math.sin(phase * 2) * 0.05 * moving
 	local turn = Gait.Get(view, "Turn") + Gait.Get(view, "Curl") * 0.9
 	local shake = if view.State == "Carry" then math.sin(t * 14) * 0.45 else 0
-	Gait.Set(view, "Head", angles(nod + lookPitch * 0.7 - pitch * 0.5, yaw + turn, shake))
+	local mood: string? = view.Extra.Mood
+	local tilt = Gait.Ease(view, "Tilt", if mood == "Curious" then 0.18 else 0, 4, dt)
+	Gait.Set(view, "Head", angles(nod + lookPitch * 0.7 - pitch * 0.5, yaw + turn, shake + tilt))
 	Gait.Set(view, "Jaw", angles(-Gait.Get(view, "Jaw") * 0.6, 0, 0))
 	local wag = Gait.Get(view, "Wag")
 	local clock = os.clock()
-	local tailYaw = math.sin(clock * (4 + wag * 14)) * (0.15 + wag * 0.55) + Gait.Get(view, "Curl") * 1.1
-	local tailPitch = if rigKind == "Cat" then 0.5 + wag * 0.4 else wag * 0.35 - 0.1
+	local tucked = mood == "Afraid" or mood == "Startled" or mood == "Wary"
+	local raised = mood == "Aggressive" or mood == "Annoyed" or view.State == "Arch"
+	local tuck = Gait.Ease(view, "Tuck", if tucked then 1 elseif raised then -1 else 0, 5, dt)
+	local tailYaw = math.sin(clock * (4 + wag * 14)) * (0.15 + wag * 0.55) * (1 - math.abs(tuck) * 0.6)
+		+ Gait.Get(view, "Curl") * 1.1
+	local tailPitch = (if rigKind == "Cat" then 0.5 + wag * 0.4 else wag * 0.35 - 0.1) - tuck * 0.55
 	Gait.Set(view, "Tail", angles(tailPitch, tailYaw, 0))
 end
 

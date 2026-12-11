@@ -5,6 +5,7 @@ local Vide = require(ReplicatedStorage.Packages.Vide)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
+local Prices = require(script.Parent.Parent.Prices)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
@@ -54,6 +55,9 @@ local Lab: Types.Screen = {
 			local perks = Ladder.Perks(passes())
 			return perks.Lab ~= true and not (name == "Barrel" and perks.Barrels == true)
 		end
+		local function unlock(name: string): string
+			return if name == "Barrel" then "Rocket" else "Lab"
+		end
 		local function slowScale(): number
 			local value = Requests.SettingValue(Vide.untrack(saved), "SlowSpeed")
 			return (if type(value) == "number" then value else 25) / 100
@@ -87,7 +91,10 @@ local Lab: Types.Screen = {
 						TextSize = Theme.TextSize.Caption,
 						Sound = "Toggle",
 						Text = function()
-							return if gated and locked(name) then "Shop" elseif on() then "On" else "Off"
+							return if gated and locked(name)
+								then Prices.Text("Pass", unlock(name))
+								elseif on() then "On"
+								else "Off"
 						end,
 						Style = function()
 							return if gated and locked(name)
@@ -100,7 +107,9 @@ local Lab: Types.Screen = {
 								return locked(name)
 							end)
 							if gated and shut then
-								context.Open("Shop")
+								if not Requests.Buy("Pass", unlock(name)) then
+									context.Open("Shop")
+								end
 								return
 							end
 							flip()

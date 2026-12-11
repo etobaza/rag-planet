@@ -20,10 +20,13 @@ local ModelLibrary = require(script.Parent.Parent.Utils.ModelLibrary)
 local Ai = require(script.Ai)
 local Build = require(script.Build)
 local Crash = require(script.Crash)
+local Dents = require(script.Dents)
 local Gun = require(script.Gun)
 local Impacts = require(script.Impacts)
 local Lanes = require(script.Lanes)
 local Loose = require(script.Loose)
+local Marine = require(script.Marine)
+local Pairing = require(script.Pairing)
 local Parts = require(script.Parts)
 local Seating = require(script.Seating)
 local Types = require(script.Types)
@@ -46,6 +49,7 @@ local VehicleService = {
 	Struck = Signal.new(),
 	Wrecked = Signal.new(),
 	Driven = Signal.new(),
+	Honked = Signal.new(),
 	Actions = table.freeze({ Leave = 1, Horn = 2, Aim = 3, Fire = 4 }),
 }
 
@@ -568,7 +572,8 @@ local function validate(vehicle: Vehicle, dt: number)
 	local flat = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 	local limit = Crash.Limit(row.Top, check.Slack, check.Extra)
 	local moved = (chassis.Position - vehicle.Checked) * Vector3.new(1, 0, 1)
-	if flat > limit or moved.Magnitude > limit * dt + check.Jump then
+	local stranded = row.Hull ~= nil and not Marine.Legal(chassis.Position)
+	if flat > limit or moved.Magnitude > limit * dt + check.Jump or stranded then
 		vehicle.Strikes += 1
 		if vehicle.Strikes >= check.Strikes then
 			vehicle.Strikes = 0
@@ -646,6 +651,7 @@ local function fast(dt: number, now: number)
 		end
 		local before = vehicle.Velocity
 		local change = Impacts.Sample(vehicle)
+		Dents.Crash(context, vehicle, before, now)
 		local speed = vehicle.Velocity.Magnitude
 		local knock = vehicle.Row.CrashSpeed * Vehicles.Loose.Knock
 		vehicle.Moving = speed > 1.5 or change >= knock or vehicle.Driver ~= nil
@@ -735,6 +741,9 @@ local function retire(vehicle: Vehicle, now: number): boolean
 	if vehicle.Pad or vehicle.Rider or vehicle.Chair or vehicle.Agent or occupied(vehicle) then
 		vehicle.EmptySince = now
 		return false
+	end
+	if vehicle.Row.Hull and Marine.Tended(vehicle.Chassis.Position, vehicle.LastDriver) then
+		vehicle.EmptySince = now
 	end
 	local inside = Site.Inside(vehicle.Chassis.Position, 30)
 	if not vehicle.Frozen and not vehicle.Loose and not supported(vehicle) then
@@ -833,6 +842,7 @@ local function act(player: Player, action: number, a: number, b: number)
 	elseif action == actions.Horn then
 		if limits.Horn:Allow(player) then
 			Gun.Horn(context, vehicle)
+			VehicleService.Honked:Fire(vehicle.Model, vehicle.Chassis.Position, vehicle.Row.Name == "Bicycle")
 		end
 	elseif action == actions.Aim then
 		Gun.Aim(vehicle, a, b)
@@ -1110,13 +1120,42 @@ function VehicleService.Remove(_self: any, model: Model, crewed: boolean?)
 	end
 end
 
+local beside: { Pairing.Near } = {}
+
+local function partner(vehicle: Vehicle): Player?
+	local count, older = 0, true
+	for _, other in context.Vehicles do
+		if other == vehicle then
+			older = false
+			continue
+		end
+		local who = if other.Wrecked or other.Frozen
+			then nil
+			else other.Driver or (if other.Agent then Loose.Holder(other) else nil)
+		if not who then
+			continue
+		end
+		count += 1
+		local entry = beside[count]
+		if not entry then
+			entry = { X = 0, Z = 0, Who = nil, Driven = false, Older = false }
+			beside[count] = entry
+		end
+		local at = other.Chassis.Position
+		entry.X, entry.Z, entry.Who, entry.Driven, entry.Older = at.X, at.Z, who, other.Driver ~= nil, older
+	end
+	local at = vehicle.Chassis.Position
+	local pair = Vehicles.Loose
+	return Pairing.Pick(at.X, at.Z, Loose.Holder(vehicle), beside, count, pair.Pair, pair.Keep)
+end
+
 function VehicleService.Chauffeur(_self: any, model: Model, prefer: Player?): Player?
 	local vehicle = context.ByModel[model]
 	if not vehicle or vehicle.Wrecked or vehicle.Driver then
 		return nil
 	end
 	vehicle.Agent = true
-	local holder = Loose.Near(vehicle, prefer)
+	local holder = Loose.Near(vehicle, partner(vehicle) or prefer)
 	if not holder then
 		model:SetAttribute("Chauffeur", nil)
 		if not vehicle.Frozen then
@@ -1238,6 +1277,10 @@ function VehicleService.Hit(
 	return true
 end
 
+function VehicleService.Intercept(_self: any, player: Player, point: Vector3): boolean
+	return Gun.Intercept(context, player, point)
+end
+
 function VehicleService.Ease(_self: any, model: Model, seconds: number)
 	local vehicle = context.ByModel[model]
 	if vehicle then
@@ -1279,6 +1322,11 @@ function VehicleService.Blast(
 		VehicleService.Struck:Fire(model, by, amount)
 		Wreck.Damage(context, vehicle, amount, by, Body.Blast)
 	end
+end
+
+function VehicleService.Dent(_self: any, model: Model, from: Vector3, speed: number): boolean
+	local vehicle = context.ByModel[model]
+	return vehicle ~= nil and speed > 0 and Dents.Strike(context, vehicle, from, speed)
 end
 
 function VehicleService.Strike(

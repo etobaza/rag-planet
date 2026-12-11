@@ -25,6 +25,7 @@ export type Props = {
 	Stat: (string | () -> string)?,
 	TitleColor: Color3?,
 	Docked: boolean?,
+	Zoom: number?,
 }
 
 local closeHit = 60
@@ -91,6 +92,7 @@ local function Modal(props: Props): GuiObject
 	local context = props.Context
 	local design = props.Size
 	local docked = props.Docked == true
+	local zoom = props.Zoom or 1
 	local tint = props.Tint or defaultTint
 	local barColor = tint.Keypoints[1].Value
 	local bottom = tint.Keypoints[#tint.Keypoints].Value
@@ -103,7 +105,7 @@ local function Modal(props: Props): GuiObject
 
 	local function fit(): number
 		local available = context.Size() - Vector2.one * Theme.Scale.Margin * 2
-		return math.max(0, math.min(available.X / design.X, available.Y / design.Y, context.Scale()))
+		return math.max(0, math.min(available.X / design.X, available.Y / design.Y, context.Scale() * zoom))
 	end
 
 	local function slide(): number

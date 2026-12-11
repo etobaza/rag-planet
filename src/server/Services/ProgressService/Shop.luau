@@ -165,16 +165,6 @@ function Shop.Arrived(context: Context, player: Player)
 	end
 end
 
-local function offerOpen(data: any, product: Store.Product): boolean
-	local now = os.time()
-	if product.Offer == "Starter" then
-		return now <= data.Offers.StarterEnds
-	elseif product.Offer == "Comeback" then
-		return now <= data.Offers.ComebackUntil
-	end
-	return true
-end
-
 function Shop.Grant(context: Context, player: Player, name: string): boolean
 	local product = Store.ProductByName[name]
 	local dataService = context.Services.DataService
@@ -192,7 +182,8 @@ function Shop.Grant(context: Context, player: Player, name: string): boolean
 		task.defer(Shop.Deliver, context, player)
 		return true
 	end
-	if product.Once and (data.Offers.Once[name] or not offerOpen(data, product)) then
+	local comebackLocked = product.Offer == "Comeback" and not data.Offers.ComebackUnlocked
+	if (product.Once and data.Offers.Once[name]) or comebackLocked then
 		Rewards.AddKos(context, player, product.Robux * swapPerRobux)
 		return true
 	end
@@ -203,7 +194,7 @@ function Shop.Grant(context: Context, player: Player, name: string): boolean
 	return true
 end
 
-function Shop.Offers(context: Context, player: Player)
+function Shop.UpdateOffers(context: Context, player: Player)
 	local dataService = context.Services.DataService
 	local data = dataService:GetData(player)
 	if not data then
@@ -212,11 +203,13 @@ function Shop.Offers(context: Context, player: Player)
 	local now = os.time()
 	if data.Stats.FirstJoin == 0 then
 		dataService:Set(player, { "Stats", "FirstJoin" }, now)
-		dataService:Set(player, { "Offers", "StarterEnds" }, now + Progress.StarterOfferSeconds)
 	end
-	local away = now - data.LastSeenAt
-	if data.LastSeenAt > 0 and away >= Progress.ComebackAfterSeconds and not data.Offers.Once.WelcomeBack then
-		dataService:Set(player, { "Offers", "ComebackUntil" }, now + Progress.ComebackOfferSeconds)
+	if
+		not data.Offers.ComebackUnlocked
+		and data.LastSeenAt > 0
+		and now - data.LastSeenAt >= Progress.ComebackAfterSeconds
+	then
+		dataService:Set(player, { "Offers", "ComebackUnlocked" }, true)
 	end
 end
 

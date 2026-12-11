@@ -12,6 +12,7 @@
 
 - `Models.Animals` is one uploaded model whose meshes are named `<Rig>_<Segment>` (plus `Spider_Femur`, `Spider_Tibia`, `Snake_Segment`, `Bee`, `Cocoon`, `Web`), vertex coloured and imported white; the server copies it to `ReplicatedStorage.AnimalModels` through `ModelLibrary`, and clients fall back to coloured parts until it arrives. Its meshes replicate over several frames, so the client rebuilds every view whenever more have arrived.
 - Each animal is one anchored, non-colliding server part under `workspace.Sandbox.Animals`; its body collider is a client part in the view (group `Animals`, which collides only with `SandboxDown` ragdolls, like the reference). Attributes: `Kind`, `Id`, `State`, `Act`, `At` (server time the state began), `Victim` (NPC id), `Look`, `Cocoons`, `Owner`, `Leaving`, `Grunt`, `Home`, `Floor`, `Top`, `PenFrame`, `PenSize`, `Web`.
+- The senses add anchor attributes `Mood`, `Focus`, `React` and `ReactAt`; see [Animal senses](AnimalSenses.md).
 - Held NPCs get `Busy = "Strapped"`, collision group `AnimalPrey` and server network ownership; cocooned ones also get `Cocoon`. Kills set `Caption` on the animal part.
 - Dummies held by a water hazard (`Busy = "Hazard"`) are still prey; the hazard bed lets go once an animal straps them.
 - Pens come from `PlaygroundService:Areas("Animal")` named `Shark`, `Croc`, `Spider`, `Snake`, `Rex`, `Pen` (gorilla), `Dog`, `Bear` and `Bull`. Pets live beside the spawn deck and perch on `Seat` spots.

@@ -36,7 +36,7 @@ HEAD_COARSE = [(0, 0.605), (0.346, 0.598), (0.515, 0.516), (0.594, 0.345), (0.60
 HEAD_COARSE += [(r, -y) for r, y in reversed(HEAD_COARSE)]
 SKIN = (232, 190, 150)
 SHIRT = (120, 130, 150)
-BUDGETS = {"vehicle": (2500, 6000), "wheel": (250, 450), "gear": (150, 900)}
+BUDGETS = {"vehicle": (2500, 11000), "wheel": (250, 450), "gear": (150, 900)}
 
 
 class Entry:
@@ -388,7 +388,7 @@ def realize(model, collection, scratch):
         carrier.resize(scale)
     objects = []
     for entry in model.entries:
-        obj = vehiclekit.build_mesh(entry.spec, collection, scratch, (entry.reach or model.extent) * scale)
+        obj = vehiclekit.build_mesh(entry.spec, collection, scratch, (entry.reach or model.extent) * scale, model.kind == "vehicle")
         if scale != 1.0:
             obj.data.transform(Matrix.Scale(1 / scale, 4))
         if entry.pivot is not None:

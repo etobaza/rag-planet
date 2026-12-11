@@ -17,7 +17,7 @@
 - Settings are saved player data validated by `src/server/Services/ProgressService/Settings.luau`; a skin must be owned. The server reads them only when it spawns or respawns a dummy.
 - Mixed body types and faces pick per dummy id, so a respawn keeps its look. Brutes keep their own size.
 - The head takes the skin colour, else the outfit colour; the body takes the outfit colour, else the skin.
-- `Armed`: every third non-Brute holds a melee weapon from `ArmedWeapons`, retaliates after one hit, swings hooks and haymakers, and strikes and shoves harder. Players are still only shoved. The weapon shows only while the dummy lives and keeps its right arm.
+- `Armed`: every third non-Brute is armed per `ArmedWith` (clubs from `ArmedWeapons`, any owned tool, an owned family or one owned tool), Brutes take heavy melee and first-aiders a medic tool; armed dummies retaliate after one hit. Use is in [Tool use](DummyArms.md). Players are still only shoved. The weapon shows only while the dummy lives and keeps its right arm.
 - `Bystanders` off: the spawner's dummies ignore alerts and stimuli.
 - `CantDie` (`Body.Immortal`, also set by `SetNoDeath`): no death of any cause. The head and torso cannot be severed (`Body.Severable`), blasts, crushes and frost never gib or shatter, and acid, lava and animals never dissolve, ash or swallow the body; a fatal injury knocks it out instead and caps the damage just short of death.
 - No dummy loses a limb or its head: `NpcService` sets `Body.Severing` off for every dummy, so cuts wound and bleed instead of severing or halving, and a neck cut still kills. The severing paths in `Body`, `Ragdoll` and `Cuts.luau` are dormant and the saved `Severing` setting has no consumer.
@@ -33,7 +33,7 @@
 
 - New body type: a row in `Shapes` and its name in `BodyTypes` before `Mixed`.
 - New rest face: a `Rest` preset and its `Faces.Rests` entry, and its name appended to `DummyFaces`.
-- New armed weapon: a melee tool key in `ArmedWeapons`.
+- New club for the default `ArmedWith`: a melee tool key in `ArmedWeapons`.
 
 ## Known limitations
 

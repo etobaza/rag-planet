@@ -26,7 +26,7 @@
 - Axle, seat and visual pivots agree with the [Blender fit](../../blender/Vehicles/References/Fit.json); the tank lowers its seat weld to the tested R15 crown height. Seated players and dummies use VehicleRider collision.
 - Clients pose R15 hands on grips and feet on pedals, floor or rests; forks, pedals, casters and tank rollers articulate locally, and moving tanks circulate tread shoes.
 - Engines are an RPM model (`Engine.Rpm`, `Engine.Mix`): row `Rpm` is idle to redline; loops are pitched by RPM over their recorded RPM and crossfaded by RPM and throttle; engines run only when manned or rolling.
-- Bikes and scooters turn by a yaw controller toward the bicycle-model rate from the front wheel's real heading, with grip on the rear axle's slide; tracked vehicles get grip at the centre. Lean stays under about 10° (more makes the wheels scrub).
+- Bikes and scooters turn by a yaw controller toward the bicycle-model rate of the steered angle, with grip on the rear axle's slide; tracked vehicles get grip at the centre. Lean follows lateral load, under about 10° (more scrubs).
 - Car and truck carry a non-colliding `Ballast` part low in the frame (row `Ballast` = share of body mass, height) so they do not roll over.
 - The chassis has `RootPriority` 10, so a seat weld moves the rider onto the seat; with the rider's root as assembly root it yanked a light vehicle to the standing rider, wheels off their axles.
 - Skid and track marks are trails on client markers raycast under the rear wheels, drawn only while a tyre touches the ground.

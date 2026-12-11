@@ -60,7 +60,15 @@ export type View = {
 	Shown: boolean,
 }
 
-type Tracer = { Part: BasePart, Trail: Trail, Velocity: Vector3, Age: number, Live: boolean }
+type Stop = (from: Vector3, to: Vector3) -> Vector3?
+type Tracer = {
+	Part: BasePart,
+	Trail: Trail,
+	Velocity: Vector3,
+	Age: number,
+	Live: boolean,
+	Stop: Stop?,
+}
 
 local Views = {}
 
@@ -95,6 +103,8 @@ local profiles: { [string]: { { Key: string, Role: "Idle" | "On" | "Off" } } } =
 	Tank = { { Key = "TankIdle", Role = "Idle" }, { Key = "TankDrive", Role = "On" } },
 	Moped = { { Key = "MopedLow", Role = "On" }, { Key = "MopedHigh", Role = "On" } },
 	Pedal = { { Key = "Pedal", Role = "On" } },
+	Outboard = { { Key = "OutboardIdle", Role = "Idle" }, { Key = "OutboardRun", Role = "On" } },
+	Inboard = { { Key = "InboardIdle", Role = "Idle" }, { Key = "InboardRun", Role = "On" } },
 }
 
 local function template(key: string): Sound?
@@ -665,7 +675,8 @@ function Views.Step(dt: number, origin: Vector3)
 		tracer.Velocity -= Vector3.new(0, gun.Gravity * dt, 0)
 		local step = tracer.Velocity * dt
 		local hit = workspace:Raycast(from, step, params)
-		if hit or tracer.Age > 1.6 then
+		local stop = tracer.Stop
+		if hit or tracer.Age > 1.6 or (stop and stop(from, from + step)) then
 			tracer.Live = false
 			tracer.Trail.Enabled = false
 			tracer.Part.Transparency = 1
@@ -712,7 +723,8 @@ local function tracer(): Tracer
 	made.FaceCamera = true
 	made.Enabled = false
 	made.Parent = part
-	local item: Tracer = { Part = part, Trail = made, Velocity = Vector3.zero, Age = 0, Live = false }
+	local item: Tracer =
+		{ Part = part, Trail = made, Velocity = Vector3.zero, Age = 0, Live = false, Stop = nil }
 	table.insert(tracers, item)
 	return item
 end
@@ -753,7 +765,7 @@ local function muzzle(at: Vector3, direction: Vector3)
 	end
 end
 
-function Views.Shot(model: Model, origin: Vector3, velocity: Vector3)
+function Views.Shot(model: Model, origin: Vector3, velocity: Vector3, stop: Stop?)
 	local view = views[model]
 	if view then
 		view.Recoil = gun.Recoil
@@ -763,6 +775,7 @@ function Views.Shot(model: Model, origin: Vector3, velocity: Vector3)
 	item.Velocity = velocity
 	item.Age = 0
 	item.Live = true
+	item.Stop = stop
 	item.Part.CFrame = CFrame.lookAlong(origin, velocity.Unit)
 	item.Part.Transparency = 0
 	item.Trail.Enabled = true

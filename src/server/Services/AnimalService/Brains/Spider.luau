@@ -251,4 +251,9 @@ function Spider.Stop(context: Context, animal: Animal)
 	Hold.Drop(context, animal)
 end
 
+function Spider.Ground(animal: Animal): number?
+	local height = webHeight(animal, animal.Position)
+	return if math.abs(animal.Position.Y - height) < 2 then height else nil
+end
+
 return Spider

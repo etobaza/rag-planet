@@ -16,9 +16,12 @@ local Sightline = require(script.Parent.Parent.Utils.Sightline)
 local Air = require(script.Air)
 local Blocks = require(script.Blocks)
 local Gear = require(script.Gear)
+local Marine = require(script.Marine)
 local Motor = require(script.Motor)
+local Patrol = require(script.Patrol)
 local Scenes = require(script.Scenes)
 local Squad = require(script.Squad)
+local Trouble = require(script.Trouble)
 local Types = require(script.Types)
 
 type Wanted = Types.Wanted
@@ -34,10 +37,8 @@ local flat = Vector3.new(1, 0, 1)
 local notices = Config.Notices
 local calm: { [string]: boolean } = { Hand = true, Medic = true, Gadget = true }
 local loud: { [string]: boolean } = { Gun = true, Launcher = true, Explosive = true }
-local crimeIndex: { [string]: number } = {}
-for index, key in Config.CrimeOrder do
-	crimeIndex[key] = index
-end
+local logged: { [string]: boolean } = {}
+local thanked: { [Player]: number } = {}
 
 local function enabled(player: Player): boolean
 	local progress = services.ProgressService
@@ -92,11 +93,15 @@ local function record(player: Player): Wanted
 			Gaps = {},
 			Kills = 0,
 			BountyAt = 0,
-			Crime = "Assault",
 			Rubble = 0,
 			RubbleAt = nil,
 			RubbleDue = 0,
 			Razed = 0,
+			Flat = false,
+			FlatAt = 0,
+			Sea = false,
+			TideAt = 0,
+			TideAhead = false,
 		}
 		context.Wanted[player] = wanted
 	end
@@ -262,10 +267,9 @@ local function bystander(at: Vector3, now: number): Model?
 	return best
 end
 
-local function apply(wanted: Wanted, kind: string, amount: number, cap: number, seen: boolean, now: number)
+local function apply(wanted: Wanted, amount: number, cap: number, seen: boolean, now: number)
 	local heat = wanted.Heat
 	local before = heat.Stars
-	wanted.Crime = kind
 	Heat.Add(heat, amount, seen, now, cap)
 	if seen and wanted.At then
 		wanted.Last = wanted.At
@@ -276,7 +280,6 @@ local function apply(wanted: Wanted, kind: string, amount: number, cap: number, 
 			wanted.Last = wanted.Last or wanted.At
 		end
 		publish(wanted)
-		notice(wanted.Player, notices.Crime, crimeIndex[kind], heat.Stars)
 	end
 end
 
@@ -306,13 +309,13 @@ local function offence(
 		return
 	end
 	if direct or watched(wanted, at, now) then
-		apply(wanted, kind, amount, cap, true, now)
+		apply(wanted, amount, cap, true, now)
 		return
 	end
 	local witness = bystander(at, now)
 	if not witness then
 		if kind ~= "Gunfire" then
-			apply(wanted, kind, amount, cap, false, now)
+			apply(wanted, amount, cap, false, now)
 		end
 		return
 	end
@@ -327,10 +330,7 @@ local function offence(
 		return
 	end
 	local delay = context.Random:NextNumber(Config.WitnessSeconds[1], Config.WitnessSeconds[2])
-	table.insert(
-		wanted.Reports,
-		{ Kind = kind, Amount = amount, Cap = cap, Witness = witness, Due = now + delay }
-	)
+	table.insert(wanted.Reports, { Amount = amount, Cap = cap, Witness = witness, Due = now + delay })
 	local npcs = services.NpcService
 	npcs:Emote(witness, "Film", delay)
 	npcs:Say(witness, "Phone", true)
@@ -377,8 +377,8 @@ local function reports(wanted: Wanted, now: number)
 			and mode ~= "Down"
 			and mode ~= "Held"
 		if able then
-			notice(wanted.Player, notices.Report, crimeIndex[report.Kind], 0)
-			apply(wanted, report.Kind, report.Amount, report.Cap, true, now)
+			notice(wanted.Player, notices.Report, 0, 0)
+			apply(wanted, report.Amount, report.Cap, true, now)
 		else
 			notice(wanted.Player, notices.Silenced, 0, 0)
 		end
@@ -415,14 +415,34 @@ local function officer(wanted: Wanted, at: Vector3, reach: number): Types.Unit?
 	return nil
 end
 
+local function crippled(wanted: Wanted, now: number): boolean
+	if now < wanted.FlatAt then
+		return wanted.Flat
+	end
+	wanted.FlatAt = now + 1
+	wanted.Flat = false
+	local model = services.VehicleService:Occupied(wanted.Player)
+	for _, item in if model then model:GetDescendants() else {} do
+		if item:IsA("CylindricalConstraint") and item:GetAttribute("Flat") then
+			wanted.Flat = true
+			break
+		end
+	end
+	return wanted.Flat
+end
+
 local function seize(wanted: Wanted, at: Vector3, now: number)
 	local rule = Config.Hunt
 	wanted.Yield = false
-	local pinned = (wanted.Velocity * flat).Magnitude < rule.Crawl
-		and (
-			Motor.Near(context, wanted.Player, at, rule.Box)
-			or officer(wanted, at, Config.Arrest.Reach + rule.Door) ~= nil
-		)
+	local crawl = if crippled(wanted, now) then rule.Flat.Crawl else rule.Crawl
+	local pinned = if wanted.Sea
+		then Marine.Pinned(context, wanted)
+		else (wanted.Velocity * flat).Magnitude < crawl and (Motor.Near(
+			context,
+			wanted.Player,
+			at,
+			rule.Box
+		) or officer(wanted, at, Config.Arrest.Reach + rule.Door) ~= nil)
 	if not pinned then
 		wanted.Still = nil
 		cuff(wanted, nil)
@@ -431,7 +451,7 @@ local function seize(wanted: Wanted, at: Vector3, now: number)
 	local since = wanted.Still or now
 	wanted.Still = since
 	local held = wanted.Cuff
-	if now - since < rule.Hold then
+	if now - since < (if wanted.Sea then Config.Marine.Hold else rule.Hold) then
 		cuff(wanted, nil)
 	elseif not held then
 		cuff(wanted, now)
@@ -489,20 +509,33 @@ local function dispatch(wanted: Wanted, now: number)
 	end
 	local player = wanted.Player
 	local high = wanted.Mode == 2 and target.Y - Motor.Road > 60
-	if now >= wanted.WaveAt and not high then
+	local goal: Vector3? = target
+	if wanted.Sea then
+		Marine.Dispatch(context, wanted, target, now)
+		goal = if now >= wanted.WaveAt then Marine.Quay(context, target) else nil
+	end
+	if goal and now >= wanted.WaveAt and not high and Motor.Holdable(goal) then
 		local cars, seats, posted = Motor.Count(context, player)
 		local _, allSeats = Motor.Count(context, nil)
 		local mine, all = Squad.Count(context, player), Squad.Count(context, nil)
-		if mine - posted + seats < wave.Units and cars < wave.Cars and all + allSeats < Config.UnitLimit then
+		local short = mine - posted + seats < wave.Units and cars < wave.Cars
+		local full = all + allSeats >= Config.UnitLimit or #context.Cars >= Config.CarLimit
+		if
+			short
+			and full
+			and (Trouble.Draft(context, player, goal, now) or Patrol.Draft(context, player, goal, now))
+		then
+			wanted.WaveAt = now + wave.Gap
+		elseif short and not full then
 			local name = wave.Fleet[context.Random:NextInteger(1, #wave.Fleet)]
 			local drift = wanted.Velocity * flat
-			local driving = wanted.Mode == 1
+			local driving = wanted.Mode == 1 and not wanted.Sea
 			local toward: Vector3? = nil
 			if driving and drift.Magnitude > 20 then
 				local front = context.Random:NextNumber() < Config.Hunt.Front
 				toward = if front then drift.Unit else -drift.Unit
 			end
-			local sent = Motor.Send(context, name, target, player, nil, nil, toward)
+			local sent = Motor.Send(context, name, goal, player, nil, nil, toward)
 			wanted.WaveAt = now + (if sent then wave.Gap elseif driving then 0.5 else 2)
 		elseif Motor.Relieve(context, player, wave.Fleet, now) then
 			wanted.WaveAt = now + 3
@@ -511,7 +544,8 @@ local function dispatch(wanted: Wanted, now: number)
 	Blocks.Try(context, wanted, now)
 	local air = wave.Air or (wanted.Mode == 2 and heat.Stars >= 2)
 	if air and now >= wanted.AirAt and not Air.Has(context, player) then
-		wanted.AirAt = now + (if Air.Send(context, player) then Config.Air.Respawn else 5)
+		local flown = Air.Draft(context, player, target) or Air.Send(context, player) ~= nil
+		wanted.AirAt = now + (if flown then Config.Air.Respawn else 5)
 	end
 end
 
@@ -535,6 +569,7 @@ local function update(wanted: Wanted, now: number, dt: number, plan: boolean)
 		return
 	end
 	wanted.At, wanted.Velocity, wanted.Mode = where(player)
+	wanted.Sea = wanted.Mode == 1 and Marine.Afloat(services.VehicleService:Occupied(player))
 	local at = wanted.At
 	local seen = at ~= nil and (Air.Sees(context, player) or Motor.Sees(context, player, at, now))
 	if wanted.At and not seen then
@@ -556,9 +591,6 @@ local function update(wanted: Wanted, now: number, dt: number, plan: boolean)
 		return
 	elseif event then
 		publish(wanted)
-		if event == "Raised" then
-			notice(player, notices.Crime, crimeIndex[wanted.Crime], heat.Stars)
-		end
 	end
 	arrest(wanted, now)
 	if plan and heat.Stars > 0 then
@@ -567,7 +599,7 @@ local function update(wanted: Wanted, now: number, dt: number, plan: boolean)
 end
 
 local function busy(): boolean
-	if #context.Cars > 0 or #context.Choppers > 0 or next(context.Units) ~= nil then
+	if #context.Cars > 0 or #context.Choppers > 0 or next(context.Units) ~= nil or Trouble.Count() > 0 then
 		return true
 	end
 	for _, wanted in context.Wanted do
@@ -576,6 +608,19 @@ local function busy(): boolean
 		end
 	end
 	return false
+end
+
+local function guarded(name: string, step: any, ...: any)
+	local ok, problem = xpcall(step, debug.traceback, ...)
+	if ok then
+		return
+	end
+	local text = tostring(problem)
+	local key = name .. (string.match(text, "^[^\n]*") or "")
+	if not logged[key] then
+		logged[key] = true
+		warn(`[LawService] {name} step failed: {text}`)
+	end
 end
 
 local function loop()
@@ -596,19 +641,46 @@ local function loop()
 		end
 		debug.profilebegin("Law Step")
 		for _, wanted in context.Wanted do
-			update(wanted, now, dt, plan)
+			guarded("Wanted", update, wanted, now, dt, plan)
 		end
 		if active then
-			Squad.Step(context, now)
-			Motor.Step(context, now)
-			Blocks.Step(context, now)
-			Air.Step(context, now, dt)
+			guarded("Squad", Squad.Step, context, now)
+			guarded("Motor", Motor.Step, context, now)
+			guarded("Marine", Marine.Step, context, now)
+			guarded("Blocks", Blocks.Step, context, now)
+			guarded("Air", Air.Step, context, now, dt)
 		end
+		guarded("Trouble", Trouble.Step, context, now)
 		if plan then
-			Squad.Feud(context)
-			Scenes.Step(context, now)
+			guarded("Feud", Squad.Feud, context)
+			guarded("Scenes", Scenes.Step, context, now)
+			guarded("Patrol", Patrol.Step, context, now)
 		end
 		debug.profileend()
+	end
+end
+
+local function thank(player: Player, at: Vector3)
+	local now = os.clock()
+	if now - (thanked[player] or -math.huge) < Config.Trouble.Thanks.Gap then
+		return
+	end
+	thanked[player] = now
+	notice(player, notices.Citizen, 0, 0)
+	local wanted = context.Wanted[player]
+	if wanted and Heat.Relief(wanted.Heat, Config.Trouble.Thanks.Heat) > 0 then
+		publish(wanted)
+	end
+	local progress = services.ProgressService
+	if progress then
+		progress:Stunt(player, "Citizen", 1)
+	end
+	for _, unit in context.Units do
+		local position = Config.Lawful[unit.Row.Faction] and Squad.Up(unit) and Squad.Position(unit)
+		if position and (position - at).Magnitude < Config.Witness then
+			services.NpcService:Say(unit.Model, "CopThanks", true)
+			return
+		end
 	end
 end
 
@@ -618,8 +690,13 @@ local function hurt(model: Model, by: Player?, kind: string, lawKind: string)
 	end
 	local unit = context.Units[model]
 	local at = model:GetPivot().Position
-	if not unit then
-		crime(by, kind, at, false)
+	if not unit and Trouble.Culprit(model) then
+		if kind == "Knockout" and Trouble.Subdue(model, false) then
+			thank(by, at)
+		end
+	elseif not unit then
+		local medic = model:GetAttribute("Medic") == true
+		crime(by, if medic then "MedicAssault" else kind, at, medic)
 	elseif Config.Lawful[unit.Row.Faction] then
 		crime(by, lawKind, at, true)
 		if unit.Dead == nil and unit.Leave == nil then
@@ -632,14 +709,20 @@ end
 
 local function killed(model: Model, by: Player?)
 	local unit = context.Units[model]
+	local at = model:GetPivot().Position
 	if unit then
 		unit.Dead = unit.Dead or os.clock()
 		local scene = unit.Scene
 		if scene and scene.Fallen then
 			scene.Fallen(unit, by)
 		end
+	elseif not by and model:GetAttribute("City") == true then
+		Trouble.Report(context, "Body", at, nil, 1, os.clock())
 	end
 	if not by then
+		return
+	elseif not unit and Trouble.Subdue(model, true) then
+		thank(by, at)
 		return
 	end
 	local wanted = record(by)
@@ -648,7 +731,22 @@ local function killed(model: Model, by: Player?)
 		return
 	end
 	wanted.Kills += 1
-	crime(by, if unit then "LawKill" else "Kill", model:GetPivot().Position, unit ~= nil)
+	crime(by, if unit then "LawKill" else "Kill", at, unit ~= nil)
+end
+
+local function saved(model: Model, by: Player?)
+	local unit = context.Units[model]
+	if not unit or not Config.Lawful[unit.Row.Faction] then
+		return
+	end
+	unit.Dead = nil
+	local npcs = services.NpcService
+	if npcs.Rally then
+		npcs:Rally(model, Config.Trouble.Thanks.Rally)
+	end
+	if by then
+		thank(by, model:GetPivot().Position)
+	end
 end
 
 local function covered(player: Player, model: Instance?, point: Vector3)
@@ -712,6 +810,12 @@ function LawService.Scene(_self: any, player: Player, name: string): boolean
 	return Scenes.Start(context, player, name, os.clock())
 end
 
+function LawService.Blocked(_self: any, model: Model, point: Vector3, away: Vector3)
+	if Gear.Struck(model) then
+		context.Services.FxService:Emit(Wire.Break, point, away, Wire.Debris.Glass + 16)
+	end
+end
+
 function LawService.Stats(_self: any): { [string]: number }
 	local wanted = 0
 	for _, entry in context.Wanted do
@@ -721,8 +825,64 @@ function LawService.Stats(_self: any): { [string]: number }
 		Wanted = wanted,
 		Units = Squad.Count(context, nil),
 		Cars = #context.Cars,
+		Boats = Marine.Count(context),
 		Choppers = #context.Choppers,
+		Troubles = Trouble.Count(),
+		Patrols = Patrol.Count(),
 	}
+end
+
+function LawService.Trouble(
+	_self: any,
+	kind: string,
+	position: Vector3,
+	culprit: Model?,
+	severity: number?
+): number?
+	if position ~= position then
+		return nil
+	end
+	return Trouble.Report(context, kind, position, culprit, severity, os.clock())
+end
+
+function LawService.Settle(_self: any, id: number)
+	Trouble.Settle(id)
+end
+
+function LawService.Status(_self: any, id: number): string?
+	return Trouble.Status(id)
+end
+
+function LawService.Patrol(_self: any, player: Player, kind: string): boolean
+	return Patrol.Start(context, player, kind, os.clock())
+end
+
+function LawService.Boat(_self: any, player: Player, name: string?): boolean
+	local at, velocity = where(player)
+	local wanted = context.Wanted[player]
+	local owner = if wanted and wanted.Heat.Stars > 0 then player else nil
+	return at ~= nil
+		and Marine.Send(context, name or Config.Marine.Visit, at, owner, nil, true, velocity * flat)
+			~= nil
+end
+
+function LawService.Report(_self: any, player: Player, position: Vector3, _reason: string?)
+	local wanted = context.Wanted[player]
+	local now = os.clock()
+	local at = wanted and wanted.At
+	if
+		not wanted
+		or not at
+		or wanted.Heat.Stars == 0
+		or wanted.Seen
+		or now - (wanted.Gaps.Tip or -math.huge) < Config.Tip.Gap
+		or not ((position - at).Magnitude < Config.Tip.Reach)
+	then
+		return
+	end
+	wanted.Gaps.Tip = now
+	wanted.Last = position
+	notice(player, notices.Report, 0, 0)
 end
 
 function LawService.Init(_self: any, registry: { [string]: any })
@@ -762,6 +922,7 @@ function LawService.Start(_self: any)
 		end)
 	)
 	table.insert(connections, npcs.Killed:Connect(killed))
+	table.insert(connections, npcs.Saved:Connect(saved))
 	table.insert(
 		connections,
 		npcs.Grabbed:Connect(function(model: Model, player: Player, was: string)
@@ -835,6 +996,7 @@ function LawService.Start(_self: any)
 			end
 			Blocks.Forget(player)
 			coverLimit:Remove(player)
+			thanked[player] = nil
 		end)
 	)
 	worker = task.spawn(loop)
@@ -856,7 +1018,10 @@ function LawService.Destroy(_self: any)
 		end
 	end
 	table.clear(context.Units)
+	Trouble.Clear(context)
+	Patrol.Clear()
 	Motor.Clear(context)
+	Marine.Clear()
 	Air.Clear(context)
 	Scenes.Clear(context)
 	Blocks.Clear()

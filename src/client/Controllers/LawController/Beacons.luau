@@ -1,5 +1,7 @@
 --!strict
 
+local Pace = require(script.Parent.Parent.FlightController.Pace)
+
 type Unit = {
 	Model: Model,
 	Chassis: BasePart,
@@ -23,7 +25,8 @@ local Beacons = {}
 local bright =
 	table.freeze({ LightRed = Color3.fromRGB(255, 60, 50), LightBlue = Color3.fromRGB(70, 130, 255) })
 local dim = table.freeze({ LightRed = Color3.fromRGB(96, 26, 24), LightBlue = Color3.fromRGB(28, 46, 100) })
-local reach, voices, pace = 520, 2, 8
+local reach, pace = 520, 8
+local voices = table.freeze({ 2, 3, 4 })
 
 function Beacons.New(controllers: { [string]: any }): State
 	return { Controllers = controllers, Units = {}, ScanAt = 0, BlinkAt = 0, Blink = false, Near = {} }
@@ -116,8 +119,9 @@ local function scan(state: State, eye: Vector3)
 	table.sort(near, function(a: Unit, b: Unit): boolean
 		return a.Gap < b.Gap
 	end)
+	local room = voices[Pace.Tier()]
 	for _, unit in state.Units do
-		local kept = (table.find(near, unit) or voices + 1) <= voices
+		local kept = (table.find(near, unit) or room + 1) <= room
 		if kept and unit.Siren and not unit.Voice then
 			unit.Voice = audio:Drone("Law/" .. unit.Siren, unit.Chassis, 1, 1)
 		elseif not kept and unit.Voice then

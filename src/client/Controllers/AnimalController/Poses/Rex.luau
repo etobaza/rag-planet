@@ -1,5 +1,6 @@
 --!strict
 
+local Expression = require(script.Parent.Parent.Expression)
 local Gait = require(script.Parent.Parent.Gait)
 local Types = require(script.Parent.Parent.Types)
 
@@ -42,6 +43,14 @@ function Rex.Pose(view: View, dt: number, _now: number)
 		nod, jaw = Gait.Window(t, 0, 0.8) * 0.5 - 0.2, Gait.Window(t, 0, 0.5)
 	elseif state == "Idle" or state == "Rest" then
 		nod = math.sin(t * 0.9) * 0.08
+	elseif state == "Alert" then
+		nod, lean = 0.2, -0.05
+	elseif state == "Stalk" then
+		nod, low = -0.15, 0.3
+	end
+	local overlay, weight = Expression.Active(view, os.clock())
+	if overlay == "Growl" then
+		jaw = math.max(jaw, 0.45 * weight)
 	end
 	Gait.Ease(view, "Nod", nod, 7, dt)
 	Gait.Ease(view, "Jaw", jaw, 16, dt)

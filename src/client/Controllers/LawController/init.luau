@@ -32,20 +32,14 @@ local notices = Config.Notices
 local scenes =
 	table.freeze({ "Mugging nearby", "Gang shootout nearby", "Robbery in progress", "Police chase" })
 
-local function label(index: number): string
-	return Config.Labels[Config.CrimeOrder[index]] or "Crime"
-end
-
 local function sting(key: string)
 	controllers.AudioController:Play("Law/" .. key)
 end
 
 local function onNotice(kind: number, value: number, _extra: number)
 	local ui = controllers.UIController
-	if kind == notices.Crime then
-		ui:Toast(label(value), "Bad")
-	elseif kind == notices.Report then
-		ui:Toast(`Reported: {label(value)}`, "Bad")
+	if kind == notices.Report then
+		ui:Toast("Reported to the police", "Bad")
 		sting("Radio")
 	elseif kind == notices.Silenced then
 		ui:Toast("Witness silenced", "Info")
@@ -61,8 +55,10 @@ local function onNotice(kind: number, value: number, _extra: number)
 		ui:Toast("Bounty hunters are after you", "Bad")
 	elseif kind == notices.Loot then
 		ui:Toast("Loot grabbed", "Good")
+	elseif kind == notices.Citizen then
+		ui:Toast("Good citizen", "Good", "Citizen")
 	elseif kind == notices.Scene and scenes[value] then
-		ui:Toast(scenes[value], "Info")
+		ui:Toast(scenes[value], "Info", "Patrol")
 	end
 end
 

@@ -11,6 +11,8 @@ local WaitFor = require(ReplicatedStorage.Packages.WaitFor)
 local Gadgets = require(ReplicatedStorage.Sandbox.Gadgets)
 local Packets = require(ReplicatedStorage.Packets)
 local Book = require(ReplicatedStorage.Progress.Book)
+local Calendar = require(ReplicatedStorage.Progress.Calendar)
+local Daily = require(ReplicatedStorage.Progress.Daily)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Multiplayer = require(ReplicatedStorage.Config.Multiplayer)
 local Apply = require(script.Apply)
@@ -27,6 +29,7 @@ local screens: { [string]: Types.Screen } = {
 	Reticle = require(script.Screens.Reticle),
 	FlightHud = require(script.Screens.FlightHud),
 	Wanted = require(script.Screens.Wanted),
+	Rescue = require(script.Screens.Rescue),
 	Feats = require(script.Screens.Feats),
 	Scan = require(script.Screens.Scan),
 	LensDust = require(script.Screens.LensDust),
@@ -40,6 +43,7 @@ local screens: { [string]: Types.Screen } = {
 	Multiplayer = require(script.Screens.Multiplayer),
 	Shop = require(script.Screens.Shop),
 	Progress = require(script.Screens.Progress),
+	Rewards = require(script.Screens.Rewards),
 	Settings = require(script.Screens.Settings),
 	Events = require(script.Screens.Events),
 	Talk = require(script.Screens.Talk),
@@ -71,6 +75,7 @@ local connections: { any } = {}
 local toastSeconds = 2.8
 local toneIcons: { [Types.Tone]: string } = { Info = "Notice", Good = "Success", Bad = "Warning" }
 local toastLimit = 3
+local greetSeconds = 0.9
 
 local function data(path: { string | number }): () -> any
 	local value: Vide.Source<any> = Vide.source(nil :: any)
@@ -273,7 +278,7 @@ function UIController.Toast(_self: any, text: string, tone: Types.Tone?, icon: s
 		table.remove(list, if kind == "Bad" then #list else 1)
 	end
 	toasts(list)
-	Cue.Play(if kind == "Bad" then "Error" elseif kind == "Good" then "Reward" else "Toast")
+	Cue.Play(if kind == "Good" then "Reward" else "Toast")
 	task.delay(toastSeconds + 0.05, pruneToasts)
 end
 
@@ -353,6 +358,21 @@ function UIController.Start(_self: any)
 			local freed = opened.Talk() or opened.Pet()
 			Vide.untrack(function()
 				sandbox:SetFreed(freed)
+			end)
+		end)
+		local calendar = data({ "Calendar" })
+		local greeted = false
+		Vide.effect(function()
+			local claims = calendar()
+			if greeted or opened.Loading() or type(claims) ~= "table" then
+				return
+			end
+			greeted = true
+			task.delay(greetSeconds, function()
+				local day = Daily.Day(os.time())
+				if Vide.untrack(modal) == nil and Calendar.Ready(claims.Last, day) then
+					UIController:Open("Rewards")
+				end
 			end)
 		end)
 		local seenToast = 0

@@ -18,6 +18,31 @@ local function spaced(name: string): string
 	return (name:gsub("(%l)(%u)", "%1 %2"))
 end
 
+type Chip = { Text: string, Kind: string, Name: string, Hurt: boolean? }
+
+local chips: { Chip } = {
+	{ Text = "Are you hurt?", Kind = "Question", Name = "AreYouOkay", Hurt = true },
+	{ Text = "Who did this?", Kind = "Question", Name = "WhoHurt", Hurt = true },
+	{ Text = "Hi!", Kind = "Social", Name = "Hello" },
+	{ Text = "How are you?", Kind = "Question", Name = "HowAreYou" },
+	{ Text = "Remember me?", Kind = "Question", Name = "Remember" },
+	{ Text = "What did you see?", Kind = "Question", Name = "Saw" },
+	{ Text = "Nice look!", Kind = "Social", Name = "Compliment" },
+	{ Text = "You're useless", Kind = "Social", Name = "Insult" },
+	{ Text = "Follow me", Kind = "Order", Name = "Follow" },
+	{ Text = "Stay here", Kind = "Order", Name = "Stay" },
+	{ Text = "Go away", Kind = "Order", Name = "GetOut" },
+	{ Text = "Calm down", Kind = "Social", Name = "Calm" },
+	{ Text = "Thanks!", Kind = "Social", Name = "Thanks" },
+	{ Text = "Sorry", Kind = "Social", Name = "Sorry" },
+}
+
+local codes: { [string]: { [string]: number } } = {
+	Order = TalkParser.Order,
+	Social = TalkParser.Social,
+	Question = TalkParser.Question,
+}
+
 local Talk: Types.Screen = {
 	Layer = "Hud",
 	Order = 1,
@@ -25,56 +50,100 @@ local Talk: Types.Screen = {
 		local ui = context.Controllers.UIController
 		local sandbox = context.Controllers.SandboxController
 		local npcs = context.Controllers.NpcController
-		local kind = Vide.source("Orders")
+		local talker = context.Controllers.TalkController
+		local kind = Vide.source("Quick")
 		local draft = Vide.source("")
+		local hurt = Vide.source(false)
 		local lists: { [string]: { list: { string }, kind: number } } = {
 			Orders = { list = TalkParser.Orders, kind = TalkParser.Kinds.Order },
 			Questions = { list = TalkParser.Questions, kind = TalkParser.Kinds.Question },
 			Chat = { list = TalkParser.Socials, kind = TalkParser.Kinds.Social },
 		}
 
-		local gadgets = context.Controllers.GadgetController
-		local talking = Vide.source(nil :: Model?)
-		local follow: thread? = nil
+		local function target(): Model?
+			return talker:GetTarget()
+		end
+		local watch: thread? = nil
 		Vide.effect(function()
-			if follow then
-				task.cancel(follow)
-				follow = nil
+			if watch then
+				task.cancel(watch)
+				watch = nil
 			end
 			if context.IsOpen() then
-				follow = task.spawn(function()
-					talking(gadgets:GetTalkTarget() or npcs:LastHit())
+				watch = task.spawn(function()
 					while true do
+						local model = Vide.untrack(target)
+						local pain = model and model:GetAttribute("Pain")
+						hurt(type(pain) == "number" and pain > 0)
 						task.wait(0.25)
-						local pointed = gadgets:GetTalkTarget()
-						if pointed and pointed ~= Vide.untrack(talking) then
-							talking(pointed)
-						end
 					end
 				end)
 			end
 		end)
 		Vide.cleanup(function()
-			if follow then
-				task.cancel(follow)
+			if watch then
+				task.cancel(watch)
 			end
 		end)
-		local function target(): Model?
-			return talking()
-		end
 		local function send(intent: TalkParser.Intent)
-			local model = gadgets:GetTalkTarget() or Vide.untrack(target)
+			local model = Vide.untrack(target)
 			if not model or not model.Parent then
-				ui:Toast("Use the talk tool on a dummy first.", "Bad")
+				ui:Toast("Walk up to a dummy to talk.", "Bad")
 				return
 			end
-			talking(model)
-			if not Requests.Talk(model, intent) then
-				ui:Toast("Talking isn't ready yet.", "Bad")
-			end
+			Requests.Talk(model, intent)
 		end
 
-		local pages: { any } = {}
+		local quick: { any } = {
+			create("UIGridLayout")({
+				CellSize = UDim2.new(0.5, -4, 0, 48),
+				CellPadding = UDim2.fromOffset(6, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			create("UIPadding")({ PaddingRight = UDim.new(0, 8) }),
+		}
+		for index, chip in chips do
+			local code = codes[chip.Kind][chip.Name]
+			table.insert(
+				quick,
+				Button({
+					Name = chip.Name,
+					Text = chip.Text,
+					Style = if chip.Hurt then "Primary" else "Secondary",
+					TextSize = Theme.TextSize.Caption,
+					LayoutOrder = index,
+					Visible = if chip.Hurt then hurt else nil,
+					Activated = function()
+						send({
+							Kind = TalkParser.Kinds[chip.Kind],
+							Code = code,
+							Words = 2,
+							Polite = false,
+							Group = false,
+							Rude = false,
+						})
+					end,
+				})
+			)
+		end
+
+		local pages: { any } = {
+			create("ScrollingFrame")({
+				Name = "Quick",
+				Position = UDim2.fromOffset(0, 54),
+				Size = UDim2.new(1, 0, 1, -54 - 58),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				ScrollBarThickness = 6,
+				ScrollBarImageTransparency = 0.45,
+				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				CanvasSize = UDim2.new(),
+				Visible = function()
+					return kind() == "Quick"
+				end,
+				[1] = quick,
+			}),
+		}
 		for name, entry in lists do
 			local buttons: { any } = {
 				create("UIGridLayout")({
@@ -172,15 +241,15 @@ local Talk: Types.Screen = {
 			Docked = true,
 			Children = {
 				Tabs({
-					Tabs = { "Orders", "Questions", "Chat" },
-					Icons = { Orders = "Orders", Questions = "Question", Chat = "Chat" },
+					Tabs = { "Quick", "Orders", "Questions", "Chat" },
+					Icons = { Quick = "Talk", Orders = "Orders", Questions = "Question", Chat = "Chat" },
 					Selected = function()
 						return kind()
 					end,
 					Select = function(name: string)
 						kind(name)
 					end,
-					TabSize = UDim2.new(1 / 3, -4, 0, 46),
+					TabSize = UDim2.new(1 / 4, -4, 0, 46),
 				}),
 				pages,
 				create("Frame")({

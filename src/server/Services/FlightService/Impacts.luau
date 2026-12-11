@@ -254,33 +254,57 @@ local function touches(grid: Structure.Grid, center: Vector3, site: Vector2, rad
 	return dx * dx + dy * dy + dz * dz < radius * radius
 end
 
+local function raze(damage: Damage, city: number, center: Vector3, touch: number, carve: number): number
+	local district, cell, limit = damage.Cities[city], Planet.Cell, Planet.CityRadius
+	local east, south, margin = center.X, center.Z, touch + cell / 2
+	local share = 0
+	for x = math.max(-limit, math.ceil((east - margin) / cell)), math.min(limit, math.floor((east + margin) / cell)) do
+		for z = math.max(-limit, math.ceil((south - margin) / cell)), math.min(limit, math.floor((south + margin) / cell)) do
+			local grid, site = plot(district, city, x, z)
+			if grid and touches(grid, center, site, touch) then
+				share += strike(damage, city, x, z, grid, capsule(site, center, center, carve)) / grid.Count
+			end
+		end
+	end
+	return share
+end
+
+local function shake(damage: Damage, city: number, works: Works.Site, center: Vector3, radius: number): number
+	local origin = Vector2.new(works.X * Planet.Cell, works.Z * Planet.Cell)
+	if not Works.Touches(works, center.X - origin.X, center.Y, center.Z - origin.Y, radius) then
+		return 0
+	end
+	local shape = capsule(origin, center, center, radius)
+	return strike(damage, city, works.X, works.Z, works.Grid, shape, works) / works.Grid.Count
+end
+
+function Impacts.Blast(damage: Damage, city: number, center: Vector3, radius: number, power: number): number
+	local tune = Planet.Demolition
+	local touch = radius * tune.Touch
+	local share = raze(damage, city, center, touch, radius * tune.Carve)
+	if power < tune.Works then
+		return share
+	end
+	local x, z = math.round(center.X / Planet.Cell), math.round(center.Z / Planet.Cell)
+	for _, works in Works.Covering(Planet.Cities[city].Seed, Planet.CityRadius, x, z) do
+		share += shake(damage, city, works, center, touch)
+	end
+	return share
+end
+
 function Impacts.Shock(state: Flight.State, damage: Damage, strength: number): (boolean, number)
 	local city, east, south, distance = Flight.District(state)
 	if state.Altitude > 520 or state.Altitude < 0 or distance > Planet.CityRadius * Planet.Cell then
 		return false, 0
 	end
-	local share = 0
 	local radius = Planet.ShockRadius * strength
-	local district, cell, limit = damage.Cities[city], Planet.Cell, Planet.CityRadius
 	local center = Vector3.new(east, state.Altitude, south)
-	for player in district.Members do
+	for player in damage.Cities[city].Members do
 		Packets.ShockFront:FireClient(player, city, center, radius)
 	end
-	local margin = radius + cell / 2
-	for x = math.max(-limit, math.ceil((east - margin) / cell)), math.min(limit, math.floor((east + margin) / cell)) do
-		for z = math.max(-limit, math.ceil((south - margin) / cell)), math.min(limit, math.floor((south + margin) / cell)) do
-			local grid, site = plot(district, city, x, z)
-			if grid and touches(grid, center, site, radius) then
-				share += strike(damage, city, x, z, grid, capsule(site, center, center, radius)) / grid.Count
-			end
-		end
-	end
-	for _, works in Works.Registry(Planet.Cities[city].Seed, limit).Sites do
-		local origin = Vector2.new(works.X * cell, works.Z * cell)
-		if Works.Touches(works, east - origin.X, state.Altitude, south - origin.Y, radius) then
-			local shape = capsule(origin, center, center, radius)
-			share += strike(damage, city, works.X, works.Z, works.Grid, shape, works) / works.Grid.Count
-		end
+	local share = raze(damage, city, center, radius, radius)
+	for _, works in Works.Registry(Planet.Cities[city].Seed, Planet.CityRadius).Sites do
+		share += shake(damage, city, works, center, radius)
 	end
 	return true, share
 end
@@ -326,6 +350,23 @@ local function contact(
 	local t =
 		Layout.Contact(start.X, start.Y, start.Z, delta.X, delta.Y, delta.Z, cx, cz, grid.W, grid.H, grid.D)
 	return t, grid, site
+end
+
+function Impacts.Cast(damage: Damage, city: number, start: Vector3, delta: Vector3): number?
+	local now = workspace:GetServerTimeNow()
+	local seed, limit = Planet.Cities[city].Seed, Planet.CityRadius
+	local first: number? = nil
+	Layout.Trace(start.X, start.Z, delta.X, delta.Z, Planet.Cell, limit, function(x, z)
+		first = contact(damage, city, x, z, start, delta, now)
+		for _, works in Works.Covering(seed, limit, x, z) do
+			local touch = brush(damage, city, works, start, delta, now)
+			if touch then
+				first = math.min(first or touch, touch)
+			end
+		end
+		return first ~= nil
+	end)
+	return first
 end
 
 function Impacts.Sweep(state: Flight.State, dt: number, damage: Damage): (number?, number, number)

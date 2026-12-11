@@ -23,8 +23,14 @@ local entries: { [string]: { [string]: Cue } } = {
 		Ram = cue({ "Animal/SharkBite", "Hit/ThudBig" }, 1, 0.2),
 		Bite = cue({ "Animal/SharkBite", "Event/RexChomp" }, 1, 0.2),
 		Snap = cue({ "Animal/SharkBite", "Event/RexChomp" }, 0.9, 0.15),
+		Surface = cue({ "World/Splash" }, 0.5),
+		Thrash = cue({ "Animal/SplashThrash", "World/Splash" }, 1, 0.1),
+		Dive = cue({ "World/Splash" }, 0.7),
 	},
 	Croc = {
+		Surface = cue({ "World/Splash" }, 0.4),
+		Thrash = cue({ "Animal/SplashThrash", "World/Splash" }, 1, 0.1),
+		Dive = cue({ "World/Splash" }, 0.7),
 		Lunge = cue({ "Animal/CrocSnap", "Event/RexChomp" }, 1, 0.15),
 		Roll = cue({ "World/Splash" }, 1, 0.1),
 		PullDown = splash,
@@ -37,6 +43,11 @@ local entries: { [string]: { [string]: Cue } } = {
 		Pounce = cue({ "Hit/ThudBig", "Body/ThudHeavy" }, 0.9, 0.12),
 		Bite = cue({ "Animal/BearBite", "Event/RexChomp" }, 1, 0.15),
 		Snap = cue({ "Animal/BearRoar" }, 0.9, 0.1),
+		Stand = cue({ "Animal/BearSniff", "Animal/BearGrunt" }, 0.6),
+		Beg = cue({ "Animal/BearGroan", "Animal/BearGrunt" }, 0.7),
+		Stalk = cue({ "Animal/BearHuff", "Animal/BearGrunt" }, 0.5),
+		Alert = cue({ "Animal/BearHuff", "Animal/BearGrunt" }, 0.5),
+		Sniff = cue({ "Animal/BearSniff" }, 0.5),
 	},
 	Spider = {
 		Notice = cue({ "Animal/SpiderHiss" }, 0.9),
@@ -45,18 +56,22 @@ local entries: { [string]: { [string]: Cue } } = {
 		Haul = cue({ "Animal/SilkCreak", "Animal/SpiderHiss" }, 0.5),
 		Drink = cue({ "Animal/Slurp", "Voice/ZombieChew" }, 0.5),
 		Snap = cue({ "Animal/SpiderHiss" }, 0.9),
+		Drum = cue({ "Animal/WebDrum", "Animal/SilkCreak" }, 0.6),
 	},
 	Snake = {
 		Rise = cue({ "Animal/SnakeHiss", "Event/SnakeHiss" }, 1),
 		Strike = cue({ "Animal/SnakeStrike", "Event/SnakeHiss" }, 1),
 		Burst = cue({ "Blast/Splat", "Goo/Squish" }, 1, 0.3),
 		Wrap = cue({ "Animal/SnakeHiss", "Event/SnakeHiss" }, 0.7),
+		Sink = cue({ "Animal/SnakeHiss", "Event/SnakeHiss" }, 0.4, 0, 1.2),
 	},
 	Rex = {
 		Roar = cue({ "Event/RexRoar" }, 1, 0.35),
 		Spot = cue({ "Animal/RexGrowl", "Event/RexRoar" }, 0.6, 0.05, 1.2),
 		Shake = cue({ "Event/RexChomp" }, 1, 0.3),
 		Snap = cue({ "Event/RexChomp" }, 1, 0.25),
+		Stalk = cue({ "Animal/RexGrowl", "Event/RexRoar" }, 0.5, 0, 1.2),
+		Alert = cue({ "Animal/RexGrowl", "Event/RexRoar" }, 0.4, 0, 1.3),
 	},
 	Gorilla = {
 		Beat = cue({ "Animal/GorillaRoar", "Animal/BearRoar" }, 0.8, 0.05, 1.15),
@@ -65,8 +80,14 @@ local entries: { [string]: { [string]: Cue } } = {
 		Rip = cue({ "Body/CrackLarge", "Hit/Crack" }, 1, 0.2),
 		Throw = cue({ "Animal/GorillaRoar", "Animal/BearRoar" }, 0.9, 0.1),
 		Snap = cue({ "Hit/ThudBig" }, 1, 0.2),
+		Hurl = cue({ "Animal/GorillaGrunt", "Animal/GorillaRoar" }, 0.9, 0.05),
+		Alert = cue({ "Animal/GorillaGrunt", "Animal/GorillaBeat" }, 0.5),
+		Retreat = cue({ "Animal/GorillaWhimper", "Animal/GorillaGrunt" }, 0.6),
+		Cower = cue({ "Animal/GorillaWhimper", "Animal/GorillaGrunt" }, 0.6),
+		Sniff = cue({ "Animal/GorillaHoot", "Animal/GorillaGrunt" }, 0.4),
 	},
 	Bull = {
+		Alert = cue({ "Animal/BullSnort", "Animal/BearRoar" }, 0.5, 0, 1.3),
 		Bellow = cue({ "Animal/BullBellow", "Animal/BearRoar" }, 1, 0.08, 0.8),
 		Charge = cue({ "Animal/BullSnort", "Animal/BearRoar" }, 0.8, 0.1, 1.3),
 		Carry = cue({ "Hit/ThudBig", "Body/ThudHeavy" }, 1, 0.3),
@@ -81,8 +102,21 @@ local entries: { [string]: { [string]: Cue } } = {
 		Greet = cue({ "Animal/DogBark" }, 0.7),
 		Petted = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.6),
 		Happy = cue({ "Animal/DogBark" }, 0.6),
+		Alert = cue({ "Animal/DogAlert", "Animal/DogBark" }, 0.4, 0, 1.15),
+		Startle = cue({ "Animal/DogYelp", "Animal/DogBark" }, 0.7, 0, 1.3),
+		Retreat = cue({ "Animal/DogYelp", "Animal/DogWhine" }, 0.6),
+		Whine = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.6, 0, 1.4),
+		Cower = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.5, 0, 1.4),
+		Howl = cue({ "Animal/DogHowl", "Animal/DogWhine" }, 0.9),
+		PlayBow = cue({ "Animal/DogBark" }, 0.6, 0, 1.2),
+		Nudge = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.5, 0, 1.3),
+		Beg = cue({ "Animal/DogWhine", "Animal/DogBark" }, 0.5, 0, 1.3),
 	},
 	Cat = {
+		Arch = cue({ "Animal/CatHiss", "Element/Hiss" }, 0.8),
+		Startle = cue({ "Animal/CatHiss", "Element/Hiss" }, 0.5, 0, 1.2),
+		Nudge = cue({ "Animal/CatMeow" }, 0.6),
+		Alert = cue({ "Animal/CatMeow" }, 0.35, 0, 1.2),
 		Greet = cue({ "Animal/CatMeow" }, 0.7),
 		Happy = cue({ "Animal/CatMeow" }, 0.6, 0, 1.1),
 		Petted = cue({ "Animal/CatPurr", "Animal/CatMeow" }, 0.7),
@@ -119,6 +153,24 @@ end
 function Cues.Changed(services: { [string]: any }, view: View, distance: number)
 	local list = entries[rigKind(view)]
 	local entry = list and list[view.State]
+	if entry and distance < 260 then
+		play(services, entry, head(view), distance)
+	end
+end
+
+local overlays: { [string]: { [string]: Cue } } = {
+	Bear = { Growl = cue({ "Animal/BearGrowl", "Animal/BearRoar" }, 0.6, 0, 0.8) },
+	Bull = { Snort = cue({ "Animal/BullSnort", "Animal/BearRoar" }, 0.6, 0, 1.4) },
+	Croc = { Growl = cue({ "Animal/CrocHiss", "Element/Hiss" }, 0.6) },
+	Dog = { Growl = cue({ "Animal/DogGrowl", "Animal/DogBark" }, 0.6, 0, 0.7) },
+	Cat = { Growl = cue({ "Animal/CatHiss", "Element/Hiss" }, 0.6) },
+	Gorilla = { Hop = cue({ "Animal/GorillaHoot", "Animal/GorillaGrunt" }, 0.5) },
+	Rex = { Growl = cue({ "Animal/RexGrowl", "Event/RexRoar" }, 0.5, 0.03, 1.2) },
+}
+
+function Cues.Overlay(services: { [string]: any }, view: View, name: string, distance: number)
+	local list = overlays[view.Rig.Kind]
+	local entry = list and list[name]
 	if entry and distance < 260 then
 		play(services, entry, head(view), distance)
 	end

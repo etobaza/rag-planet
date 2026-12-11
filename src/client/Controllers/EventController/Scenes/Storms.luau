@@ -3,7 +3,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Grade = require(script.Parent.Parent.Grade)
 local Kit = require(script.Parent.Parent.Kit)
 local Stage = require(script.Parent.Parent.Stage)
@@ -113,6 +112,9 @@ local function tornadoStep(scene: Scene, t: number, _previous: number, dt: numbe
 	scene.Store.SkirtDust.Rate = 40 * scale * strength
 	Kit.Move(scene.Store.Cell, CFrame.new(scene.Frame.Center + up * (tune.Height + 50)))
 	scene.Store.Clouds.Rate = 6 * scale * Seeded.Envelope(t, 3, scene.Def.Length - 7, 4)
+	if strength > 0.2 and Stage.Every(scene, "SweepAt", t, 0.5) then
+		Stage.Sweep(scene, base, tune.Width * 0.45, 55 * strength)
+	end
 	local distance = (Kit.Camera() - base).Magnitude
 	if distance < 220 then
 		Kit.Shake(dt * 1.2 * strength * (1 - distance / 220))
@@ -174,6 +176,9 @@ local function holeStep(scene: Scene, t: number, previous: number, dt: number)
 	scene.Store.Streams.Rate = if live then 90 * Kit.Scale() * grow else 0
 	if live then
 		Stage.Mood(scene, "Void", grow, 3)
+		if t > tune.Grow and Stage.Every(scene, "SweepAt", t, 1) then
+			Stage.Sweep(scene, Stage.Ground(hole), scene.Def.Radius * 0.5, 25)
+		end
 		local distance = (Kit.Camera() - hole).Magnitude
 		if distance < scene.Def.Radius then
 			Kit.Shake(dt * 0.8 * grow * (1 - distance / scene.Def.Radius))
@@ -266,7 +271,7 @@ local function waveStep(scene: Scene, t: number, _previous: number, dt: number)
 	local height = tune.Height
 		* Seeded.Envelope(t, 2, length - 6.5, 2.5)
 		* (0.6 + 0.4 * Seeded.Smooth(1 - front / tune.Start))
-	local floor = Site.Floor
+	local floor = frame.Center.Y
 	local look = CFrame.lookAt(frame.Center, frame.Center - frame.Forward)
 	local wall: BasePart = scene.Store.Wall
 	local face: BasePart = scene.Store.Face
@@ -301,6 +306,10 @@ local function waveStep(scene: Scene, t: number, _previous: number, dt: number)
 	local camera = Kit.Camera()
 	local along = (camera - frame.Center):Dot(frame.Forward)
 	local gap = math.abs(along - front)
+	if height > 4 and front > -tune.Finish and Stage.Every(scene, "SweepAt", t, 0.25) then
+		local side = math.clamp((camera - frame.Center):Dot(frame.Right), -200, 200)
+		Stage.Sweep(scene, EventPlan.Point(frame, front, side), 40, 45)
+	end
 	if gap < 60 and height > 4 then
 		Kit.Shake(dt * 2 * (1 - gap / 60))
 	end
@@ -355,6 +364,7 @@ local function quakeStep(scene: Scene, t: number, previous: number, dt: number)
 	for _, at in scene.Store.Jolts :: { number } do
 		if Seeded.Crossed(previous, t, at) then
 			Kit.ShakeAt(frame.Center, 0.9, scene.Def.Radius * 1.6)
+			Stage.Sweep(scene, frame.Center, scene.Def.Radius * 0.6, 16)
 			Kit.Punch(3)
 			Kit.Play("Event/QuakeJolt", nil, 1)
 		end
@@ -384,7 +394,7 @@ local function freezeStart(scene: Scene)
 		part.Transparency = 0.25
 		spikes[index] = {
 			Part = part,
-			Point = Stage.Ground(scene.Frame.Center + Vector3.new(x, 0, z)),
+			Point = Stage.Ground(EventPlan.Fit(scene.Frame, scene.Frame.Center + Vector3.new(x, 0, z))),
 			Size = Seeded.Range(scene.Frame.Seed, index, 232, 2, 6),
 			Yaw = Seeded.Range(scene.Frame.Seed, index, 233, 0, tau),
 		}
@@ -405,7 +415,7 @@ local function freezeStep(scene: Scene, t: number, previous: number)
 	if radius > 1 and melt < 1 then
 		sheet.Size = Vector3.new(0.2, radius * 2, radius * 2)
 		sheet.Transparency = 0.45 + 0.55 * melt
-		Kit.Move(sheet, Stage.Flat(Stage.Ground(frame.Center), 0.05))
+		Kit.Move(sheet, Stage.Flat(Stage.Ground(frame.Center), Stage.Lift(scene, 0.05)))
 	else
 		Stage.Hide(sheet)
 	end
@@ -427,6 +437,7 @@ local function freezeStep(scene: Scene, t: number, previous: number)
 		Kit.Play("Event/FreezeWave", nil, 1)
 		Grade.Flash(Color3.fromRGB(220, 240, 255), 0.5, 1.5)
 		Kit.Burst("Frost", Stage.Ground(frame.Center) + up * 3, 30)
+		Stage.Sweep(scene, frame.Center, scene.Def.Radius * 0.8, 8)
 	end
 	if Seeded.Crossed(previous, t, thaw) then
 		Kit.Play("Event/IceShatter", nil, 1)

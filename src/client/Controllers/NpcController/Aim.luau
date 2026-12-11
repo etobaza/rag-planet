@@ -12,6 +12,10 @@ type Npc = Types.Npc
 type Arm = { A: Types.Motor, B: Types.Motor, C: Types.Motor, Limb: Stance.Limb, Reach: number }
 type State = {
 	Class: Stance.Class,
+	Tool: Tools.Tool,
+	Aimed: boolean,
+	ActAt: number,
+	Side: number,
 	Right: Arm,
 	Left: Arm,
 	Center: Vector3,
@@ -93,7 +97,7 @@ local function build(npc: Npc): State?
 	local key = npc.Model:GetAttribute("Weapon")
 	local tool = if type(key) == "string" then Tools.ByKey[key] else nil
 	local class: Stance.Class = Stance.Class(tool)
-	if not tool or not Stance.Aimed(class) then
+	if not tool or not Stance.Hold(class, 0).Right then
 		return nil
 	end
 	local right = arm(npc, "Right", Stance.Pole)
@@ -104,6 +108,10 @@ local function build(npc: Npc): State?
 	local scale = (right.Limb.Upper + right.Limb.Lower) / classicReach
 	local state: State = {
 		Class = class,
+		Tool = tool,
+		Aimed = Stance.Aimed(class),
+		ActAt = 0,
+		Side = 1,
 		Right = right,
 		Left = left,
 		Center = (right.Limb.A.C0.Position + left.Limb.A.C0.Position) / 2,
@@ -131,6 +139,30 @@ function Aim.Set(npc: Npc, on: boolean)
 	if state then
 		state.On = on
 	end
+end
+
+function Aim.Use(npc: Npc)
+	local state = states[npc] or build(npc)
+	if state then
+		states[npc] = state
+		state.ActAt = os.clock()
+		state.Side = -state.Side
+	end
+end
+
+local function acting(state: State, now: number): Stance.Pose?
+	if state.ActAt <= 0 then
+		return nil
+	end
+	local tool = state.Tool
+	local kind: Stance.Kind = Stance.Kind(tool)
+	local windup, active, recovery = Stance.Timing(tool, kind)
+	local phase: Stance.Phase, t = Stance.Phase(windup, active, recovery, now - state.ActAt)
+	if phase == "Done" then
+		state.ActAt = 0
+		return nil
+	end
+	return Stance.Act(kind, Stance.Style(tool), state.Side, phase, t, Stance.Hold(state.Class, 0))
 end
 
 function Aim.Shot(npc: Npc)
@@ -175,12 +207,14 @@ function Aim.Apply(npc: Npc, dt: number)
 			pose(npc, left, ga, gb, gc, state.Guard)
 		end
 	end
-	local able = free and state.On and target ~= nil and target.Parent ~= nil and npc.Weapon ~= nil
-	if able and target then
+	local act = if free then acting(state, os.clock()) else nil
+	local sighted = target ~= nil and target.Parent ~= nil
+	local able = free and npc.Weapon ~= nil and (act ~= nil or (state.On and (sighted or not state.Aimed)))
+	if able and sighted and target then
 		local offset =
 			torso:VectorToObjectSpace(target.Position - Vector3.yAxis - torso:PointToWorldSpace(state.Center))
 		local yaw = math.atan2(-offset.X, -offset.Z)
-		able = math.abs(yaw) < behind
+		able = act ~= nil or not state.Aimed or math.abs(yaw) < behind
 		wantYaw = math.clamp(yaw, -yawLimit, yawLimit)
 		wantPitch = math.clamp(
 			math.atan2(offset.Y, math.sqrt(offset.X * offset.X + offset.Z * offset.Z)),
@@ -190,9 +224,12 @@ function Aim.Apply(npc: Npc, dt: number)
 	end
 	state.Weight = ease(state.Weight, if able then 1 else 0, 9, dt)
 	state.Kick = ease(state.Kick, 0, 11, dt)
+	if able and not sighted then
+		wantYaw, wantPitch = 0, 0
+	end
 	if state.Weight < 0.004 then
 		state.Weight = 0
-		if not state.On and not state.Shield then
+		if not state.On and not state.Shield and state.ActAt <= 0 then
 			states[npc] = nil
 		end
 		return
@@ -201,7 +238,7 @@ function Aim.Apply(npc: Npc, dt: number)
 	state.Pitch = ease(state.Pitch, wantPitch, 12, dt)
 	local class: Stance.Class = state.Class
 	local scale, center = state.Scale, state.Center
-	local grip = Stance.Hold(class, 1).Right
+	local grip = if act then act.Right else Stance.Hold(class, if state.Aimed or state.On then 1 else 0).Right
 	if not grip then
 		return
 	end

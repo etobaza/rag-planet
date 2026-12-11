@@ -15,6 +15,7 @@ export type Site = {
 	Grid: Structure.Grid,
 	Bounds: { number },
 	Cells: { number },
+	Tops: { number },
 }
 type Registry = { Sites: { Site }, Anchors: { [number]: Site }, Cells: { [number]: { Site } } }
 
@@ -225,6 +226,60 @@ local shapes: { { { number } } } = {
 		{ 78.5, 135, 79.5, 186, -49, -7.5, -1 },
 		{ 78.5, 187, 82.5, 191, -49, -7, -1 },
 	},
+	{
+		{ 21.5, 19.5, 36.5, 32, 0, 11.5, 0 },
+		{ 21.5, 31, 36.5, 45, 0, 10, 0 },
+		{ 35.5, 19.5, 50.5, 32, 0, 10, 0 },
+		{ 35.5, 31, 50.5, 43.5, 0, 10.5, 0 },
+		{ 49.5, 19.5, 64.5, 32, 0, 10, 0 },
+		{ 49.5, 31, 64.5, 43.5, 0, 11, 0 },
+		{ 36, 19, 50, 21, 9, 12, 3 },
+		{ 22, 43, 36.5, 60.5, 0, 7, 2 },
+		{ 36, 43, 49.5, 60.5, 0, 7, 4 },
+		{ 30, 43, 64, 60.5, 0, 7, 6 },
+		{ 79.5, 29.5, 95.5, 36.5, 0, 11, 0 },
+		{ 79.5, 35.5, 95.5, 58.5, 0, 10.5, 0 },
+		{ 79.5, 57.5, 95.5, 64.5, 0, 11.5, 0 },
+		{ 94.5, 29, 110.5, 36.5, 0, 11, 0 },
+		{ 95, 35.5, 110.5, 58.5, 0, 10, 0 },
+		{ 94.5, 57.5, 110.5, 64.5, 0, 11.5, 0 },
+		{ 110, 29, 126, 36.5, 0, 11, 0 },
+		{ 110, 35.5, 126, 58.5, 0, 10, 0 },
+		{ 110, 57.5, 126, 64.5, 0, 10.5, 0 },
+		{ 125.5, 29, 141, 36.5, 0, 11, 0 },
+		{ 125.5, 35.5, 141, 58.5, 0, 10, 0 },
+		{ 125, 57.5, 141, 64.5, 0, 11.5, 0 },
+		{ 140, 29.5, 156.5, 36.5, 0, 11, 0 },
+		{ 140.5, 35.5, 156.5, 58.5, 0, 10.5, 0 },
+		{ 140, 57.5, 156.5, 64.5, 0, 11.5, 0 },
+		{ 64, 29.5, 80, 35, 5.5, 9.5, 11 },
+		{ 87.5, 35.5, 96.5, 58.5, 9.5, 18, 12 },
+		{ 87.5, 35.5, 96.5, 58.5, 17.5, 26, 27 },
+		{ 87.5, 35.5, 96.5, 58.5, 25.5, 39.5, 28 },
+		{ 95.5, 35, 111.5, 59, 10, 18, 15 },
+		{ 95.5, 35, 111.5, 59, 18, 26, 30 },
+		{ 95.5, 35, 111.5, 59, 26, 39.5, 31 },
+		{ 111, 35, 127, 58, 10, 18, 18 },
+		{ 111, 35, 127, 58, 18, 26, 33 },
+		{ 111, 35, 127, 58.5, 26, 39.5, 34 },
+		{ 126, 35, 142.5, 59, 10, 18, 21 },
+		{ 126, 35, 142.5, 59, 18, 26, 36 },
+		{ 126, 35, 142.5, 59, 26, 39.5, 37 },
+		{ 141.5, 35.5, 150.5, 58.5, 9.5, 18, 24 },
+		{ 141.5, 35.5, 150.5, 58.5, 17.5, 26, 39 },
+		{ 141.5, 35, 151, 58.5, 26, 39.5, 40 },
+		{ 113, 58, 125, 63, 10, 28, 19 },
+		{ 112.5, 57.5, 125.5, 63, 26, 49.5, 42 },
+		{ 96.5, 36.5, 110.5, 56, 38, 47.5, 32 },
+		{ 112, 36, 126, 39.5, 38, 43, 35 },
+		{ 110.5, 35.5, 151, 58.5, 38, 44.5, 38 },
+		{ 108, 21.5, 130, 30, 0, 6.5, 17 },
+		{ 96.5, 20.5, 104.5, 21.5, 0, 11.5, 0 },
+		{ 149.5, 19, 156.5, 21, 0, 7, 0 },
+		{ 127, 64, 140.5, 69.5, 1, 5.5, 22 },
+		{ 109.5, 68.5, 119.5, 76.5, 0, 6.5, 0 },
+		{ 149, 64, 160, 77, 0, 10.5, 0 },
+	},
 }
 
 local cell, reach = 96, 48
@@ -255,6 +310,17 @@ local function finish(site: Site): Site
 		bounds[5], bounds[6] = math.min(bounds[5], boxes[at + 4]), math.max(bounds[6], boxes[at + 5])
 	end
 	site.Count = #boxes // 7
+	local tops: { number } = {}
+	for piece = 1, site.Count do
+		tops[piece] = boxes[piece * 7 - 1]
+	end
+	for piece = site.Count, 1, -1 do
+		local support = boxes[piece * 7]
+		if support > 0 then
+			tops[support] = math.max(tops[support], tops[piece])
+		end
+	end
+	site.Tops = tops
 	site.Grid = Structure.Grid(1, 1, 1, site.Count, 1, 1)
 	site.Bounds = bounds
 	return site
@@ -287,6 +353,7 @@ local function landmark(id: number): Site
 		Count = 0,
 		Grid = Structure.Grid(1, 1, 1, 1, 1, 1),
 		Bounds = {},
+		Tops = {},
 		Cells = cells,
 	})
 end
@@ -371,6 +438,7 @@ local function bridge(seed: number, radius: number, x: number, line: number): Si
 		Count = 0,
 		Grid = Structure.Grid(1, 1, 1, 1, 1, 1),
 		Bounds = {},
+		Tops = {},
 		Cells = { x, line, x, line + 1 },
 	})
 end
@@ -545,6 +613,10 @@ function Works.Touches(site: Site, x: number, y: number, z: number, radius: numb
 	local dy = y - math.clamp(y, bounds[5], bounds[6])
 	local dz = z - math.clamp(z, bounds[2], bounds[4])
 	return dx * dx + dy * dy + dz * dz < radius * radius
+end
+
+function Works.Heap(site: Site, piece: number): number
+	return math.clamp((site.Tops[piece] - site.Boxes[piece * 7 - 2]) * 0.12, 0.6, 5)
 end
 
 function Works.Box(site: Site, piece: number): (number, number, number, number, number, number, number)

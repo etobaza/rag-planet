@@ -20,6 +20,7 @@ local Panel = require(script.Parent.Parent.Widgets.Panel)
 local Setting = require(script.Parent.Parent.Widgets.Setting)
 local Tabs = require(script.Parent.Parent.Widgets.Tabs)
 local Unlocks = require(script.Parent.Parent.Unlocks)
+local Board = require(script.Parent.Rewards.Board)
 
 local create = Vide.create
 
@@ -32,6 +33,7 @@ end
 
 local tint = ColorSequence.new(Color3.fromRGB(32, 114, 66), Color3.fromRGB(24, 88, 52))
 local tabs = { "Track", "Daily", "Calendar", "Gifts", "Stickers", "Ranks" }
+local tabLabels = { Calendar = "Rewards" }
 local tabIcons = {
 	Track = "Ko",
 	Daily = "Daily",
@@ -149,7 +151,6 @@ local ProgressScreen: Types.Screen = {
 		local now = Vide.source(os.time())
 		local kos = context.Data({ "Kos" })
 		local daily = context.Data({ "Daily" })
-		local calendar = context.Data({ "Calendar" })
 		local gifts = context.Data({ "Gifts" })
 		local stunts = context.Data({ "Stunts" })
 		local settings = context.Data({ "Settings" })
@@ -431,65 +432,6 @@ local ProgressScreen: Types.Screen = {
 			)
 		end
 
-		local function cycleDays(): number
-			local data = calendar()
-			local days = if type(data) == "table" then data.Days or 0 else 0
-			return days % #Progress.Calendar
-		end
-		local calendarCells: { any } = {}
-		for day = 1, #Progress.Calendar do
-			local reward = Progress.Calendar[day]
-			local big = reward.Title ~= nil or reward.Skin ~= nil
-			table.insert(
-				calendarCells,
-				create("Frame")({
-					Name = `Day{day}`,
-					LayoutOrder = day,
-					BackgroundColor3 = function()
-						return if day <= cycleDays()
-							then Theme.Colors.Accent
-							elseif big then Theme.Colors.Gold
-							else Theme.Colors.Background
-					end,
-					BackgroundTransparency = function()
-						return if day <= cycleDays() then 0.2 elseif big then 0.5 else Theme.Transparency.Card
-					end,
-					BorderSizePixel = 0,
-					[1] = {
-						create("UICorner")({ CornerRadius = UDim.new(0, Theme.Radius.Small) }),
-						Label({
-							Name = "Number",
-							Text = tostring(day),
-							Size = UDim2.fromScale(1, 0.5),
-							AutomaticSize = Enum.AutomaticSize.None,
-							Font = Theme.Fonts.Heavy,
-							XAlignment = Enum.TextXAlignment.Center,
-						}),
-						Label({
-							Name = "Reward",
-							Text = if reward.Kos
-								then `{reward.Kos}`
-								else if reward.Title
-									then "Title"
-									elseif reward.Skin then "Skin"
-									else "Event",
-							Position = UDim2.fromScale(0, 0.5),
-							Size = UDim2.fromScale(1, 0.45),
-							AutomaticSize = Enum.AutomaticSize.None,
-							TextSize = Theme.TextSize.Caption,
-							Color = Theme.Colors.TextSoft,
-							XAlignment = Enum.TextXAlignment.Center,
-							Wrapped = false,
-						}),
-					},
-				})
-			)
-		end
-		local function calendarReady(): boolean
-			local data = calendar()
-			return type(data) == "table" and data.Last ~= Daily.Day(now())
-		end
-
 		local giftRows: { any } = {
 			Label({
 				Name = "Played",
@@ -713,6 +655,7 @@ local ProgressScreen: Types.Screen = {
 				Tabs({
 					Tabs = tabs,
 					Icons = tabIcons,
+					Labels = tabLabels,
 					Selected = function()
 						return tab()
 					end,
@@ -732,51 +675,17 @@ local ProgressScreen: Types.Screen = {
 				scroller("Daily", function()
 					return tab() == "Daily"
 				end, dailyRows),
-				create("Frame")({
+				Board({
+					Context = context,
 					Name = "Calendar",
 					Position = UDim2.fromOffset(160, 0),
 					Size = UDim2.new(1, -160, 1, 0),
-					BackgroundTransparency = 1,
+					Active = function()
+						return context.IsOpen() and tab() == "Calendar"
+					end,
 					Visible = function()
 						return tab() == "Calendar"
 					end,
-					[1] = {
-						create("Frame")({
-							Name = "Grid",
-							Size = UDim2.new(1, 0, 1, -56),
-							BackgroundTransparency = 1,
-							[1] = {
-								create("UIGridLayout")({
-									CellSize = UDim2.new(1 / 7, -6, 0.25, -6),
-									CellPadding = UDim2.fromOffset(6, 6),
-									SortOrder = Enum.SortOrder.LayoutOrder,
-								}),
-								calendarCells,
-							},
-						}),
-						Button({
-							Name = "Claim",
-							AnchorPoint = Vector2.new(0, 1),
-							Position = UDim2.fromScale(0, 1),
-							Size = UDim2.new(1, 0, 0, 48),
-							TextSize = Theme.TextSize.Caption,
-							Text = function()
-								local days = cycleDays()
-								return if calendarReady()
-									then `Claim day {days + 1}: {rewardText(Progress.Calendar[days + 1])}`
-									else `Next day in {clock(untilTomorrow())}`
-							end,
-							Style = function()
-								return if calendarReady() then "Primary" else "Locked"
-							end,
-							Disabled = function()
-								return not calendarReady()
-							end,
-							Activated = function()
-								claim(ui, "Calendar", 0, "Calendar reward claimed!")
-							end,
-						}),
-					},
 				}),
 				scroller("Gifts", function()
 					return tab() == "Gifts"

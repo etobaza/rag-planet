@@ -323,6 +323,13 @@ return table.freeze({
 			"Emoji",
 			"SlowButton",
 			"BulletForce",
+			"Accidents",
+			"AccidentPing",
+			"Help",
+			"ArmedWith",
+			"Helm",
+			"Citizen",
+			"Patrol",
 		}),
 	}),
 	Aliases = table.freeze({

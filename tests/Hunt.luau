@@ -75,7 +75,46 @@ if not held then
 	fail("a car on its boxing slot brakes")
 end
 
-local turnThrottle, turn = Chase.Hunt(1, 0, -40, 0, -1, 30, quarry(0, 0, 0.5 + hunt.Slow), 160, tuning, hunt)
+local passed = quarry(0, 0, 0.5 + hunt.Slow)
+local brakeThrottle, brakeTurn = Chase.Hunt(1, 0, -40, 0, -1, hunt.Turn.Brake + 12, passed, 160, tuning, hunt)
+if brakeThrottle >= 0 or brakeTurn == 0 then
+	fail("a car the quarry passed head-on brakes into its turn instead of running on")
+end
+
+local turnThrottle, turn = Chase.Hunt(1, 0, -40, 0, -1, hunt.Turn.Brake - 4, passed, 160, tuning, hunt)
 if math.abs(turn) < 1 or turnThrottle <= 0 then
-	fail("a car that overshot swings round at full lock")
+	fail("a car slowed for its turn swings round at full lock")
+end
+
+local wide = quarry(60, 0, 90)
+local sharpThrottle = Chase.Hunt(1, 0, 0, 0, -1, 120, wide, 160, tuning, hunt)
+local ahead = quarry(0, -60, 90)
+local straightThrottle = Chase.Hunt(1, 0, 0, 0, -1, 120, ahead, 160, tuning, hunt)
+if sharpThrottle >= 0 or straightThrottle <= 0 then
+	fail(
+		`a chaser slows to turn hard but keeps flat out for a quarry ahead ({sharpThrottle}, {straightThrottle})`
+	)
+end
+
+local limping = quarry(0, 0, hunt.Flat.Slow - 6)
+local _, boxZ = Chase.Slot(1, 0, 20, limping, 160, tuning, hunt, true)
+local _, freeZ = Chase.Slot(1, 0, 20, limping, 160, tuning, hunt, false)
+if boxZ <= 0 or freeZ >= 0 then
+	fail("a quarry on flat tyres is boxed in at a speed a sound car would still be chased at")
+end
+local boxed: { [string]: boolean } = {}
+local count = 0
+for role = 1, 4 do
+	local x, z = Chase.Slot(role, 0, 20, limping, 160, tuning, hunt, true)
+	local key = `{math.round(x)},{math.round(z)}`
+	count += if boxed[key] then 0 else 1
+	boxed[key] = true
+end
+if count ~= 4 then
+	fail("each role boxes a crippled quarry from its own side")
+end
+
+local _, _, push = Chase.Slot(1, 0, hunt.Touch - 4, fleeing, 160, tuning, hunt, true)
+if push <= 90 then
+	fail("a rammer in contact with a crippled quarry pushes it instead of easing off")
 end

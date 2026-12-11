@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
+local Handling = require(ReplicatedStorage.Sandbox.Handling)
 local Packets = require(ReplicatedStorage.Packets)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Chase = require(script.Parent.Chase)
@@ -41,6 +42,8 @@ local Driver = {}
 
 local cockpitBind = "VehicleCockpit"
 local gun = Vehicles.Gun
+local steering = Vehicles.Handling.Steering
+local jolt = Vehicles.Handling.Jolt
 local actions = { Leave = 1, Horn = 2, Aim = 3, Fire = 4 }
 local aimParams = RaycastParams.new()
 aimParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -252,7 +255,7 @@ local function aim(state: State, dt: number, now: number)
 	end
 end
 
-function Driver.Fire(state: State): boolean
+function Driver.Fire(state: State, stop: ((from: Vector3, to: Vector3) -> Vector3?)?): boolean
 	if not state.Row.Turret or state.Model:GetAttribute("Wrecked") == true then
 		return false
 	end
@@ -264,7 +267,7 @@ function Driver.Fire(state: State): boolean
 	Packets.VehicleAct:Fire(actions.Fire, state.Yaw, state.Pitch)
 	local origin, direction = muzzle(state)
 	local chassis = state.Rig.Chassis
-	Views.Shot(state.Model, origin, direction * gun.Speed + chassis.AssemblyLinearVelocity)
+	Views.Shot(state.Model, origin, direction * gun.Speed + chassis.AssemblyLinearVelocity, stop)
 	chassis:ApplyImpulse(-direction * chassis.AssemblyMass * 3)
 	Shake.Add(0.35)
 	return true
@@ -362,6 +365,10 @@ end
 local function landing(state: State, audio: any)
 	local chassis = state.Rig.Chassis
 	local vertical = chassis.AssemblyLinearVelocity.Y
+	local rise = vertical - state.FallSpeed
+	if rise > jolt.From then
+		Shake.Bump(-rise * jolt.Nod)
+	end
 	if state.FallSpeed < -28 and vertical > state.FallSpeed + 20 then
 		Shake.Add(math.clamp(-state.FallSpeed / 150, 0.1, 0.4))
 		if audio then
@@ -382,6 +389,7 @@ function Driver.Step(state: State, input: Drive.Input, dt: number, audio: any)
 	if wrecked then
 		throttle, steer = 0, 0
 	end
+	steer = Handling.Shape(steer, steering.Dead, steering.Curve)
 	Drive.Apply(state.Rig, row, {
 		Throttle = throttle,
 		Steer = steer,

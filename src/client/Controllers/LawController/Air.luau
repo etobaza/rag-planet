@@ -36,6 +36,8 @@ type View = {
 	Began: number,
 	Until: number,
 	Target: number,
+	Spot: Vector3?,
+	Glide: Vector3?,
 	Gap: number,
 	Voice: Sound?,
 	Smoke: { any },
@@ -277,6 +279,8 @@ local function refresh(state: State, view: View)
 	view.Pilot = box:GetAttribute("Pilot") ~= false
 	local target = box:GetAttribute("Target")
 	view.Target = if type(target) == "number" then target else 0
+	local spot = box:GetAttribute("Spot")
+	view.Spot = if typeof(spot) == "Vector3" then spot else nil
 	if view.State == "Crash" and was ~= "Crash" then
 		local kind, land, finish =
 			box:GetAttribute("Crash"), box:GetAttribute("Land"), box:GetAttribute("Until")
@@ -318,6 +322,8 @@ function Air.Bind(state: State, box: BasePart)
 		Began = 0,
 		Until = 0,
 		Target = 0,
+		Spot = nil,
+		Glide = nil,
 		Gap = math.huge,
 		Voice = nil,
 		Smoke = {},
@@ -392,15 +398,16 @@ end
 
 local function aim(view: View, rig: Rig, from: Vector3): CFrame?
 	local tip = rig.Reach
-	local player = if view.Target ~= 0 then Players:GetPlayerByUserId(view.Target) else nil
+	local glide = view.Glide
+	local player = if view.Target ~= 0 and not glide then Players:GetPlayerByUserId(view.Target) else nil
 	local character = player and player.Character
 	local root = character and character.PrimaryPart
-	if not tip or not root or view.State ~= "Fly" then
+	local goal = if glide then glide elseif root then root.Position - Vector3.yAxis * 2.5 else nil
+	if not tip or not goal or view.State ~= "Fly" then
 		return nil
 	end
-	local goal = root.Position - Vector3.yAxis * 2.5
 	local span = goal - from
-	unlit[1], unlit[2] = character :: Model, view.Box
+	unlit[1], unlit[2] = character or view.Box, view.Box
 	solid.FilterDescendantsInstances = unlit
 	local hit = workspace:Raycast(from, span, solid)
 	local length = span.Magnitude
@@ -486,6 +493,8 @@ function Air.Step(state: State, dt: number, clock: number)
 			view.Base = view.Base:Lerp(rest(view.Box) * bank, 1 - math.exp(-5 * dt))
 			view.Spin += dt * 38
 		end
+		local spot = view.Spot
+		view.Glide = if spot then (view.Glide or spot):Lerp(spot, 1 - math.exp(-1.6 * dt)) else nil
 		count = pose(state, view, rig, count)
 		if flip and view.State ~= "Crash" then
 			lamps(rig, state.Blink, not state.Blink)

@@ -1,5 +1,6 @@
 --!strict
 
+local Hospital = require("./Hospital")
 local Hull = require("./Hull")
 
 local Landmarks = { Stride = 17, Vehicle = 1, Walkway = 2 }
@@ -42,6 +43,7 @@ local current: Shape = blank()
 local level = 0
 local piece = 0
 local cache: { [number]: Shape } = {}
+local tints: { [number]: { [number]: number } } = {}
 
 local record: Hull.Sink = function(layer, tone, normal, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
 	table.move(
@@ -155,6 +157,47 @@ local function cube(
 			under
 		)
 	end
+end
+
+local function sheet(
+	face: number,
+	plane: number,
+	a0: number,
+	a1: number,
+	y0: number,
+	y1: number,
+	layer: number,
+	tone: number,
+	detail: number?
+)
+	level = detail or 0
+	local y = (y0 + y1) / 2
+	if face % 2 == 0 then
+		local inside = plane + (if face == 0 then -1 else 1)
+		local points = { a0, y0, plane, a1, y0, plane, a1, y1, plane, a0, y1, plane }
+		Hull.Polygon(record, points, { 1, 2, 3, 4 }, (a0 + a1) / 2, y, inside, layer, tone)
+	else
+		local inside = plane + (if face == 1 then -1 else 1)
+		local points = { plane, y0, a0, plane, y0, a1, plane, y1, a1, plane, y1, a0 }
+		Hull.Polygon(record, points, { 1, 2, 3, 4 }, inside, y, (a0 + a1) / 2, layer, tone)
+	end
+end
+
+local function slab(
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	y: number,
+	layer: number,
+	tone: number,
+	detail: number?,
+	down: boolean?
+)
+	level = detail or 0
+	local points = { x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1 }
+	local inside = if down then y + 1 else y - 1
+	Hull.Polygon(record, points, { 1, 2, 3, 4 }, (x0 + x1) / 2, inside, (z0 + z1) / 2, layer, tone)
 end
 
 local function stub(x0: number, z0: number, x1: number, z1: number, high: number, layer: number, tone: number)
@@ -1917,6 +1960,29 @@ builders[6] = function()
 	slips()
 end
 
+local draw: Hospital.Draw = {
+	Coat = coat,
+	Frame = frame,
+	Cube = cube,
+	Sheet = sheet,
+	Slab = slab,
+	Stub = stub,
+	Drum = drum,
+	Beam = beam,
+	Block = block,
+	Solid = solid,
+	Fence = fence,
+	Drive = drive,
+	Prop = prop,
+	Part = part,
+	Free = free,
+	Vehicle = Landmarks.Vehicle,
+}
+
+builders[7] = function()
+	Hospital.Build(draw)
+end
+
 local function stamp(id: number): Shape
 	local made = blank()
 	current = made
@@ -1934,6 +2000,35 @@ function Landmarks.Shape(id: number): Shape
 	local made = stamp(id)
 	cache[id] = made
 	return made
+end
+
+function Landmarks.Tint(id: number, which: number): (number, number)
+	local known = tints[id]
+	if known then
+		return smooth, known[which] or concrete
+	end
+	local made: { [number]: number } = {}
+	tints[id] = made
+	local areas: { [number]: number } = {}
+	local quads = Landmarks.Shape(id).Quads
+	for at = 1, #quads, Landmarks.Stride do
+		local index, tone = quads[at + 16], quads[at + 14]
+		if index == 0 or quads[at + 13] ~= smooth or quads[at + 12] > 4 and quads[at + 12] < 7 then
+			continue
+		end
+		local ux, uy, uz =
+			quads[at + 3] - quads[at], quads[at + 4] - quads[at + 1], quads[at + 5] - quads[at + 2]
+		local vx, vy, vz =
+			quads[at + 9] - quads[at], quads[at + 10] - quads[at + 1], quads[at + 11] - quads[at + 2]
+		local area = math.sqrt((ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz))
+		local key = index * 64 + tone
+		local sum = (areas[key] or 0) + area
+		areas[key] = sum
+		if sum > (areas[-index] or 0) then
+			areas[-index], made[index] = sum, tone
+		end
+	end
+	return smooth, made[which] or concrete
 end
 
 function Landmarks.Pieces(id: number): { number }

@@ -15,6 +15,7 @@ local Blasts = require(script.Parent.Blasts)
 local Downed = require(script.Parent.Downed)
 local Recipes = require(script.Parent.Kit.Recipes)
 local Ground = require(script.Parent.Kit.Ground)
+local Landmarks = require(script.Parent.Kit.Landmarks)
 local Sheath = require(script.Parent.Kit.Sheath)
 
 type Plot = {
@@ -733,7 +734,7 @@ local function rubble(district: District, chunk: Chunk, sheet: CityMesh.Sheet)
 		end
 		local pos = Vector3.new(site.X * cell, 0, site.Z * cell) - chunk.Origin
 		for piece = 1, site.Count do
-			local x0, z0, x1, z1, y0, y1, support = Works.Box(site, piece)
+			local x0, z0, x1, z1, y0, _, support = Works.Box(site, piece)
 			local mx, mz = pos.X + (x0 + x1) / 2, pos.Z + (z0 + z1) / 2
 			local inside = mx >= -reach
 				and mx < width * cell - reach
@@ -741,8 +742,9 @@ local function rubble(district: District, chunk: Chunk, sheet: CityMesh.Sheet)
 				and mz < width * cell - reach
 			if support >= 0 and y0 <= 1 and inside and not Works.Live(site, wreck.Mask, piece) then
 				local ix, iz = (x1 - x0) * 0.15, (z1 - z0) * 0.15
-				local high = math.clamp((y1 - y0) * 0.12, 0.6, 4)
-				CityMesh.Rubble(sheet, pos, x0 + ix, z0 + iz, x1 - ix, z1 - iz, high)
+				local layer, tone = Landmarks.Tint(site.Id, piece)
+				local high = Works.Heap(site, piece)
+				CityMesh.Rubble(sheet, pos, x0 + ix, z0 + iz, x1 - ix, z1 - iz, high, layer, tone, piece)
 			end
 		end
 	end

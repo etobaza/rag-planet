@@ -78,15 +78,6 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 		local current = family()
 		return current == nil or current == "Hand"
 	end
-	local function plain(): boolean
-		local tool = state.Tool()
-		if not tool then
-			return false
-		elseif tool.Family == "Melee" then
-			return tool.Key ~= "Crowbar" and tool.Key ~= "Shovel"
-		end
-		return (tool.Family == "Gun" or tool.Family == "Launcher") and tool.Zoom < 3 and tool.Key ~= "Harpoon"
-	end
 	local flight = state.Context.Controllers.FlightController
 	local function aloft(): boolean
 		return flight:IsFlying()
@@ -124,7 +115,29 @@ function Legend.Render(state: State.State, layoutOrder: number): GuiObject
 			end,
 			Text = altText,
 			Shown = function()
-				return state.Holding() or not plain()
+				return state.Holding() or not State.Plain(state.Tool())
+			end,
+		},
+		{
+			Name = "Talk",
+			Action = "Talk",
+			Glyph = function(device: Input.Device)
+				return Input.KeyGlyph(if device == "Gamepad" then Enum.KeyCode.DPadUp else Enum.KeyCode.T)
+			end,
+			Icon = function()
+				return "Talk"
+			end,
+			Text = function()
+				local talker = state.Context.Controllers.TalkController
+				if talker:GetTarget() then
+					return "Stop talking"
+				end
+				local name = state.Context.Controllers.NpcController:DisplayName(talker:GetOffer())
+				return if name then `Talk to {name}` else "Talk"
+			end,
+			Shown = function()
+				return state.Device() ~= "Touch"
+					and state.Context.Controllers.TalkController:GetOffer() ~= nil
 			end,
 		},
 		{

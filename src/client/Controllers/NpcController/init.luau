@@ -77,6 +77,7 @@ local noticeKinds: { [number]: boolean } = {
 	[Wire.Gush] = true,
 	[Wire.Pop] = true,
 	[Wire.Revive] = true,
+	[Wire.Shot] = true,
 }
 local ragdollModes: { [string]: boolean } = { Down = true, Held = true, Dead = true }
 
@@ -239,6 +240,11 @@ local function onLine(npc: Npc, now: number)
 	text = string.gsub(text, "{name}", function()
 		return tostring(npc.Model:GetAttribute("Nickname") or npc.Name)
 	end)
+	text = string.gsub(text, "{you}", function()
+		local look = npc.Model:GetAttribute("Look")
+		local player = if type(look) == "number" and look > 0 then Players:GetPlayerByUserId(look) else nil
+		return if player then player.DisplayName else "you"
+	end)
 	local shown = if text ~= "" and emoji ~= "" then `{emoji}  {text}` elseif text ~= "" then text else emoji
 	if shown ~= "" then
 		Bubbles.Show(npc, shown, Color3.fromHex(color), seconds, now, cameraPosition)
@@ -246,6 +252,9 @@ local function onLine(npc: Npc, now: number)
 	Face.Talk(npc, tone, seconds, now, mood, text)
 	if npc.Tier < 1 or not npc.Alive then
 		return
+	end
+	if mood == "Phone" and npc.Head then
+		controllers.AudioController:Play("Gadget/Dial", npc.Head)
 	end
 	if
 		(mood == "Chat" or mood == "ChatReply" or mood == "Gossip")
@@ -508,6 +517,16 @@ local handlers: { [string]: (npc: Npc, now: number) -> () } = {
 	end,
 	Shots = function(npc: Npc, _now: number)
 		Aim.Shot(npc)
+	end,
+	Weapon = function(npc: Npc, _now: number)
+		Weapon.Refresh(npc)
+		Aim.Clear(npc)
+		Aim.Set(npc, numberOf(npc.Model, "Aim", 0) ~= 0)
+	end,
+	Use = function(npc: Npc, _now: number)
+		if npc.Tier == 2 then
+			Aim.Use(npc)
+		end
 	end,
 }
 for _, name in { "Burning", "Shocked", "Zombie", "Poison", "Scald" } do
@@ -1117,6 +1136,22 @@ end
 function NpcController.DisplayName(_self: any, model: Model?): string?
 	local npc = model and byModel[model]
 	return if npc then npc.Name else nil
+end
+
+function NpcController.Hear(_self: any, position: Vector3)
+	if alive and #tracked > 0 and eventCount < NpcLook.EventsPerFrame then
+		remember(Wire.Shot, position, Vector3.zero, 1)
+	end
+end
+
+function NpcController.Near(_self: any, at: Vector3, radius: number, into: { Model }): { Model }
+	table.clear(into)
+	for _, npc in tracked do
+		if (npc.Root.Position - at).Magnitude <= radius * math.max(1, npc.Scale) then
+			table.insert(into, npc.Model)
+		end
+	end
+	return into
 end
 
 function NpcController.LastHit(_self: any): Model?

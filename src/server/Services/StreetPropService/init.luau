@@ -8,8 +8,10 @@ local Config = require(ReplicatedStorage.Config.StreetProps)
 local Packets = require(ReplicatedStorage.Packets)
 local PropHits = require(ReplicatedStorage.World.PropHits)
 local Ledger = require(ReplicatedStorage.World.PropLedger)
+local Planet = require(ReplicatedStorage.Config.Planet)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local Slots = require(ReplicatedStorage.Traffic.Slots)
 local Folders = require(script.Parent.Parent.Utils.SandboxFolders)
 local book = require(script.Parent.Parent.Utils.StreetLedger)
 local Fields = require(script.Fields)
@@ -269,19 +271,55 @@ function StreetPropService.Blast(_self: any, center: Vector3, radius: number, by
 	return count
 end
 
+local function up(field: Fields.Field, index: number): boolean
+	return not Ledger.Has(book, Ledger.Id(field.X, field.Z, index))
+end
+
+local function solid(field: Fields.Field, index: number): boolean
+	local tough = Fields.Class(field, index).Tough
+	return tough >= Config.Classes.Pole.Tough and tough < math.huge and up(field, index)
+end
+
 function StreetPropService.Shot(
 	_self: any,
+	by: Player,
 	origin: Vector3,
 	direction: Vector3,
-	range: number,
-	damage: number
+	tool: { Range: number, Damage: number, Kind: number, Family: string }
 ): boolean
-	local field, index = Fields.Ray(origin, direction, range)
+	local field, index, reach = Fields.Ray(origin, direction, tool.Range, up)
 	if not field then
 		return false
+	elseif Slots.Car(field.Names[index]) then
+		services.TrafficService:Shoot(by, field.X, field.Z, index, origin, direction * reach, tool)
+		return true
+	elseif tool.Family ~= "Gun" then
+		return false
 	end
-	local power = math.min(damage * Config.ShotPower, Config.ShotLimit)
+	local power = math.min(tool.Damage * Config.ShotPower, Config.ShotLimit)
 	return knock(field, index, direction * power * 0.6, power)
+end
+
+function StreetPropService.Cast(_self: any, from: Vector3, step: Vector3): number?
+	local length = step.Magnitude
+	if length < 0.01 or math.min(from.Y, from.Y + step.Y) > Planet.RenderHeight + Config.Tallest then
+		return nil
+	end
+	local field, _, reach = Fields.Ray(from, step / length, length, solid)
+	return if field then reach / length else nil
+end
+
+function StreetPropService.Cars(
+	_self: any,
+	center: Vector3,
+	radius: number,
+	visit: (x: number, z: number, index: number, position: Vector3) -> ()
+)
+	Fields.Circle(center, radius, function(field, index)
+		if Slots.Car(field.Names[index]) and up(field, index) then
+			visit(field.X, field.Z, index, Fields.World(field, index))
+		end
+	end)
 end
 
 function StreetPropService.Hide(_self: any, x: number, z: number, index: number, seconds: number)

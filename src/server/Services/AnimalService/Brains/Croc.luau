@@ -235,4 +235,8 @@ function Croc.Release(context: Context, animal: Animal, _rescued: boolean)
 	Act.Enter(context, animal, "Rest", 1.5)
 end
 
+function Croc.Ground(animal: Animal): number
+	return surface(animal)
+end
+
 return Croc

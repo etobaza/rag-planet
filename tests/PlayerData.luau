@@ -28,6 +28,18 @@ local fresh = { SchemaVersion = 2 } :: any
 PlayerData.Migrate(fresh)
 assert(fresh.Tools == nil, "current data is not migrated")
 
+local expiredOffer =
+	{ SchemaVersion = 2, Offers = { ComebackUntil = 1, Once = { StarterPack = true } } } :: any
+assert(PlayerData.Validate(expiredOffer), "old offer data is valid")
+PlayerData.Migrate(expiredOffer)
+assert(expiredOffer.Offers.ComebackUnlocked == true, "expired comeback offers become permanent")
+assert(expiredOffer.Offers.Once.StarterPack == true, "offer migration keeps redeemed products")
+assert(PlayerData.Validate(expiredOffer), "migrated offer data is valid")
+
+local lockedOffer = { SchemaVersion = 2, Offers = { ComebackUntil = 0 } } :: any
+PlayerData.Migrate(lockedOffer)
+assert(not lockedOffer.Offers.ComebackUnlocked, "offers never opened stay locked")
+
 assert(
 	PlayerData.Validate({ Kos = 40, Tools = { Loadout = { "Hand", "", "Pistol" } } }),
 	"a loadout is valid"

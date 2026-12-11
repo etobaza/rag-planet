@@ -6,9 +6,12 @@ local VideRipple = require(ReplicatedStorage.Packages.VideRipple)
 local Images = require(ReplicatedStorage.Assets.Images)
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Flight = require(ReplicatedStorage.World.Flight)
+local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Input = require(script.Parent.Parent.Input)
+local Prices = require(script.Parent.Parent.Prices)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Parent.Types)
+local UsePasses = require(script.Parent.Parent.UsePasses)
 local Icon = require(script.Parent.Parent.Widgets.Icon)
 local KeyPill = require(script.Parent.Parent.Widgets.KeyPill)
 local Label = require(script.Parent.Parent.Widgets.Label)
@@ -328,6 +331,7 @@ local FlightHud: Types.Screen = {
 	StartsOpen = true,
 	Render = function(context: Types.Context): GuiObject
 		local flight = context.Controllers.FlightController
+		local passes = UsePasses()
 		local device = Input.UseDevice()
 		local function aloft(): boolean
 			return flight:IsFlying()
@@ -453,7 +457,11 @@ local FlightHud: Types.Screen = {
 								RoundButton({
 									Name = "Shockwave",
 									Icon = "Shockwave",
-									Text = "Shock",
+									Text = function()
+										return if Ladder.Perks(passes()).Shockwave
+											then "Shock"
+											else Prices.Text("Pass", "Shockwave")
+									end,
 									Diameter = 66,
 									AnchorPoint = Vector2.new(0, 0),
 									LayoutOrder = 2,

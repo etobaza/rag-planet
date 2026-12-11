@@ -4,7 +4,7 @@ Stars for crimes in the city, the law units, vehicles and helicopters that answe
 
 ## Owns
 
-- `src/server/Services/LawService`: per-player heat, witnesses and reports, waves, arrest and bust, law damage to players. `Squad.luau` spawns and retires units, `Motor.luau` and `Air.luau` run vehicles and helicopters ([Law vehicles](LawVehicles.md)), `Scenes.luau` street scenes, `Gear.luau` worn gear and props.
+- `src/server/Services/LawService`: per-player heat, witnesses and reports, waves, arrest and bust, law damage to players. `Squad.luau` spawns and retires units, `Motor.luau` and `Air.luau` run vehicles and helicopters ([Law vehicles](LawVehicles.md)), `Scenes.luau` street scenes, `Gear.luau` worn gear and props. `Trouble.luau` and `Patrol.luau` answer trouble among dummies and patrol the streets ([Patrols and trouble](LawPatrol.md)).
 - `src/server/Services/NpcService/Law.luau`: the brain of a law or gang dummy (teams, posts, cover, burst fire, melee, arrest walk, search); it replaces the civilian brain while `npc.Law` is set.
 - `src/shared/Law`: `Heat.luau` (heat, stars, decay and search maths), `Pursuit.luau` (road routes, path encoding, sampling and locating on a path), `Shield.luau` (the block rule, shared with client prediction), `Tactics.luau` (arc slots, bounds, cover faces and scores, masked lines, sweeps), `Towers.luau` (tower boxes from the city seed), `Kit.luau` (generated model data; never edit).
 - `src/shared/Config/Law.luau`: crimes, star thresholds, units and their `Role`, `Tactics`, vehicle crews, waves, scenes, notices.
@@ -17,7 +17,7 @@ Stars for crimes in the city, the law units, vehicles and helicopters that answe
 
 - Player attributes `Stars`, `Search` and `Cuff` (server times); dummy attributes `Law`, `Faction`, `Weapon`, `Aim`, `Shots`.
 - Worn gear stays on the server and is welded onto units.
-- `SoundService.Sfx.Law`: `Siren`, `SirenYelp`, `Chopper` (loops), `Radio`, `Star`, `Busted`, `Evaded`.
+- `SoundService.Sfx.Law`: `Siren`, `SirenYelp`, `Chopper` (loops), `Star`, `Busted`, `Evaded`, `Radio` (squelch on a report).
 - `assets/images/Law`: star and cuffs glyphs.
 
 ## Invariants
@@ -30,7 +30,7 @@ Stars for crimes in the city, the law units, vehicles and helicopters that answe
 - A law unit is a normal dummy with a small `Hp` pool on top of its anatomy, so it drops far sooner than a civilian. Units are never immortal and never enter ring bouts.
 - Units are told apart by gear only: no clothing and no body tint.
 - Gear is held by `Weld` joints with fixed offsets. A `WeldConstraint` made before the body is parented captures the unsettled pose and floats.
-- Only one-handed units carry a shield. It is welded to the torso at `Block.Hold`, and `Aim` reaches the left hand to it. It stops `Gun`, `Throw` and `Launcher` hits and unit gunfire from inside the front arc `Block.Arc` while the unit is up; lower legs, feet, blasts, fire and melee get through. Losing the left arm drops it.
+- Only one-handed units carry a shield. It is welded to the torso at `Block.Hold`, and `Aim` reaches the left hand to it. It stops `Gun`, `Throw` and `Launcher` hits and unit gunfire from inside the front arc `Block.Arc` while the unit is up; lower legs, feet, blasts, fire and melee get through. `Block.Hits` blocked player hits (`LawService:Blocked`, counted on `Gear`) or losing the left arm drop it: the frame falls as debris for `Block.Loose` seconds and blocks nothing.
 - Arresting units hold at their reach until the player yields (still and unarmed for `Arrest.Still` seconds, or ragdolled), then close in and cuff.
 - A line is blocked by the nearest of three: a world ray, a ray against `Sandbox.Vehicles` bodies, and the tower boxes of the city seed (the server builds floor cells only near people). A vehicle does not block a target inside it, nor a muzzle within `Sight.Hood` studs. Ruined towers are left to the world ray.
 - A unit starts a burst only with a clear chest-height line that no teammate stands in. Every shot is tested again: a blocked one sparks at the surface, does no damage and ends the burst. A witness needs the same clear line to the crime.
@@ -39,13 +39,13 @@ Stars for crimes in the city, the law units, vehicles and helicopters that answe
 - Units steer by sweeps: they jump obstacles lower than `Vault.Lift` and walk around taller ones and all vehicles. In the park the nav grid leads and sweeps apply only once a unit is stuck. Within `Direct` studs of the goal they skip road routes.
 - A shot's hit chance (`Tactics.Chance`, `Marksman`) falls with distance and the target's speed and starts low each time a unit raises its gun.
 - Unit gunfire is scaled by `Shots`; melee is not. Player health regrows through `src/server/Services/CombatService/Vitals.luau` (`Regen` in the sandbox config: a base rate, faster after `Rest` seconds unhurt), which removes the stock `Health` script.
-- Civilians do not come to help a wanted player.
+- Civilians do not come to help a wanted player. Dummy witness tips only move the last sighting ([Patrols and trouble](LawPatrol.md)).
 - `Aim` poses arm joints only, blended by weight through `Joints`, and yields to rises, gestures and action clips.
 - Agency names are generic: Police, SWAT, Bureau, Army.
 
 ## Common changes
 
-- New crime: an entry in `Config.Crimes`, a label, and a `LawService:Crime` call from the system that sees it.
+- New crime: an entry in `Config.Crimes` and `Config.Caps`, and a `LawService:Crime` call from the system that sees it.
 - New unit or wave: `Config.Units`, `Config.Fleet`, `Config.Waves`; gear names must exist in `Kit.luau`.
 - New gear model: the `Law` Blender kit, then export; see [Tool models](ToolModels.md) for the export flow.
 - New scene: a table in `Scenes.luau` and its entry in `Config.Scenes`.

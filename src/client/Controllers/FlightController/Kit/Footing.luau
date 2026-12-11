@@ -94,8 +94,45 @@ local function waterside(cell: Ground.Cell): { number }
 	return out
 end
 
+local keel, hull = -1.2, 15
+
+local function under(out: { number }, side: number, a0: number, r0: number, a1: number, r1: number)
+	local ax, az = turn(side, a0, (r0 + r1) / 2)
+	local bx, bz = turn(side, a1, (r0 + r1) / 2)
+	table.move({ ax, keel, az, bx, keel, bz, r1 - r0, hull, 0, 0 }, 1, 10, #out + 1, out)
+end
+
+local function walls(out: { number }, cell: Ground.Cell)
+	local reach = cell.Size / 2
+	for side = 0, 3 do
+		local after = (side + 1) % 4
+		local half = cell.Half[side + 1]
+		if half > 0 then
+			local inner = reach - half - cell.Walk[side + 1]
+			if not (cell.Open[side + 1] and side % 2 == 0 and cell.Deck[side + 2] > 0) then
+				under(out, side, -reach, inner, reach, reach)
+			end
+		elseif cell.Half[after + 1] <= 0 then
+			local a, r = reach - cell.Reach[2 * side + 1], reach - cell.Reach[2 * after + 2]
+			local wide, deep = cell.Stride[2 * side + 1], cell.Stride[2 * after + 2]
+			if a < reach and r < reach and wide > 0 and deep > 0 then
+				under(out, side, a - wide, r - deep, reach, reach)
+			end
+		end
+	end
+	local dock, middle, breadth, long = Ground.Pier(cell)
+	if dock then
+		local inner = reach - cell.Half[dock + 1] - cell.Walk[dock + 1]
+		under(out, dock, middle - breadth / 2, inner - long, middle + breadth / 2, inner)
+	end
+end
+
 function Footing.Blocks(cell: Ground.Cell): { number }
-	return Ground.Blocks(cell)
+	local out = Ground.Blocks(cell)
+	if cell.Kind == "Water" and cell.Landmark == 0 then
+		walls(out, cell)
+	end
+	return out
 end
 
 local function lay(out: { number }, rects: { number }, top: number, deep: number)

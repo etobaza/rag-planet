@@ -4,7 +4,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Water = require(ReplicatedStorage.World.Water)
 local Impacts = require(script.Parent.Impacts)
+local Marine = require(script.Parent.Marine)
 local Types = require(script.Parent.Types)
 
 type Vehicle = Types.Vehicle
@@ -105,6 +107,7 @@ function Seating.Exit(vehicle: Vehicle, seat: BasePart, character: Model?): CFra
 	local z = math.clamp(relative.Z, -size.Z / 2 + 1, size.Z / 2 - 1)
 	local lift = standing(character)
 	local top = box.Position.Y + size.Y / 2 + 2
+	local hull = vehicle.Row.Hull ~= nil
 	exitRay.FilterDescendantsInstances = if character then { vehicle.Model, character } else { vehicle.Model }
 	exitOverlap.FilterDescendantsInstances = if character then { character } else {}
 	for _, spot in
@@ -118,7 +121,7 @@ function Seating.Exit(vehicle: Vehicle, seat: BasePart, character: Model?): CFra
 		local point = box * spot
 		local floor =
 			workspace:Raycast(Vector3.new(point.X, top, point.Z), Vector3.new(0, -(size.Y + 14), 0), exitRay)
-		if floor and floor.Normal.Y > 0.6 then
+		if floor and floor.Normal.Y > 0.6 and not (hull and floor.Position.Y < Water.Level) then
 			local at = floor.Position + Vector3.new(0, lift, 0)
 			local frame = CFrame.lookAlong(at, look)
 			local probe = frame * CFrame.new(0, exitBody.Y / 2 + 0.35 - lift, 0)
@@ -126,6 +129,20 @@ function Seating.Exit(vehicle: Vehicle, seat: BasePart, character: Model?): CFra
 				return frame
 			end
 		end
+	end
+	local pontoon = if hull then Marine.Exit(box.Position) else nil
+	if pontoon then
+		return CFrame.lookAlong(pontoon + Vector3.new(0, lift, 0), look)
+	end
+	if hull then
+		local chassis = vehicle.Chassis
+		local along = math.clamp(
+			chassis.CFrame:PointToObjectSpace(seat.Position).Z,
+			-chassis.Size.Z / 3,
+			chassis.Size.Z / 3
+		)
+		local deck = chassis.CFrame:PointToWorldSpace(Vector3.new(0, chassis.Size.Y / 2, along))
+		return CFrame.lookAlong(deck + Vector3.new(0, lift, 0), look)
 	end
 	return CFrame.lookAlong(Vector3.new(box.Position.X, top + lift, box.Position.Z), look)
 end
@@ -207,6 +224,19 @@ function Seating.Unseat(vehicle: Vehicle, player: Player, impulse: Vector3?)
 	end
 	local spot = Seating.Exit(vehicle, seat, character)
 	character:PivotTo(spot)
+	local chassis = vehicle.Chassis
+	local onboard = chassis.CFrame:ToObjectSpace(spot)
+	local half = chassis.Size / 2
+	if vehicle.Row.Hull and math.abs(onboard.X) <= half.X and math.abs(onboard.Z) <= half.Z then
+		Packets.VehicleCue:FireClient(
+			player,
+			Impacts.Cue.Deck,
+			vehicle.Model,
+			onboard.Position,
+			onboard.LookVector
+		)
+		return
+	end
 	Packets.VehicleCue:FireClient(player, Impacts.Cue.Exit, vehicle.Model, spot.Position, spot.LookVector)
 end
 

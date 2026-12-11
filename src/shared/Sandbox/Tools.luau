@@ -364,7 +364,7 @@ end
 local Tools = {
 	List = table.freeze(list),
 	ByKey = table.freeze(byKey),
-	Starter = table.freeze({ "Hand", "Fists", "Pistol", "Talk", "CPR" }),
+	Starter = table.freeze({ "Hand", "Fists", "Pistol", "CPR" }),
 	Slots = 15,
 }
 

@@ -41,7 +41,7 @@ export type Field = {
 }
 
 export type Balloon = {
-	Owner: Player,
+	Owner: Player?,
 	Part: BasePart,
 	Force: LinearVelocity,
 	Model: Model?,

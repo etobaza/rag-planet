@@ -2,7 +2,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Figures = require(script.Parent.Figures)
 local Grade = require(script.Parent.Grade)
 local Kit = require(script.Parent.Kit)
@@ -78,7 +77,7 @@ function Stage.Release(scene: Scene)
 end
 
 function Stage.Ground(point: Vector3): Vector3
-	return Vector3.new(point.X, Site.Floor, point.Z)
+	return EventPlan.Ground(point)
 end
 
 function Stage.Disc(scene: Scene, diameter: number, color: Color3, material: Enum.Material?): BasePart
@@ -163,8 +162,26 @@ function Stage.Hide(part: BasePart)
 	Kit.Move(part, hidden)
 end
 
-function Stage.Inside(point: Vector3): Vector3
-	return EventPlan.Inside(point)
+function Stage.Lift(scene: Scene, lift: number): number
+	return if scene.Frame.Lane then lift + 0.55 else lift
+end
+
+function Stage.Every(scene: Scene, key: string, t: number, gap: number): boolean
+	if t < (scene.Store[key] or -math.huge) then
+		return false
+	end
+	scene.Store[key] = t + gap
+	return true
+end
+
+function Stage.Alarm(scene: Scene)
+	if scene.Frame.Lane then
+		Kit.Service("CityFolkController"):Alarm(scene.Frame.Center)
+	end
+end
+
+function Stage.Sweep(scene: Scene, at: Vector3, radius: number, speed: number): boolean
+	return scene.Frame.Lane ~= nil and Kit.Service("CityFolkController"):Sweep(at, radius, speed)
 end
 
 function Stage.Bodies(): { Vector3 }

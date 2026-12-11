@@ -1,0 +1,1400 @@
+{
+ "Ambulance": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "vehicle",
+  "Low": [
+   -6.0,
+   0.0,
+   -11.78
+  ],
+  "Markers": {
+   "Bench": [
+    4.25,
+    4.96,
+    8.3
+   ],
+   "Doors": [
+    [
+     -7.6,
+     0,
+     -2.85
+    ],
+    [
+     7.6,
+     0,
+     -2.85
+    ],
+    [
+     7.8,
+     0,
+     1.6
+    ]
+   ],
+   "Engine": [
+    0,
+    4.8999999999999995,
+    -8.7
+   ],
+   "Exhaust": [
+    -2.6,
+    1.15,
+    12.299999999999999
+   ],
+   "Feet": [
+    0.54,
+    -0.68,
+    -1.84
+   ],
+   "Lamp": [
+    0,
+    10.1,
+    -1.68
+   ],
+   "Radius": 2.05,
+   "Seats": [
+    [
+     -2.08,
+     3.43,
+     -2.85
+    ],
+    [
+     2.08,
+     3.43,
+     -2.85
+    ],
+    [
+     -2.3,
+     4.03,
+     1.8
+    ],
+    [
+     2.3,
+     4.03,
+     1.8
+    ]
+   ],
+   "Stretcher": [
+    -1.7,
+    3.22,
+    7.6
+   ],
+   "Wheels": [
+    [
+     -4.1,
+     2.05,
+     -8.3
+    ],
+    [
+     4.1,
+     2.05,
+     -8.3
+    ],
+    [
+     -4.1,
+     2.05,
+     8.3
+    ],
+    [
+     4.1,
+     2.05,
+     8.3
+    ]
+   ],
+   "Width": 1.5
+  },
+  "Paint": [
+   244,
+   245,
+   247
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     3.835,
+     -8.352
+    ],
+    "Name": "Ambulance_Body",
+    "Role": "Body",
+    "Size": [
+     10.0,
+     4.021,
+     5.925
+    ],
+    "Triangles": 1576
+   },
+   {
+    "Center": [
+     0.0,
+     5.97,
+     0.347
+    ],
+    "Name": "Ambulance_Trim",
+    "Role": "Trim",
+    "Size": [
+     10.2,
+     10.12,
+     23.905
+    ],
+    "Triangles": 1952
+   },
+   {
+    "Center": [
+     0.0,
+     6.43,
+     5.45
+    ],
+    "Name": "Ambulance_Box",
+    "Role": "Body",
+    "Size": [
+     10.62,
+     8.46,
+     13.5
+    ],
+    "Triangles": 2280
+   },
+   {
+    "Center": [
+     5.34,
+     6.375,
+     1.6
+    ],
+    "Name": "Ambulance_DoorSideR",
+    "Role": "Panel",
+    "Size": [
+     0.44,
+     6.45,
+     3.3
+    ],
+    "Triangles": 284
+   },
+   {
+    "Center": [
+     5.41,
+     8.1,
+     1.6
+    ],
+    "Name": "Ambulance_DoorSideRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.28,
+     2.1,
+     2.4
+    ],
+    "Triangles": 60
+   },
+   {
+    "Center": [
+     5.27,
+     8.1,
+     1.6
+    ],
+    "Name": "Ambulance_DoorSideRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.06,
+     2.0,
+     2.3
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     -2.315,
+     6.5,
+     12.23
+    ],
+    "Name": "Ambulance_DoorBackL",
+    "Role": "Panel",
+    "Size": [
+     4.57,
+     6.7,
+     0.5
+    ],
+    "Triangles": 236
+   },
+   {
+    "Center": [
+     -2.3,
+     8.2,
+     12.315
+    ],
+    "Name": "Ambulance_DoorBackLFrame",
+    "Role": "Frame",
+    "Size": [
+     3.2,
+     2.2,
+     0.31
+    ],
+    "Triangles": 54
+   },
+   {
+    "Center": [
+     -2.3,
+     8.2,
+     12.16
+    ],
+    "Name": "Ambulance_DoorBackLGlass",
+    "Role": "Glass",
+    "Size": [
+     3.1,
+     2.1,
+     0.06
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     2.315,
+     6.5,
+     12.23
+    ],
+    "Name": "Ambulance_DoorBackR",
+    "Role": "Panel",
+    "Size": [
+     4.57,
+     6.7,
+     0.5
+    ],
+    "Triangles": 236
+   },
+   {
+    "Center": [
+     2.3,
+     8.2,
+     12.315
+    ],
+    "Name": "Ambulance_DoorBackRFrame",
+    "Role": "Frame",
+    "Size": [
+     3.2,
+     2.2,
+     0.31
+    ],
+    "Triangles": 54
+   },
+   {
+    "Center": [
+     2.3,
+     8.2,
+     12.16
+    ],
+    "Name": "Ambulance_DoorBackRGlass",
+    "Role": "Glass",
+    "Size": [
+     3.1,
+     2.1,
+     0.06
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     -5.22,
+     4.095,
+     -3.225
+    ],
+    "Name": "Ambulance_DoorL",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.49,
+     4.25
+    ],
+    "Triangles": 386
+   },
+   {
+    "Center": [
+     5.22,
+     4.095,
+     -3.225
+    ],
+    "Name": "Ambulance_DoorR",
+    "Role": "Panel",
+    "Size": [
+     1.56,
+     4.49,
+     4.25
+    ],
+    "Triangles": 386
+   },
+   {
+    "Center": [
+     0.0,
+     7.3,
+     -3.489
+    ],
+    "Name": "Ambulance_Roof",
+    "Role": "Body",
+    "Size": [
+     9.72,
+     3.72,
+     5.423
+    ],
+    "Triangles": 1300
+   },
+   {
+    "Center": [
+     4.572,
+     7.219,
+     -3.121
+    ],
+    "Name": "Ambulance_DoorRFrame",
+    "Role": "Frame",
+    "Size": [
+     0.219,
+     3.079,
+     4.194
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     4.543,
+     7.202,
+     -3.15
+    ],
+    "Name": "Ambulance_DoorRGlass",
+    "Role": "Glass",
+    "Size": [
+     0.101,
+     2.634,
+     3.701
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     -4.572,
+     7.221,
+     -3.12
+    ],
+    "Name": "Ambulance_DoorLFrame",
+    "Role": "Frame",
+    "Size": [
+     0.218,
+     3.054,
+     4.191
+    ],
+    "Triangles": 144
+   },
+   {
+    "Center": [
+     -4.543,
+     7.204,
+     -3.151
+    ],
+    "Name": "Ambulance_DoorLGlass",
+    "Role": "Glass",
+    "Size": [
+     0.101,
+     2.586,
+     3.691
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     7.401,
+     -5.36
+    ],
+    "Name": "Ambulance_GlassFront",
+    "Role": "Glass",
+    "Size": [
+     8.855,
+     2.675,
+     1.067
+    ],
+    "Triangles": 48
+   },
+   {
+    "Center": [
+     0.0,
+     5.265,
+     -8.75
+    ],
+    "Name": "Ambulance_Hood",
+    "Role": "Panel",
+    "Size": [
+     6.56,
+     1.27,
+     5.1
+    ],
+    "Triangles": 374
+   },
+   {
+    "Center": [
+     -3.5,
+     4.2,
+     -11.42
+    ],
+    "Name": "Ambulance_LampL",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     0.9,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     3.5,
+     4.2,
+     -11.42
+    ],
+    "Name": "Ambulance_LampR",
+    "Role": "Lamp",
+    "Size": [
+     1.1,
+     0.9,
+     0.44
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     0.0,
+     2.75,
+     -11.33
+    ],
+    "Name": "Ambulance_BumperF",
+    "Role": "Fitting",
+    "Size": [
+     10.01,
+     0.63,
+     0.57
+    ],
+    "Triangles": 252
+   },
+   {
+    "Center": [
+     0.0,
+     2.035,
+     12.58
+    ],
+    "Name": "Ambulance_BumperR",
+    "Role": "Fitting",
+    "Size": [
+     10.0,
+     0.57,
+     0.9
+    ],
+    "Triangles": 268
+   },
+   {
+    "Center": [
+     -2.08,
+     5.44,
+     -4.44
+    ],
+    "Name": "Ambulance_Steering",
+    "Role": "Steering",
+    "Size": [
+     1.43,
+     1.271,
+     0.673
+    ],
+    "Triangles": 208
+   },
+   {
+    "Center": [
+     -4.1,
+     2.05,
+     -8.3
+    ],
+    "Name": "Ambulance_Wheel",
+    "Role": "Wheel",
+    "Size": [
+     1.5,
+     4.1,
+     4.1
+    ],
+    "Triangles": 320
+   },
+   {
+    "Center": [
+     -2.835,
+     6.98,
+     0.335
+    ],
+    "Name": "Ambulance_LightRed",
+    "Role": "LightRed",
+    "Size": [
+     5.37,
+     6.84,
+     24.23
+    ],
+    "Triangles": 72
+   },
+   {
+    "Center": [
+     2.835,
+     6.98,
+     0.335
+    ],
+    "Name": "Ambulance_LightBlue",
+    "Role": "LightBlue",
+    "Size": [
+     5.37,
+     6.84,
+     24.23
+    ],
+    "Triangles": 72
+   },
+   {
+    "Center": [
+     -4.92,
+     4.4,
+     12.3
+    ],
+    "Name": "Ambulance_TailL",
+    "Role": "Tail",
+    "Size": [
+     0.5,
+     1.6,
+     0.3
+    ],
+    "Triangles": 12
+   },
+   {
+    "Center": [
+     4.92,
+     4.4,
+     12.3
+    ],
+    "Name": "Ambulance_TailR",
+    "Role": "Tail",
+    "Size": [
+     0.5,
+     1.6,
+     0.3
+    ],
+    "Triangles": 12
+   }
+  ],
+  "Size": [
+   12.0,
+   11.03,
+   24.81
+  ],
+  "Triangles": 10886
+ },
+ "Defibrillator": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.65,
+   -0.8,
+   -0.465
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.0,
+     -0.233
+    ],
+    "Name": "Defibrillator",
+    "Role": "Mesh",
+    "Size": [
+     1.3,
+     1.6,
+     0.465
+    ],
+    "Triangles": 180
+   },
+   {
+    "Center": [
+     0.0,
+     -0.2,
+     -0.33
+    ],
+    "Name": "Defibrillator_Window",
+    "Role": "Window",
+    "Size": [
+     0.96,
+     0.86,
+     0.03
+    ],
+    "Triangles": 12
+   }
+  ],
+  "Size": [
+   1.3,
+   1.6,
+   0.465
+  ],
+  "Triangles": 192
+ },
+ "DripStand": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.71,
+   0.0,
+   -0.71
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.575,
+     0.0
+    ],
+    "Name": "DripStand",
+    "Role": "Mesh",
+    "Size": [
+     1.42,
+     5.15,
+     1.42
+    ],
+    "Triangles": 580
+   },
+   {
+    "Center": [
+     0.33,
+     4.45,
+     0.0
+    ],
+    "Name": "DripStand_Window",
+    "Role": "Window",
+    "Size": [
+     0.34,
+     0.66,
+     0.12
+    ],
+    "Triangles": 28
+   }
+  ],
+  "Size": [
+   1.42,
+   5.15,
+   1.42
+  ],
+  "Triangles": 608
+ },
+ "MedicBag": {
+  "Fit": {
+   "Figure": [
+    "RightLowerArm",
+    "LowerTorso",
+    "UpperTorso"
+   ],
+   "Near": [
+    [
+     "RightLowerArm",
+     0.02,
+     null
+    ],
+    [
+     "LowerTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    1.4997,
+    -1.12,
+    0.0596
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.51,
+   -1.43,
+   -1.1
+  ],
+  "Markers": {
+   "Grip": [
+    0,
+    0,
+    0
+   ],
+   "Mount": "RightHand",
+   "Offset": [
+    0.015,
+    -0.16,
+    -0.006
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     -0.66,
+     0.0
+    ],
+    "Name": "MedicBag",
+    "Role": "Mesh",
+    "Size": [
+     1.02,
+     1.54,
+     2.2
+    ],
+    "Triangles": 596
+   }
+  ],
+  "Size": [
+   1.02,
+   1.54,
+   2.2
+  ],
+  "Triangles": 596
+ },
+ "MedicCap": {
+  "Fit": {
+   "Figure": [
+    "Head"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.785,
+   0.21,
+   -1.194
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.457,
+     -0.24
+    ],
+    "Name": "MedicCap",
+    "Role": "Mesh",
+    "Size": [
+     1.571,
+     0.495,
+     1.908
+    ],
+    "Triangles": 708
+   }
+  ],
+  "Size": [
+   1.571,
+   0.495,
+   1.908
+  ],
+  "Triangles": 708
+ },
+ "MedicVest": {
+  "Fit": {
+   "Figure": [
+    "UpperTorso",
+    "LowerTorso",
+    "Head",
+    "LeftUpperArm",
+    "RightUpperArm",
+    "LeftLowerArm",
+    "RightLowerArm"
+   ],
+   "Near": [
+    [
+     "UpperTorso",
+     0.02,
+     0.05
+    ],
+    [
+     "LowerTorso",
+     0.02,
+     null
+    ],
+    [
+     "Head",
+     0.02,
+     null
+    ],
+    [
+     "LeftUpperArm",
+     0.02,
+     null
+    ],
+    [
+     "RightUpperArm",
+     0.02,
+     null
+    ],
+    [
+     "LeftLowerArm",
+     0.02,
+     null
+    ],
+    [
+     "RightLowerArm",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.961,
+   -0.84,
+   -0.738
+  ],
+  "Markers": {
+   "Mount": "UpperTorso",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.006,
+     0.129,
+     0.011
+    ],
+    "Name": "MedicVest",
+    "Role": "Mesh",
+    "Size": [
+     1.934,
+     1.938,
+     1.498
+    ],
+    "Triangles": 892
+   }
+  ],
+  "Size": [
+   1.934,
+   1.938,
+   1.498
+  ],
+  "Triangles": 892
+ },
+ "OxygenCart": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.5,
+   0.0,
+   -0.5
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     1.575,
+     0.0
+    ],
+    "Name": "OxygenCart",
+    "Role": "Mesh",
+    "Size": [
+     1.0,
+     3.15,
+     1.0
+    ],
+    "Triangles": 748
+   }
+  ],
+  "Size": [
+   1.0,
+   3.15,
+   1.0
+  ],
+  "Triangles": 748
+ },
+ "SceneCone": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.45,
+   0.0,
+   -0.45
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.8,
+     0.0
+    ],
+    "Name": "SceneCone",
+    "Role": "Mesh",
+    "Size": [
+     0.9,
+     1.6,
+     0.9
+    ],
+    "Triangles": 426
+   }
+  ],
+  "Size": [
+   0.9,
+   1.6,
+   0.9
+  ],
+  "Triangles": 426
+ },
+ "SceneSign": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -0.635,
+   0.0,
+   -0.521
+  ],
+  "Markers": {
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.925,
+     0.0
+    ],
+    "Name": "SceneSign",
+    "Role": "Mesh",
+    "Size": [
+     1.27,
+     1.85,
+     1.042
+    ],
+    "Triangles": 156
+   }
+  ],
+  "Size": [
+   1.27,
+   1.85,
+   1.042
+  ],
+  "Triangles": 156
+ },
+ "ScrubCap": {
+  "Fit": {
+   "Figure": [
+    "Head",
+    "UpperTorso"
+   ],
+   "Near": [
+    [
+     "Head",
+     0.02,
+     0.05
+    ],
+    [
+     "UpperTorso",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0.0,
+    1.5283,
+    0.0541
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.683,
+   -0.207,
+   -0.671
+  ],
+  "Markers": {
+   "Mount": "Head",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     0.236,
+     0.069
+    ],
+    "Name": "ScrubCap",
+    "Role": "Mesh",
+    "Size": [
+     1.366,
+     0.887,
+     1.481
+    ],
+    "Triangles": 494
+   }
+  ],
+  "Size": [
+   1.366,
+   0.887,
+   1.481
+  ],
+  "Triangles": 494
+ },
+ "Stethoscope": {
+  "Fit": {
+   "Figure": [
+    "UpperTorso",
+    "Head"
+   ],
+   "Near": [
+    [
+     "UpperTorso",
+     0.02,
+     0.07
+    ],
+    [
+     "Head",
+     0.02,
+     null
+    ]
+   ],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "gear",
+  "Low": [
+   -0.685,
+   -0.358,
+   -0.646
+  ],
+  "Markers": {
+   "Mount": "UpperTorso",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     -0.001,
+     0.358,
+     0.007
+    ],
+    "Name": "Stethoscope",
+    "Role": "Mesh",
+    "Size": [
+     1.369,
+     1.433,
+     1.305
+    ],
+    "Triangles": 466
+   }
+  ],
+  "Size": [
+   1.369,
+   1.433,
+   1.305
+  ],
+  "Triangles": 466
+ },
+ "Stretcher": {
+  "Fit": {
+   "Figure": [],
+   "Near": [],
+   "Origin": [
+    0,
+    0,
+    0
+   ],
+   "Turn": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Kind": "prop",
+  "Low": [
+   -1.0,
+   0.0,
+   -3.65
+  ],
+  "Markers": {
+   "GripFoot": [
+    0,
+    2.45,
+    3.6
+   ],
+   "GripHead": [
+    0,
+    2.45,
+    -3.6
+   ],
+   "Head": [
+    0,
+    2.96,
+    -2.2
+   ],
+   "Hips": [
+    0,
+    2.8,
+    0.3
+   ],
+   "Mount": "None",
+   "Offset": [
+    0,
+    0,
+    0
+   ]
+  },
+  "Paint": [
+   255,
+   255,
+   255
+  ],
+  "Parts": [
+   {
+    "Center": [
+     0.0,
+     2.577,
+     0.0
+    ],
+    "Name": "Stretcher",
+    "Role": "Mesh",
+    "Size": [
+     2.0,
+     1.155,
+     7.301
+    ],
+    "Triangles": 396
+   },
+   {
+    "Center": [
+     0.0,
+     1.103,
+     0.0
+    ],
+    "Name": "Stretcher_Legs",
+    "Role": "Fitting",
+    "Size": [
+     1.94,
+     2.206,
+     5.5
+    ],
+    "Triangles": 468
+   }
+  ],
+  "Size": [
+   2.0,
+   3.155,
+   7.301
+  ],
+  "Triangles": 864
+ }
+}

@@ -51,5 +51,5 @@ The melee, gun, throw, launcher and explosive tool families of the [Ragdoll sand
 
 - Moving gun parts (slide, pump, cylinder, minigun barrels) and the bow bend are not animated.
 - Remote players skip the swing wind-up (the server learns of a swing at release) and do not show grab reach or charging.
-- Only scoped tools (zoom 3 and up) aim down sights; the first-person hands use the avatar's own arm parts, slimmed, with the upper arm hidden.
+- Beams, gadgets and the bottle do not aim ([On foot](OnFoot.md)); the first-person hands use the avatar's own arm parts, slimmed, with the upper arm hidden.
 - With short blocky arms the support hand often rests nearer the grip than the model's `Support` marker, and two-handed swings rely on the torso turning.

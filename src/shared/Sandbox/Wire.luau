@@ -44,6 +44,7 @@ local Wire = {
 	Reset = 34,
 	Cannon = 35,
 	Wreckage = 36,
+	Cue = 37,
 	Size = 17,
 	Stump = 1,
 	Wound = 2,
@@ -71,6 +72,17 @@ local Wire = {
 		Stone = 7,
 		Plastic = 8,
 		Rubber = 9,
+	}),
+	Cues = table.freeze({
+		Reload = 1,
+		Pin = 2,
+		Arm = 3,
+		Detonate = 4,
+		Rev = 5,
+		Lasso = 6,
+		Blink = 7,
+		Shout = 8,
+		Clatter = 9,
 	}),
 }
 

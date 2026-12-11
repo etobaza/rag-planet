@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BodyKinds = require(ReplicatedStorage.Sandbox.Body)
 local Packets = require(ReplicatedStorage.Packets)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
@@ -18,7 +19,9 @@ local Forces = {}
 
 local torsos: { [Model]: BasePart } = setmetatable({}, { __mode = "k" }) :: any
 local masses: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local snapshot: { Body } = {}
 local knocked: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local throwLimit = 62
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Include
 overlap.MaxParts = 300
@@ -45,17 +48,23 @@ local function mass(model: Model): number
 	return cached
 end
 
-function Forces.Bodies(context: Context, center: Vector3, radius: number, flat: boolean?): { Body }
-	local list: { Body } = {}
+function Forces.Refresh(context: Context)
+	table.clear(snapshot)
 	for _, model in context.Services.NpcService:Each() do
 		local part = torso(model)
 		if part then
-			local position = part.Position
-			local offset = position - center
-			local distance = if flat then Vector2.new(offset.X, offset.Z).Magnitude else offset.Magnitude
-			if distance <= radius then
-				table.insert(list, { Model = model, Part = part, Position = position })
-			end
+			table.insert(snapshot, { Model = model, Part = part, Position = part.Position })
+		end
+	end
+end
+
+function Forces.Bodies(_context: Context, center: Vector3, radius: number, flat: boolean?): { Body }
+	local list: { Body } = {}
+	for _, body in snapshot do
+		local offset = body.Position - center
+		local distance = if flat then Vector2.new(offset.X, offset.Z).Magnitude else offset.Magnitude
+		if distance <= radius and body.Model.Parent then
+			table.insert(list, body)
 		end
 	end
 	return list
@@ -89,6 +98,9 @@ function Forces.Walkers(center: Vector3, radius: number): { Walker }
 end
 
 function Forces.Contain(position: Vector3, velocity: Vector3): Vector3
+	if not Site.Inside(position, 0) then
+		return velocity
+	end
 	local rise = math.max(velocity.Y, 6)
 	local flight = 2 * rise / Sandbox.Gravity
 	local landing = position + Vector3.new(velocity.X, 0, velocity.Z) * flight
@@ -158,6 +170,9 @@ function Forces.Blast(
 )
 	local combat = context.Services.CombatService
 	combat.Hits.Explode(combat:Context(), center, radius, kind, power * 0.4, power * 28, event.Owner)
+	if kind ~= BodyKinds.Blast then
+		Forces.Wreck(context, center, radius, power * 0.4, power * 28 * Sandbox.ImpulseScale)
+	end
 	for _, walker in Forces.Walkers(center, radius) do
 		local offset = walker.Position - center
 		local falloff = math.clamp(1 - offset.Magnitude / radius, 0.2, 1)
@@ -167,7 +182,36 @@ function Forces.Blast(
 	end
 end
 
-function Forces.Props(center: Vector3, radius: number): { BasePart }
+function Forces.Wreck(context: Context, center: Vector3, radius: number, damage: number, speed: number)
+	if not Site.Inside(center, 0) then
+		context.Services.TrafficService:Blast(center, radius, damage, speed, throwLimit, nil)
+	end
+end
+
+function Forces.Raze(context: Context, center: Vector3, radius: number, power: number)
+	if not Site.Inside(center, 0) then
+		context.Services.FlightService:Blast(center, radius, power, nil)
+	end
+end
+
+function Forces.Litter(context: Context, center: Vector3, radius: number, velocity: Vector3)
+	if not Site.Inside(center, 0) then
+		context.Services.StreetPropService:Strike(center, radius, velocity, nil)
+	end
+end
+
+local function movable(context: Context, part: BasePart): BasePart?
+	local root = part.AssemblyRootPart or part
+	if not root.Anchored then
+		return root
+	elseif Site.Inside(root.Position, 0) then
+		return nil
+	end
+	local ride: Model? = context.Services.VehicleService:Find(part)
+	return ride and ride.PrimaryPart
+end
+
+function Forces.Props(context: Context, center: Vector3, radius: number): { BasePart }
 	local sandbox = workspace:FindFirstChild("Sandbox")
 	if not sandbox then
 		return {}
@@ -177,8 +221,8 @@ function Forces.Props(center: Vector3, radius: number): { BasePart }
 	local list: { BasePart } = {}
 	local npcs = sandbox:FindFirstChild("Npcs")
 	for _, part in workspace:GetPartBoundsInRadius(center, radius, overlap) do
-		local root = part.AssemblyRootPart or part
-		if not root.Anchored and not seen[root] and not (npcs and root:IsDescendantOf(npcs)) then
+		local root = movable(context, part)
+		if root and not seen[root] and not (npcs and root:IsDescendantOf(npcs)) then
 			seen[root] = true
 			table.insert(list, root)
 			if #list >= 40 then
@@ -190,6 +234,13 @@ function Forces.Props(center: Vector3, radius: number): { BasePart }
 end
 
 function Forces.Shove(context: Context, event: Event, part: BasePart, velocity: Vector3)
+	local vehicles = context.Services.VehicleService
+	local ride: Model? = if Site.Inside(part.Position, 0) then nil else vehicles:Find(part)
+	if ride then
+		vehicles:Wake(part, event.Owner)
+		vehicles:Blast(ride, part.Position - velocity.Unit * 18, 20, 0, velocity.Magnitude, nil)
+		return
+	end
 	local combat = context.Services.CombatService
 	combat.Hits.Prop(
 		combat:Context(),
@@ -227,11 +278,27 @@ function Forces.Scare(context: Context, event: Event, center: Vector3, radius: n
 end
 
 function Forces.Spawn(context: Context, event: Event, at: Vector3): Model?
-	local model = context.Services.NpcService:Spawn(at, nil)
+	local services = context.Services
+	local model = if Site.Inside(at, 0)
+		then services.NpcService:Spawn(at, nil)
+		else services.CityFolkService:Adopt(at)
 	if model then
 		table.insert(event.Spawned, model)
 	end
 	return model
+end
+
+function Forces.Share(event: Event, index: number): boolean
+	local sites = event.Tally.Sites
+	return sites[1] == event or (index - 1) % #sites == 0
+end
+
+function Forces.Tell(event: Event, count: number, final: boolean)
+	for player, site in event.Tally.Viewers do
+		if site == event then
+			Packets.EventTally:FireClient(player, event.Def.Id, count, final)
+		end
+	end
 end
 
 function Forces.Retire(context: Context, event: Event)

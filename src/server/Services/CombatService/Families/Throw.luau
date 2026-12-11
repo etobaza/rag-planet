@@ -18,7 +18,7 @@ type Live = Projectiles.Live
 
 local Throw = {}
 
-local function splash(context: Types.Context, shot: Live, result: RaycastResult): boolean
+function Throw.Splash(context: Types.Context, shot: Live, result: RaycastResult): boolean
 	local tool = shot.Tool
 	local ignore: { Instance } = {}
 	local sandbox = workspace:FindFirstChild("Sandbox")
@@ -26,8 +26,9 @@ local function splash(context: Types.Context, shot: Live, result: RaycastResult)
 	if npcs then
 		table.insert(ignore, npcs)
 	end
-	if shot.Owner.Character then
-		table.insert(ignore, shot.Owner.Character)
+	local owner = shot.Owner
+	if owner and owner.Character then
+		table.insert(ignore, owner.Character)
 	end
 	local at = Shots.Ground(result.Position, ignore)
 	local part = result.Instance
@@ -189,7 +190,7 @@ function Throw.Fire(
 			Charges.Blast(expiring, shot.Position, tool, player)
 		end
 	elseif tool.Key == "FireJar" or tool.Key == "PoisonSplash" then
-		options.Land = splash
+		options.Land = Throw.Splash
 	elseif tool.Sticks then
 		options.Land = Shots.Pierce
 	else

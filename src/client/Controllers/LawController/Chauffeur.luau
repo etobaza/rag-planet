@@ -6,13 +6,18 @@ local Chase = require(ReplicatedStorage.Law.Chase)
 local Config = require(ReplicatedStorage.Config.Law)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Pursuit = require(ReplicatedStorage.Law.Pursuit)
+local Sea = require(ReplicatedStorage.Law.Marine)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local Yield = require(ReplicatedStorage.Law.Yield)
 
 type Ride = {
 	Model: Model,
 	Rig: Drive.Rig,
 	Row: Vehicles.Row,
 	Fast: Vehicles.Row,
+	Boat: boolean,
+	Course: typeof(Config.Chase),
+	Chase: typeof(Config.Hunt),
 	Path: Pursuit.Path?,
 	Text: string?,
 	Travelled: number,
@@ -25,10 +30,36 @@ type Ride = {
 	BackUntil: number,
 	Upside: number,
 	Parked: boolean,
+	Crippled: boolean,
+	FlatAt: number,
+	Long: number,
+	Wide: number,
+	Read: Yield.Reading,
+	Waited: number,
+	Pass: number,
+	PassUntil: number,
+	BackSteer: number?,
+	Around: any,
+	AroundX: number,
+	AroundZ: number,
+	AlongX: number,
+	AlongZ: number,
+	Berth: number,
+	Depth: number,
+	View: Yield.View,
+	Yield: typeof(Config.Yield),
+	Pinned: boolean,
 }
+type Entry = { Model: Model, Part: BasePart, Long: number, Wide: number, Mine: boolean }
 export type State = {
 	Controllers: { [string]: any },
 	Rides: { [Model]: Ride },
+	Fleet: { Entry },
+	Others: { Yield.Other },
+	Count: number,
+	Total: number,
+	Level: number,
+	Stamp: number,
 	ScanAt: number,
 	RamAt: number,
 	Params: RaycastParams,
@@ -37,6 +68,7 @@ export type State = {
 local Chauffeur = {}
 local tuning = Config.Chase
 local hunt = Config.Hunt
+local yield = Config.Yield
 local quarry: Chase.Quarry = { X = 0, Z = 0, VelocityX = 0, VelocityZ = 0, HeadX = 0, HeadZ = 1 }
 local input: Drive.Input = { Throttle = 0, Steer = 0, Brake = false }
 local ignored = { "Npcs", "Zones", "Law", "Charges" }
@@ -45,7 +77,20 @@ function Chauffeur.New(controllers: { [string]: any }): State
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
-	return { Controllers = controllers, Rides = {}, ScanAt = 0, RamAt = 0, Params = params }
+	params.IgnoreWater = true
+	return {
+		Controllers = controllers,
+		Rides = {},
+		Fleet = {},
+		Others = {},
+		Count = 0,
+		Total = 0,
+		Level = 0,
+		Stamp = 0,
+		ScanAt = 0,
+		RamAt = 0,
+		Params = params,
+	}
 end
 
 local function park(ride: Ride)
@@ -62,11 +107,16 @@ local function bind(state: State, model: Model)
 	if row and rig and #rig.Wheels == #row.Wheels then
 		local fast = table.clone(row)
 		fast.Top, fast.Accel = row.Top * hunt.Boost, row.Accel * hunt.Surge
+		local boat = rig.Hull ~= nil
+		local half = rig.Chassis.Size / 2
 		state.Rides[model] = {
 			Model = model,
 			Rig = rig,
 			Row = row,
 			Fast = fast,
+			Boat = boat,
+			Course = if boat then Sea.Course else tuning,
+			Chase = if boat then Sea.Hunt else hunt,
 			Path = nil,
 			Text = nil,
 			Travelled = 0,
@@ -79,6 +129,25 @@ local function bind(state: State, model: Model)
 			BackUntil = 0,
 			Upside = 0,
 			Parked = false,
+			Crippled = false,
+			FlatAt = 0,
+			Long = half.Z,
+			Wide = half.X,
+			Read = Yield.Reading(),
+			Waited = 0,
+			Pass = 0,
+			PassUntil = 0,
+			BackSteer = nil,
+			Around = nil,
+			AroundX = 0,
+			AroundZ = 0,
+			AlongX = 0,
+			AlongZ = 1,
+			Berth = 0,
+			Depth = 0,
+			View = Yield.View(),
+			Yield = if boat then Sea.Yield else yield,
+			Pinned = false,
 		}
 		local launch, at = model:GetAttribute("Launch"), model:GetAttribute("LaunchAt")
 		if
@@ -123,12 +192,125 @@ local function scan(state: State)
 			table.insert(exclude, player.Character)
 		end
 	end
+	table.insert(exclude, folder)
+	local cars = workspace:FindFirstChild("Traffic")
+	if cars then
+		table.insert(exclude, cars)
+	end
 	state.Params.FilterDescendantsInstances = exclude
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	local driven = seat and seat:FindFirstAncestorOfClass("Model")
+	table.clear(state.Fleet)
 	for _, model in folder:GetChildren() do
-		if model:IsA("Model") and model:GetAttribute("Chauffeur") == me and not state.Rides[model] then
+		if not model:IsA("Model") then
+			continue
+		end
+		if model:GetAttribute("Chauffeur") == me and not state.Rides[model] then
 			bind(state, model)
 		end
+		local part = model.PrimaryPart
+		if part then
+			local half = part.Size / 2
+			table.insert(state.Fleet, {
+				Model = model,
+				Part = part,
+				Long = half.Z,
+				Wide = half.X,
+				Mine = model == driven or model:GetAttribute("Chauffeur") == me,
+			})
+		end
 	end
+end
+
+local function snapshot(state: State)
+	local late = math.min(Players.LocalPlayer:GetNetworkPing() * 2 + yield.Lag, yield.LagMax)
+	local count = 0
+	for _, entry in state.Fleet do
+		local part = entry.Part
+		if not part.Parent then
+			continue
+		end
+		count += 1
+		local other = state.Others[count]
+		if not other then
+			other = Yield.Other()
+			state.Others[count] = other
+		end
+		local frame, velocity = part.CFrame, part.AssemblyLinearVelocity
+		local look = frame.LookVector
+		local flat = math.sqrt(look.X * look.X + look.Z * look.Z)
+		local lead = if entry.Mine then 0 else late
+		other.Key = entry.Model
+		other.X, other.Y, other.Z = frame.X + velocity.X * lead, frame.Y, frame.Z + velocity.Z * lead
+		other.HeadX, other.HeadZ =
+			if flat > 0.2 then look.X / flat else 0, if flat > 0.2 then look.Z / flat else 1
+		other.VelocityX, other.VelocityZ = velocity.X, velocity.Z
+		other.Long, other.Wide = entry.Long, entry.Wide
+	end
+	state.Count = count
+end
+
+local filling: State? = nil
+
+local function ambient(
+	key: any,
+	x: number,
+	z: number,
+	hx: number,
+	hz: number,
+	speed: number,
+	long: number,
+	wide: number
+)
+	local state = filling
+	if not state then
+		return
+	end
+	local count = state.Total + 1
+	state.Total = count
+	local other = state.Others[count]
+	if not other then
+		other = Yield.Other()
+		state.Others[count] = other
+	end
+	other.Key, other.X, other.Y, other.Z, other.HeadX, other.HeadZ = key, x, state.Level, z, hx, hz
+	other.VelocityX, other.VelocityZ, other.Long, other.Wide = hx * speed, hz * speed, long, wide
+end
+
+local function mingle(
+	state: State,
+	ride: Ride,
+	frame: CFrame,
+	hx: number,
+	hz: number,
+	speed: number,
+	craft: Model?,
+	want: number,
+	patience: number,
+	now: number
+)
+	if state.Stamp ~= now then
+		state.Stamp = now
+		snapshot(state)
+	end
+	local tune, course = ride.Yield, ride.Course
+	state.Total, state.Level = state.Count, frame.Y
+	local traffic = state.Controllers.TrafficController
+	if traffic and not ride.Boat then
+		filling = state
+		traffic:Near(frame.X, frame.Z, tune.Reach + (math.max(speed, 0) + 60) * tune.Time, ambient)
+		filling = nil
+	end
+	local view = ride.View
+	view.Key, view.Quarry, view.Long, view.Wide = ride.Model, craft, ride.Long, ride.Wide
+	view.X, view.Y, view.Z, view.HeadX, view.HeadZ = frame.X, frame.Y, frame.Z, hx, hz
+	view.Speed, view.Want = speed, want
+	view.Gap = if patience <= tune.Hurry then tune.Tight else tune.Gap
+	Yield.Passing(ride, view, now)
+	Yield.Read(ride.Read, view, ride, state.Others, state.Total, tune)
+	Yield.Decide(ride, ride.Read, view, patience, now, course.Sense, course.Back, tune)
 end
 
 local function span(hit: RaycastResult?, reach: number, skip: Instance?): number
@@ -149,6 +331,15 @@ local function prey(model: Model): (BasePart?, Model?)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local seat = humanoid and humanoid.SeatPart
 	return root, if seat then seat:FindFirstAncestorOfClass("Model") else nil
+end
+
+local function flats(craft: Model): boolean
+	for _, item in craft:GetDescendants() do
+		if item:IsA("CylindricalConstraint") and item:GetAttribute("Flat") then
+			return true
+		end
+	end
+	return false
 end
 
 local function sighted(state: State, frame: CFrame, root: BasePart, craft: Model?): boolean
@@ -193,6 +384,42 @@ local function righten(ride: Ride, frame: CFrame, dt: number)
 	)
 end
 
+local function perceive(
+	state: State,
+	ride: Ride,
+	frame: CFrame,
+	hx: number,
+	hz: number,
+	speed: number,
+	root: BasePart?,
+	craft: Model?,
+	now: number
+)
+	local path, tune = ride.Path, ride.Yield
+	sense(state, ride, frame, speed, craft)
+	local settled = root == nil and path ~= nil and path.Length - ride.Travelled < tune.Settle
+	local patience = if settled or ride.Pinned then math.huge elseif root then tune.Hurry else tune.Patience
+	mingle(
+		state,
+		ride,
+		frame,
+		hx,
+		hz,
+		speed,
+		craft,
+		if root then ride.Fast.Top else ride.Cruise,
+		patience,
+		now
+	)
+	ride.Clear = root ~= nil
+		and ((root.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude < ride.Chase.Direct
+		and sighted(state, frame, root, craft)
+	if now >= ride.FlatAt then
+		ride.FlatAt = now + 1
+		ride.Crippled = craft ~= nil and flats(craft)
+	end
+end
+
 local function steer(state: State, ride: Ride, dt: number, now: number)
 	local model = ride.Model
 	local text = model:GetAttribute("Path")
@@ -210,35 +437,43 @@ local function steer(state: State, ride: Ride, dt: number, now: number)
 		return
 	end
 	ride.Parked = false
+	local course, chase = ride.Course, ride.Chase
 	local frame = ride.Rig.Chassis.CFrame
 	local look = frame.LookVector
 	local size = math.sqrt(look.X * look.X + look.Z * look.Z)
-	righten(ride, frame, dt)
+	if not ride.Boat then
+		righten(ride, frame, dt)
+	end
 	if size < 0.2 then
 		return
 	end
 	local speed = Drive.Forward(ride.Rig)
 	if now >= ride.SenseAt then
-		ride.SenseAt = now + tuning.Sense
-		sense(state, ride, frame, speed, craft)
-		ride.Clear = root ~= nil
-			and ((root.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude < hunt.Direct
-			and sighted(state, frame, root, craft)
+		ride.SenseAt = now + course.Sense
+		perceive(state, ride, frame, look.X / size, look.Z / size, speed, root, craft, now)
 	end
 	local row = if root then ride.Fast else ride.Row
 	if root then
 		local base = ride.Row.Top
 		local pace = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
-		local behind = ((root.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude > hunt.Near
+		local behind = ((root.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude > chase.Near
 		row.Top = if behind
-			then math.clamp(pace * hunt.Rubber, base * hunt.Boost, base * hunt.Cap)
-			else base * hunt.Boost
+			then math.clamp(pace * chase.Rubber, base * chase.Boost, base * chase.Cap)
+			else base * chase.Boost
 	end
+	local read, tune = ride.Read, ride.Yield
+	local limit = if ride.Pass ~= 0
+			and not root
+			and read.Halted
+			and read.Gap < tune.Room * 2
+		then math.min(read.Cap, tune.Crawl)
+		else read.Cap
 	local throttle, turn, brake
 	local pinned = false
 	if root and (ride.Clear or not path) then
 		local velocity = root.AssemblyLinearVelocity
-		pinned = velocity.Magnitude < hunt.Slow and (root.Position - frame.Position).Magnitude < hunt.Box
+		pinned = velocity.Magnitude < (if ride.Crippled then chase.Flat.Slow else chase.Slow)
+			and (root.Position - frame.Position).Magnitude < chase.Box
 		local facing = (if craft and craft.PrimaryPart then craft.PrimaryPart else root).CFrame.LookVector
 		local flat = math.sqrt(facing.X * facing.X + facing.Z * facing.Z)
 		quarry.X, quarry.Z = root.Position.X, root.Position.Z
@@ -246,21 +481,34 @@ local function steer(state: State, ride: Ride, dt: number, now: number)
 		if flat > 0.2 then
 			quarry.HeadX, quarry.HeadZ = facing.X / flat, facing.Z / flat
 		end
-		local role = model:GetAttribute("Role")
-		throttle, turn, brake = Chase.Hunt(
-			if type(role) == "number" then role else 1,
-			frame.X,
-			frame.Z,
-			look.X / size,
-			look.Z / size,
-			speed,
-			quarry,
-			row.Top * ride.Slow,
-			tuning,
-			hunt
-		)
+		local top = math.min(row.Top * ride.Slow, limit)
+		if ride.Pass ~= 0 then
+			local ax, az = Yield.Aim(ride, tune)
+			throttle, turn, brake =
+				Chase.Toward(ax, az, frame.X, frame.Z, look.X / size, look.Z / size, speed, top, course)
+		else
+			local role = model:GetAttribute("Role")
+			throttle, turn, brake = Chase.Hunt(
+				if type(role) == "number" then role else 1,
+				frame.X,
+				frame.Z,
+				look.X / size,
+				look.Z / size,
+				speed,
+				quarry,
+				top,
+				course,
+				chase,
+				ride.Crippled
+			)
+		end
 	elseif path then
 		ride.Travelled = Pursuit.Locate(path, frame.X, frame.Z, ride.Travelled)
+		local shift = 0
+		if ride.Pass ~= 0 then
+			local px, pz, phx, phz = Pursuit.Sample(path, ride.Travelled)
+			shift = Yield.Shift(ride, px, pz, phx, phz, course.Lane, tune)
+		end
 		throttle, turn, brake = Chase.Steer(
 			path,
 			ride.Travelled,
@@ -269,20 +517,22 @@ local function steer(state: State, ride: Ride, dt: number, now: number)
 			look.X / size,
 			look.Z / size,
 			speed,
-			(if root then row.Top else ride.Cruise) * ride.Slow,
-			tuning
+			math.min((if root then row.Top else ride.Cruise) * ride.Slow, limit),
+			course,
+			shift
 		)
 	else
 		return
 	end
-	turn = math.clamp(turn + ride.Veer, -1, 1)
-	if now < ride.BackUntil then
-		throttle, turn, brake = -0.8, -turn, false
+	ride.Pinned = pinned
+	turn = math.clamp(turn + ride.Veer + read.Push, -1, 1)
+	if now < ride.BackUntil and not read.Rear then
+		throttle, turn, brake = -0.8, ride.BackSteer or -turn, false
 	elseif not pinned and throttle > 0.1 and math.abs(speed) < 2 then
 		ride.Stuck += dt
-		if ride.Stuck > tuning.Stuck then
+		if ride.Stuck > course.Stuck then
 			ride.Stuck = 0
-			ride.BackUntil = now + tuning.Back
+			ride.BackUntil, ride.BackSteer = now + course.Back, nil
 		end
 	else
 		ride.Stuck = 0
@@ -306,7 +556,7 @@ function Chauffeur.Step(state: State, dt: number, now: number)
 	local traffic = state.Controllers.TrafficController
 	for _, ride in state.Rides do
 		steer(state, ride, dt, now)
-		if ram and traffic and not ride.Parked then
+		if ram and traffic and not ride.Parked and not ride.Boat then
 			traffic:Ram(ride.Rig.Chassis)
 		end
 	end

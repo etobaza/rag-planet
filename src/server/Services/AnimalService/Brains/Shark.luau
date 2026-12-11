@@ -117,4 +117,8 @@ function Shark.Release(context: Context, animal: Animal, _rescued: boolean)
 	Act.Enter(context, animal, "Rest", 1.2)
 end
 
+function Shark.Ground(animal: Animal): number
+	return cruise(animal)
+end
+
 return Shark

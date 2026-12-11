@@ -2760,6 +2760,365 @@ add("Phone", "Alarm", "📱", "Chatter", false, {
 	"Operator! Send everyone!",
 })
 
+add("GreetName", "Calm", "❤️", "Chatter", false, {
+	"{you}! Hey, {you}!",
+	"Look who it is! Hi, {you}!",
+	"{you}! My hero!",
+	"Hey {you}, thanks again for before!",
+	"Everyone, it's {you}!",
+	"Good to see you, {you}!",
+})
+
+add("Regular", "Calm", "👋", "Chatter", false, {
+	"Back again, {you}?",
+	"Hey, regular!",
+	"Oh, it's you again. Hi!",
+	"You come here a lot, huh?",
+	"Afternoon, {you}. The usual?",
+	"I'm starting to recognise you.",
+})
+
+add("Stranger", "Calm", "🤔", "Chatter", true, {
+	"Sorry, have we met?",
+	"I don't think I know you.",
+	"Nope. New face to me.",
+	"Should I know you?",
+	"Never seen you before, sorry.",
+})
+
+add("Faint", "Calm", "🤔", "Chatter", true, {
+	"You look a bit familiar...",
+	"Maybe? I see a lot of capes.",
+	"Rings a bell. A small one.",
+	"I think we waved once?",
+})
+
+add("RecallBad", "Angry", "😠", "Hiss", true, {
+	"You're the one who hit me!",
+	"You shot me! Of course I remember!",
+	"You came at me with a blade!",
+	"You blew me up! Not cool!",
+	"You set me on fire!",
+	"You threw me across the park!",
+	"You dunked me in that muck!",
+	"You ran me over! In a car!",
+	"You knocked me out cold!",
+	"You robbed me!",
+	"You pointed a weapon at me!",
+	"You were really rude to me.",
+})
+
+add("RecallGood", "Calm", "🥰", "Chatter", true, {
+	"You patched me up! Thank you!",
+	"You fixed my arm! Good as new!",
+	"You brought me back! I owe you!",
+	"You got me out of there!",
+	"You helped me out. I remember.",
+	"You set me free! My hero!",
+	"You were so nice to me.",
+	"You said sorry. That meant a lot.",
+})
+
+add("RecallSaw", "Alarm", "👀", "Chatter", true, {
+	"I saw you hit someone!",
+	"I saw you shoot someone!",
+	"I saw you swing a blade around!",
+	"I saw you blow someone up!",
+	"I saw you set someone on fire!",
+	"I saw you throw someone!",
+	"I saw you dunk someone!",
+	"I saw you run someone over!",
+	"I saw you knock someone out!",
+	"I saw you rob someone!",
+	"I saw you threaten someone!",
+	"I saw you being rude!",
+	"I saw you patch someone up!",
+	"I saw you fix someone's arm!",
+	"I saw you bring someone back!",
+	"I saw you rescue someone!",
+	"I saw you help someone out!",
+	"I saw you free someone!",
+	"I saw you being kind!",
+	"I saw you apologise. Classy.",
+})
+
+add("SawNothing", "Calm", "🤷", "Chatter", true, {
+	"I didn't see a thing.",
+	"Nothing. It's been quiet.",
+	"Saw a pigeon. That's it.",
+	"All calm around here.",
+})
+
+add("Accuse", "Angry", "😠", "Hiss", true, {
+	"It was YOU! I saw you!",
+	"Don't play dumb. You did it!",
+	"You know exactly who did it!",
+	"Ask yourself that question!",
+})
+
+add("Tattle", "Alarm", "👉", "Chatter", true, {
+	"It was {you}! I saw it!",
+	"{you} did it! Over there!",
+	"Ask {you}. They know.",
+	"I'd keep an eye on {you}.",
+})
+
+add("Resent", "Angry", "😠", "Hiss", false, {
+	"Stay away from me, {you}!",
+	"Oh great. It's you.",
+	"Don't come any closer!",
+	"I haven't forgotten, {you}.",
+	"Not you again!",
+})
+
+add("Stammer", "Alarm", "😰", "Scared", true, {
+	"W-whatever you say!",
+	"O-okay! Okay! Don't shoot!",
+	"I-I'll do it! Just lower that!",
+	"Easy! Easy with that thing!",
+	"Y-yes! Anything!",
+	"P-please point that elsewhere!",
+})
+
+add("TrustTool", "Calm", "😌", "Chatter", true, {
+	"Oh, a medic! Thank goodness.",
+	"You're a doctor? I feel safer.",
+	"Medic! Can you check this bump?",
+	"Ah, the friendly kind of tool.",
+})
+
+add("WaryTool", "Cold", "😬", "Chatter", true, {
+	"Could you put that down first?",
+	"Why are you holding that?",
+	"Talk, sure. Swing, no.",
+	"I'll answer from right here.",
+})
+
+add("FearTool", "Alarm", "😱", "Scared", false, {
+	"Not that thing again!",
+	"Get that away from me!",
+	"I remember that! Stay back!",
+	"No no no, not again!",
+})
+
+add("CopHalt", "Angry", "🚨", "Chatter", false, {
+	"Police! Drop it and get on the ground!",
+	"Hands where I can see them!",
+	"Stop right there! Hands up!",
+	"Last warning. Put it down!",
+	"Easy now. Nobody needs to get hurt.",
+})
+
+add("CopScene", "Calm", "🚧", "Chatter", false, {
+	"Stay back, folks. Nothing to see.",
+	"Keep moving, please. Give us room.",
+	"Road's closed. Go around.",
+	"Behind the line, everyone.",
+})
+
+add("CopClear", "Calm", "🚓", "Chatter", false, {
+	"Scene's clear. Let's roll.",
+	"Dispatch, we're wrapping up here.",
+	"All done. Back to patrol.",
+})
+
+add("Surrender", "Alarm", "🙌", "Scared", false, {
+	"Okay, okay! Don't shoot!",
+	"I give up! I give up!",
+	"It wasn't me! Fine, it was me!",
+	"Hands up, see? Hands up!",
+})
+
+add("CopThanks", "Calm", "👮", "Chatter", false, {
+	"Thanks for the help, citizen.",
+	"Good work. We'll take it from here.",
+	"Appreciate it. Stay safe out there.",
+})
+
+add("ArmsReload", "Alarm", "🔁", "Effort", false, {
+	"Reloading!",
+	"Cover me, I'm empty!",
+	"Click. Uh oh. Reloading!",
+	"Hang on, new mag!",
+	"Out! Gimme a sec!",
+})
+
+add("ArmsWarn", "Alarm", "💣", "Panic", false, {
+	"Fire in the hole!",
+	"Everybody back!",
+	"It's gonna blow!",
+	"Clear the area!",
+	"Heads down!",
+})
+
+add("ArmsAim", "Angry", "🎯", "Effort", false, {
+	"Don't move.",
+	"I've got you in my sights.",
+	"Steady... steady...",
+	"Hold still, pal.",
+	"One wrong move...",
+})
+
+add("ArmsFumble", "Alarm", "😬", "Surprise", false, {
+	"Whoops! Butterfingers!",
+	"Hey! That was mine!",
+	"How does this thing work?",
+	"Wrong end! Wrong end!",
+	"My hands! They slipped!",
+})
+
+add("ArmsTake", "Calm", "👍", "Chatter", true, {
+	"Ooh, for me?",
+	"Got it! Now what?",
+	"I'll take good care of it.",
+	"Heavier than it looks.",
+	"Finders keepers!",
+})
+
+add("ArmsDrop", "Calm", "🤲", "Chatter", true, {
+	"Fine, take it.",
+	"It's all yours.",
+	"Here you go.",
+	"Didn't want it anyway.",
+	"Okay, okay, dropping it.",
+})
+
+add("ArmsGuard", "Angry", "🛡️", "Effort", true, {
+	"Nobody touches the boss.",
+	"I've got your back.",
+	"Stay behind me.",
+	"Bodyguard mode: on.",
+	"Back off! They're with me!",
+})
+
+add("ArmsHunt", "Angry", "🧟", "Effort", false, {
+	"Zombie! I've got this!",
+	"Back to the grave, you!",
+	"Not today, walker!",
+	"Stay down this time!",
+	"Aim for the head!",
+})
+
+add("ArmsShow", "Party", "😎", "Chatter", false, {
+	"Check this out!",
+	"Pretty slick, huh?",
+	"Watch and learn.",
+	"Who wants a demo?",
+	"Ta-da!",
+})
+
+add("ArmsShout", "Angry", "📢", "Effort", false, {
+	"ATTENTION, PARK!",
+	"EVERYBODY, CALM DOWN!",
+	"THIS IS NOT A DRILL!",
+	"CAN YOU HEAR ME NOW?",
+	"MOVE ALONG, PEOPLE!",
+})
+
+add("Ambulance", "Alarm", "📞", "Chatter", false, {
+	"Hello? We need an ambulance!",
+	"Someone's down, send help!",
+	"Yes, they're breathing... I think!",
+	"Please hurry, it's bad!",
+	"Corner of the park, come quick!",
+})
+
+add("Lifesaver", "Party", "🙌", "Chatter", false, {
+	"You saved my life!",
+	"I owe you one, hero!",
+	"You're a lifesaver!",
+	"I'm okay! Thanks to you!",
+	"Best stranger ever!",
+})
+
+add("WrongAid", "Alarm", "😬", "Surprise", false, {
+	"That's not what they need!",
+	"Uh, wrong kit!",
+	"Is that really going to help?",
+	"Try something else!",
+	"Hey, careful with that!",
+})
+
+add("MakeWay", "Calm", "✋", "Chatter", false, {
+	"Step back, please!",
+	"Give us some room!",
+	"Paramedics, coming through!",
+	"We've got it from here.",
+	"Clear the area, folks!",
+})
+
+add("Assess", "Calm", "🩺", "Chatter", false, {
+	"Can you hear me?",
+	"Stay with me, okay?",
+	"Let's see what we've got.",
+	"Checking vitals.",
+	"Easy now, we're here.",
+})
+
+add("Lift", "Calm", "💪", "Effort", false, {
+	"On three! One, two...",
+	"Lift together!",
+	"Careful with them!",
+	"Steady... steady...",
+	"Onto the stretcher!",
+})
+
+add("Handover", "Calm", "👍", "Chatter", false, {
+	"Nice work, we'll take it.",
+	"You did great, thanks!",
+	"Good job keeping them stable!",
+	"Thanks for stepping in!",
+	"We've got them now.",
+})
+
+add("TakeCover", "Alarm", "🛡️", "Scared", false, {
+	"Get down!",
+	"Take cover!",
+	"Not safe, back off!",
+	"We can't work like this!",
+	"Wait for it to clear!",
+})
+
+add("Discharged", "Party", "🎉", "Chatter", false, {
+	"Good as new!",
+	"Never felt better!",
+	"Thanks, doc!",
+	"Back on my feet!",
+	"Time to go home!",
+})
+
+add("Oops", "Party", "😅", "Surprise", false, {
+	"Whoa, whoa, whoa!",
+	"Oops!",
+	"That bench is cursed!",
+	"I'm fine! Totally fine!",
+	"Nobody saw that, right?",
+})
+
+add("Overwhelmed", "Alarm", "😰", "Panic", false, {
+	"I can't breathe...",
+	"Everything's spinning!",
+	"I need to sit down...",
+	"It's too much!",
+	"Somebody, please...",
+})
+
+add("Unwell", "Hurt", "🤢", "Groan", false, {
+	"I don't feel so good...",
+	"My chest feels tight...",
+	"Something's wrong...",
+	"I need a minute...",
+	"Ugh, my head...",
+})
+
+add("Stung", "Hurt", "🐝", "Hurt", false, {
+	"Ow! Something stung me!",
+	"A bee! Get it off!",
+	"My arm's swelling up!",
+	"Ouch! That burns!",
+	"I'm allergic! I'm allergic!",
+})
+
 local iconList = {
 	{ "Gun", "🔫" },
 	{ "Knife", "🔪" },

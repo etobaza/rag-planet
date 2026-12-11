@@ -5,6 +5,8 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Lines = require(ReplicatedStorage.Sandbox.Lines)
 local NpcConfig = require(ReplicatedStorage.Config.Npc)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
+local Treatments = require(ReplicatedStorage.Sandbox.Arms)
+local Arms = require(script.Parent.Arms)
 local Brain = require(script.Parent.Brain)
 local Graves = require(script.Parent.Graves)
 local Hazards = require(script.Parent.Hazards)
@@ -18,7 +20,6 @@ type World = Types.World
 
 local Care = {}
 local random = Random.new()
-local order = { "Adrenaline", "Bandage", "BloodBag", "Antidote", "BurnGel", "Splint", "StitchKit" }
 local seekers: { [Npc]: boolean } = {}
 local playerHelpers: { [Player]: { Npc } } = {}
 local sides = { Vector3.xAxis, Vector3.new(-0.5, 0, 0.866), Vector3.new(-0.5, 0, -0.866) }
@@ -33,40 +34,6 @@ local function count(world: World, patient: Npc, task: string): number
 	return total
 end
 
-local function needs(body: Body.State, key: string): boolean
-	if key == "Adrenaline" then
-		return body.Alive and (body.HeartStopped or not body.Conscious)
-	elseif key == "Bandage" then
-		return Body.Bleeding(body) >= 0.3
-	elseif key == "BloodBag" then
-		return body.Blood < 70
-	elseif key == "Antidote" then
-		return body.Poison > 0 or body.Gas > 0
-	elseif key == "BurnGel" then
-		return body.Burning > 0 or body.Frost >= 20 or body.Scald > 0
-	elseif key == "Splint" then
-		for _, name in Body.Limbs do
-			local limb = body.Limbs[name]
-			if limb.Broken and not limb.Splinted and not limb.Severed then
-				return true
-			end
-		end
-		return false
-	elseif key == "StitchKit" then
-		return body.HeartTorn or body.Throat or body.Lungs > 0
-	end
-	return false
-end
-
-local function nextTreatment(body: Body.State): string?
-	for _, key in order do
-		if needs(body, key) then
-			return key
-		end
-	end
-	return nil
-end
-
 local function patientDown(patient: Npc): boolean
 	return patient.Mode == "Down" or patient.Mode == "Dead" or patient.Mode == "Crawl"
 end
@@ -74,6 +41,9 @@ end
 function Care.Wants(patient: Npc): string?
 	local body = patient.Body
 	if patient.Zombie or patient.HeldBy or patient.Holder or not patient.Rig.Model.Parent then
+		return nil
+	end
+	if patient.Rig.Model:GetAttribute("Waiting") then
 		return nil
 	end
 	if not body.Alive then
@@ -143,6 +113,23 @@ function Care.Release(world: World, helper: Npc)
 	releaseHaul(world, helper)
 	helper.Task, helper.Patient, helper.Hauling, helper.CareSlot = "", nil, false, nil
 	Brain.Pose(world, helper, nil)
+	Arms.Show(world, helper, nil)
+end
+
+function Care.Send(world: World, helper: Npc, patient: Npc, now: number): boolean
+	local want = Care.Wants(patient)
+	local able = helper ~= patient
+		and not helper.Zombie
+		and helper.Law == nil
+		and helper.Medic == nil
+		and helper.Body.Conscious
+		and Body.Arms(helper.Body) > 0
+	if not able or (want ~= "Help" and want ~= "Revive") then
+		return false
+	end
+	Care.Release(world, helper)
+	assign(world, helper, patient, want :: string, now)
+	return true
 end
 
 function Care.Assign(world: World, now: number)
@@ -275,6 +262,7 @@ local function cpr(world: World, helper: Npc, patient: Npc, now: number)
 	local rounds = if helper.Defib then NpcConfig.CprRoundsDefib else NpcConfig.CprRounds
 	if helper.Defib and helper.Shocks < NpcConfig.DefibShocks and helper.Rounds >= 1 then
 		Brain.Pose(world, helper, "Defib")
+		Arms.Show(world, helper, "Defibrillator")
 		if now >= helper.StepAt then
 			helper.Shocks += 1
 			helper.StepAt = now + NpcConfig.DefibCharge + NpcConfig.DefibShock
@@ -290,6 +278,7 @@ local function cpr(world: World, helper: Npc, patient: Npc, now: number)
 		return
 	end
 	Brain.Pose(world, helper, "CPR")
+	Arms.Show(world, helper, "")
 	body.Pumping = true
 	if now - helper.StepAt >= loops then
 		helper.StepAt = now
@@ -312,11 +301,12 @@ local function treat(world: World, helper: Npc, patient: Npc, now: number): bool
 	if not helper.Kit or helper.Treated >= NpcConfig.TreatMax then
 		return false
 	end
-	local key = nextTreatment(patient.Body)
+	local key = Treatments.Treatment(patient.Body, Arms.Held(helper))
 	if not key then
 		return false
 	end
 	Brain.Pose(world, helper, "Treat")
+	Arms.Show(world, helper, key)
 	if helper.Step == 0 then
 		helper.Step, helper.StepAt = 1, now + NpcConfig.TreatLands
 		Speech.Say(world, helper, "Treat", now)

@@ -70,8 +70,13 @@ function Spider.Pose(view: View, dt: number, _now: number)
 		body = Gait.Pivot(view, angles(0.15, math.sin(t * 12) * 0.25, math.sin(t * 9) * 0.1))
 	elseif state == "Drink" or state == "Snap" then
 		body = Gait.Pivot(view, angles(-0.2 + Gait.Pulse(t, 1, 0.5) * 0.15, 0, 0))
-	elseif state == "Notice" then
+	elseif state == "Notice" or state == "Alert" then
 		body = Gait.Pivot(view, angles(0.18, 0, 0))
+	elseif state == "Freeze" then
+		body = Gait.Pivot(view, angles(-0.08, 0, 0))
+		lift = -0.3 * scale
+	elseif state == "Drum" then
+		body = Gait.Pivot(view, angles(0.12 + Gait.Pulse(t, 0.18, 0.5) * 0.12, 0, 0))
 	end
 	local breathe = math.sin(os.clock() * 1.7) * 0.05
 	view.Body = body * CFrame.new(0, breathe, 0)

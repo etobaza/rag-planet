@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Calendar = require(ReplicatedStorage.Progress.Calendar)
 local Daily = require(ReplicatedStorage.Progress.Daily)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
@@ -56,13 +57,15 @@ end
 local function claimCalendar(context: Context, player: Player, _value: number): number
 	local calendar = data(context, player).Calendar
 	local day = Daily.Day(os.time())
-	if calendar.Last >= day then
+	if not Calendar.Ready(calendar.Last, day) then
 		return results.Claimed
 	end
-	local reward = Daily.CalendarReward(calendar.Days)
+	local streak = Calendar.Streak(calendar.Streak, calendar.Last, day)
+	local reward = Calendar.Resolve(Calendar.Reward(calendar.Days), Rewards.Owner(context, player))
+	reward.Kos = (reward.Kos or 0) + Calendar.Bonus(streak)
 	context.Services.DataService
 		:GetReplica(player)
-		:SetValues({ "Calendar" }, { Days = calendar.Days + 1, Last = day })
+		:SetValues({ "Calendar" }, { Days = calendar.Days + 1, Last = day, Streak = streak })
 	Rewards.Apply(context, player, reward)
 	return results.Ok
 end

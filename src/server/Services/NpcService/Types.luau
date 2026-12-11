@@ -5,6 +5,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local GlideRig = require(script.Parent.Parent.Parent.Utils.GlideRig)
+local Recall = require(script.Parent.Recall)
 
 export type Mode = string
 
@@ -16,23 +17,15 @@ export type Traits = {
 	Persona: string,
 }
 
-export type Memory = {
-	Score: number,
-	Trust: number,
-	Talks: number,
-	Friend: boolean,
-	Greeted: number,
-	Thanked: number,
-	HitAt: number,
-	Merge: { [string]: number },
-	Order: string,
-}
+export type Memory = Recall.Entry
 
 export type Fear = {
 	Position: Vector3,
 	Radius: number,
 	Until: number,
 }
+
+export type Mind = Recall.Mind<Fear>
 
 export type Viewer = {
 	Player: Player,
@@ -59,6 +52,9 @@ export type Stimulus = {
 	By: Player?,
 	Victim: any,
 	Radius: number,
+	Loud: number,
+	Source: Instance?,
+	Deed: string?,
 }
 
 export type Boxer = {
@@ -145,6 +141,7 @@ export type Law = {
 
 export type Npc = {
 	Law: Law?,
+	Medic: any?,
 	Seat: BenchSeat?,
 	Boxer: Boxer?,
 	Ringside: Ringside?,
@@ -209,6 +206,9 @@ export type Npc = {
 	Traits: Traits,
 	Memory: { [number]: Memory },
 	Fears: { Fear },
+	Heard: number,
+	Listener: Player?,
+	Phoned: number,
 	Attrs: { [string]: any },
 	Partner: Npc?,
 	Patient: Npc?,
@@ -291,6 +291,7 @@ export type World = {
 	Set: (npc: Npc, name: string, value: any) -> (),
 	Act: (npc: Npc, name: string) -> (),
 	Seats: { [number | Vector3]: Npc },
+	Minds: { [number]: Mind },
 }
 
 return nil

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Tools = require(ReplicatedStorage.Sandbox.Tools)
 local Feel = require(script.Parent.Feel)
+local Orbit = require(script.Parent.Orbit)
 
 type Pick = { Part: BasePart, Model: Instance, Score: number }
 
@@ -103,14 +104,6 @@ function Assist.Span(tool: Tools.Tool?): number
 	end
 	local span = Assist.Spans[tool.Family]
 	return if span then math.min(span, tool.Range) else 0
-end
-
-local function wrap(angle: number): number
-	return (angle + math.pi) % (2 * math.pi) - math.pi
-end
-
-local function angles(direction: Vector3): (number, number)
-	return math.atan2(-direction.X, -direction.Z), math.asin(math.clamp(direction.Y, -1, 1))
 end
 
 local function drop(state: State)
@@ -222,17 +215,6 @@ function Assist.Idle(state: State)
 	drop(state)
 end
 
-local function turn(camera: Camera, base: CFrame, yaw: number, pitch: number)
-	local focus = camera.Focus.Position
-	local around = CFrame.Angles(0, yaw, 0)
-	local right = around:VectorToWorldSpace(base.RightVector)
-	camera.CFrame = CFrame.new(focus)
-		* CFrame.fromAxisAngle(right, pitch)
-		* around
-		* CFrame.new(-focus)
-		* base
-end
-
 function Assist.Step(
 	state: State,
 	camera: Camera,
@@ -246,9 +228,9 @@ function Assist.Step(
 	local base = camera.CFrame
 	local look = base.LookVector
 	local origin = base:PointToWorldSpace(offset)
-	local yaw, pitch = angles(look)
+	local yaw, pitch = Orbit.Angles(look)
 	local before = state.Yaw
-	local turnedYaw = if before then wrap(yaw - before) else 0
+	local turnedYaw = if before then Orbit.Wrap(yaw - before) else 0
 	local turnedPitch = if before then pitch - state.Pitch else 0
 	state.Yaw, state.Pitch = yaw, pitch
 	if now >= state.ScanAt then
@@ -269,8 +251,8 @@ function Assist.Step(
 	if distance < 2 then
 		return
 	end
-	local goalYaw, goalPitch = angles(toward / distance)
-	local offYaw, offPitch = wrap(goalYaw - yaw), goalPitch - pitch
+	local goalYaw, goalPitch = Orbit.Angles(toward / distance)
+	local offYaw, offPitch = Orbit.Wrap(goalYaw - yaw), goalPitch - pitch
 	local off = math.sqrt((offYaw * level) ^ 2 + offPitch ^ 2)
 	local size = math.atan2(state.Wide, distance)
 	local cone, keep = Assist.Cone + size, Assist.Keep + size
@@ -313,7 +295,7 @@ function Assist.Step(
 	if math.abs(addYaw) + math.abs(addPitch) < 1e-5 then
 		return
 	end
-	turn(camera, base, addYaw, addPitch)
+	Orbit.Turn(camera, base, addYaw, addPitch)
 	state.Yaw, state.Pitch = yaw + addYaw, pitch + addPitch
 end
 

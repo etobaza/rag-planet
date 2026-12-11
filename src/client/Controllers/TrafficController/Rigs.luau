@@ -497,6 +497,13 @@ function Rigs.Paint(made: Rig, paint: number)
 	end
 end
 
+function Rigs.Char(made: Rig, color: Color3)
+	made.Paint = 0
+	for _, part in made.Painted do
+		part.Color = color
+	end
+end
+
 function Rigs.Vacate(made: Rig, vacant: boolean)
 	if made.Vacant == vacant then
 		return

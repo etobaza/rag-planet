@@ -94,7 +94,7 @@ function Shots.Pierce(context: Types.Context, shot: Live, result: RaycastResult)
 	end
 	if tool.Sticks and context.Services.NpcService:Find(part) then
 		local pinned = Stuck.Lodge(context, tool, part, result.Position, direction, shot.Power)
-		if pinned and (tool.Key == "Bow" or tool.Key == "Crossbow") then
+		if pinned and shot.Owner and (tool.Key == "Bow" or tool.Key == "Crossbow") then
 			context.Services.ProgressService:Stunt(shot.Owner, "BowPin", 1)
 		end
 	end

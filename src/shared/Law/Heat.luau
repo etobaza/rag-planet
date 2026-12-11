@@ -88,6 +88,13 @@ function Heat.Floor(record: Record, stars: number, now: number): boolean
 	return true
 end
 
+function Heat.Relief(record: Record, amount: number): number
+	local floor = if record.Stars > 0 then Config.Stars[record.Stars] else 0
+	local before = record.Heat
+	record.Heat = math.max(floor, math.min(before, before - amount))
+	return before - record.Heat
+end
+
 function Heat.Clear(record: Record)
 	record.Heat, record.Stars, record.Search, record.Until = 0, 0, Heat.Calm, 0
 end

@@ -113,6 +113,9 @@ local orders = table.freeze({
 	"Swim",
 	"Pray",
 	"ThumbsUp",
+	"Guard",
+	"Arm",
+	"Duel",
 })
 
 local socials = table.freeze({
@@ -150,6 +153,8 @@ local questions = table.freeze({
 	"WhoAreYou",
 	"Hungry",
 	"Favorite",
+	"Remember",
+	"Saw",
 })
 
 local orderLines = [[
@@ -279,6 +284,11 @@ Pray: pray, pray for me, say a prayer, prayer, worship, meditate, hands together
 Pray: put your hands together, praise
 ThumbsUp: thumbs up, thumb up, two thumbs up, give me a thumbs up, give a thumbs up, a thumbs up
 ThumbsUp: thumbs, give it a thumbs up, approve
+Guard: guard, guard me, guard us, stand guard, be my guard, bodyguard, be my bodyguard, cover me
+Guard: watch my back, have my back, defend me, escort me, keep me safe
+Arm: arm yourself, arm up, gear up, take my weapon, take the weapon, grab a weapon, take my gun, weapon
+Arm: use this weapon
+Duel: duel him, duel her, duel them, duel each other, have a duel, fight each other, square off
 ]]
 
 local socialLines = [[
@@ -367,6 +377,10 @@ Hungry: want some food, want to eat, want a snack, what do you eat, do you eat, 
 Hungry: lunch time, dinner
 Favorite: favorite, what is your favorite, favorite color, favorite food, favorite thing, favorite game
 Favorite: what do you like best, what do you like most, best thing, like best, like most
+Remember: do you remember me, remember me, do you know me, you know me, have we met, recognize me
+Remember: do you recognize me, remember who i am, do you remember, you remember me
+Saw: what did you see, did you see that, did you see anything, what did you witness, see anything
+Saw: did you see what happened, what have you seen, you see that, did you see it, any witnesses
 ]]
 
 local flagLines = [[

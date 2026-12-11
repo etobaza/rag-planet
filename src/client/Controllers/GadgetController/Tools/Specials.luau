@@ -109,13 +109,13 @@ local function talk(state: State, context: Context, tool: Types.Tool, down: bool
 	local hit = context.Target(tool.Range)
 	local model = hit and Common.Body(hit.Instance)
 	if not model then
-		Out.Sound(state, "UI", "Error", nil)
+		Out.Sound(state, "UI", "Toast", nil)
 		return
 	end
 	state.Talking = model
 	Visuals.Glow(state, model, Color3.fromRGB(255, 245, 200), 0.6)
 	Out.Sound(state, "UI", "Click", nil)
-	state.Controllers.UIController:Open("Talk")
+	state.Controllers.TalkController:Open(model)
 end
 
 function Specials.Use(state: State, context: Context, tool: Types.Tool, down: boolean)

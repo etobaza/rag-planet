@@ -300,6 +300,9 @@ local function advance(context: Context, flight: Flight, dt: number): boolean
 	local delta = to - from
 	local result = if delta.Magnitude > 0 then workspace:Raycast(from, delta, flight.Params) else nil
 	flight.Age += dt
+	if flight.Stop and flight.Stop(from, if result then result.Position else to) then
+		return false
+	end
 	if result and flight.Fuse > 0 then
 		local normal = result.Normal
 		flight.Position = result.Position + normal * 0.6
@@ -323,7 +326,8 @@ function Shots.Projectile(
 	origin: Vector3,
 	velocity: Vector3,
 	skip: number,
-	ignore: Instance?
+	ignore: Instance?,
+	stop: ((from: Vector3, to: Vector3) -> Vector3?)?
 )
 	local state = context.Shots
 	if #state.Flying >= (if context.Settings.Low then maxFlights // 2 else maxFlights) then
@@ -353,6 +357,7 @@ function Shots.Projectile(
 		Loop = nil,
 		Home = if ignore and ignore:IsA("Model") then ignore else nil,
 		Thrust = thrusted[key] == true,
+		Stop = stop,
 	}
 	if key == "Boomerang" and tool and velocity.Magnitude > 1 then
 		local forward = velocity.Unit

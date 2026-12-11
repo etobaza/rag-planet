@@ -296,6 +296,7 @@ local function giantStep(scene: Scene, t: number, previous: number)
 		Kit.ShakeAt(position, 0.3, 260)
 		Kit.Burst("Dust", position + up, 6, nil, 2)
 		Kit.Play("Event/GiantStep", position, 1)
+		Stage.Sweep(scene, position, 16, 28)
 	end
 	for _, at in acts.Stomp do
 		if Seeded.Crossed(previous, t, at + 0.55) then
@@ -308,6 +309,11 @@ local function giantStep(scene: Scene, t: number, previous: number)
 	for _, at in acts.Throw do
 		if Seeded.Crossed(previous, t, at) then
 			Kit.Play("Event/GiantThrow", position + up * 30, 1)
+		end
+	end
+	for _, at in acts.Sweep do
+		if Seeded.Crossed(previous, t, at + 0.5) then
+			Stage.Sweep(scene, position, 40, 50)
 		end
 	end
 end

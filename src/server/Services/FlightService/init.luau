@@ -28,6 +28,7 @@ local services: { [string]: any } = {}
 local trove: typeof(Trove.new())? = nil
 local originalAutoLoads = true
 local crowd = "Pilots"
+local razed, razedAt = 0, 0
 
 local function render(state: Flight.State): (number, Vector3)
 	local city, east, south = Flight.District(state)
@@ -60,6 +61,10 @@ local function shock(
 		end
 	end
 	return true
+end
+
+local function ground(position: Vector3): Vector3
+	return (position - Vector3.yAxis * Planet.RenderHeight) / Planet.SurfaceScale
 end
 
 local function smashed(player: Player, state: Flight.State, share: number)
@@ -124,6 +129,13 @@ local function dressed(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+			local pilot = pilots[player]
+			if humanoid.SeatPart and pilot and pilot.Walking and pilot.Airborne then
+				pilot.Airborne, pilot.Power = false, 0
+				mark(player, pilot)
+			end
+		end)
 		humanoid.Died:Once(function()
 			for _, part in character:GetChildren() do
 				if part:IsA("BasePart") and part:CanSetNetworkOwnership() then
@@ -269,7 +281,11 @@ local function action(player: Player, id: number)
 			end
 		end
 	elseif id == Flight.ShockAction then
-		if os.clock() >= pilot.ShockAt and pilot.Ready then
+		if
+			os.clock() >= pilot.ShockAt
+			and pilot.Ready
+			and services.ProgressService:Perk(player, "Shockwave")
+		then
 			shock(player, pilot, pilot.State, 1, 1)
 		end
 	elseif id == Flight.TumbleAction then
@@ -604,6 +620,28 @@ function FlightService.Respawn(_self: any, player: Player)
 		player.Character = nil
 	end
 	respawn(player)
+end
+
+function FlightService.Blast(_self: any, center: Vector3, radius: number, power: number, by: Player?)
+	local tune = Planet.Demolition
+	local now = os.clock()
+	if now - razedAt >= 1 then
+		razed, razedAt = 0, now
+	end
+	if power < tune.Power or razed >= tune.Rate then
+		return
+	end
+	local share = Impacts.Blast(ruins, 1, ground(center), radius / Planet.SurfaceScale, power)
+	if share > 0 then
+		razed += 1
+		if by then
+			FlightService.Wrecked:Fire(by, center, share)
+		end
+	end
+end
+
+function FlightService.Cast(_self: any, from: Vector3, path: Vector3): number?
+	return Impacts.Cast(ruins, 1, ground(from), path / Planet.SurfaceScale)
 end
 
 function FlightService.Ruin(_self: any, city: number, x: number, z: number)

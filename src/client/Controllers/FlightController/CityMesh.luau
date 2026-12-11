@@ -285,31 +285,6 @@ function CityMesh.Works(sheets: { Sheet }, pos: Vector3, cell: Ground.Cell, far:
 	)
 end
 
-function CityMesh.Rubble(
-	sheet: Sheet,
-	pos: Vector3,
-	x0: number,
-	z0: number,
-	x1: number,
-	z1: number,
-	high: number
-)
-	local dust = gravel:Lerp(white, 0.25)
-	local side = dust:Lerp(shadow, 0.3)
-	local inset = math.min(high * 1.6, (x1 - x0) * 0.35, (z1 - z0) * 0.35)
-	local a, b = pos + Vector3.new(x0, 0, z1), pos + Vector3.new(x1, 0, z1)
-	local c, d = pos + Vector3.new(x1, 0, z0), pos + Vector3.new(x0, 0, z0)
-	local e = pos + Vector3.new(x0 + inset, high, z1 - inset)
-	local f = pos + Vector3.new(x1 - inset, high, z1 - inset)
-	local g = pos + Vector3.new(x1 - inset, high, z0 + inset)
-	local h = pos + Vector3.new(x0 + inset, high, z0 + inset)
-	quad(sheet, side, 2, a, b, f, e, plain, plain, plain, plain)
-	quad(sheet, side, 3, b, c, g, f, plain, plain, plain, plain)
-	quad(sheet, side, 4, c, d, h, g, plain, plain, plain, plain)
-	quad(sheet, side, 1, d, a, e, h, plain, plain, plain, plain)
-	quad(sheet, dust, 5, h, e, f, g, plain, plain, plain, plain)
-end
-
 local shades: { [number]: Color3 } = {}
 
 local function shade(red: number, green: number, blue: number): Color3
@@ -332,6 +307,106 @@ local function aspect(normal: Vector3): number
 		return if normal.Y > 0 then 5 else 6
 	end
 	return 7 + math.round(math.atan2(normal.Z, normal.X) * headings / (2 * math.pi)) % headings
+end
+
+local function chance(seed: number, k: number): number
+	local value = math.sin(seed * 12.9898 + k * 78.233) * 43758.5453
+	return value - math.floor(value)
+end
+
+local function mound(
+	sheet: Sheet,
+	pos: Vector3,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	low: number,
+	high: number,
+	inset: number,
+	top: Color3,
+	side: Color3
+)
+	local a, b = pos + Vector3.new(x0, low, z1), pos + Vector3.new(x1, low, z1)
+	local c, d = pos + Vector3.new(x1, low, z0), pos + Vector3.new(x0, low, z0)
+	local e = pos + Vector3.new(x0 + inset, high, z1 - inset)
+	local f = pos + Vector3.new(x1 - inset, high, z1 - inset)
+	local g = pos + Vector3.new(x1 - inset, high, z0 + inset)
+	local h = pos + Vector3.new(x0 + inset, high, z0 + inset)
+	quad(sheet, side, 2, a, b, f, e, plain, plain, plain, plain)
+	quad(sheet, side, 3, b, c, g, f, plain, plain, plain, plain)
+	quad(sheet, side, 4, c, d, h, g, plain, plain, plain, plain)
+	quad(sheet, side, 1, d, a, e, h, plain, plain, plain, plain)
+	quad(sheet, top, 5, h, e, f, g, plain, plain, plain, plain)
+end
+
+local function chunk(sheet: Sheet, frame: CFrame, half: Vector3, top: Color3, side: Color3)
+	local function corner(x: number, y: number, z: number): Vector3
+		return frame * Vector3.new(x * half.X, y * half.Y, z * half.Z)
+	end
+	local faces = {
+		{ frame.UpVector, corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1) },
+		{ -frame.LookVector, corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1) },
+		{ frame.RightVector, corner(1, -1, 1), corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1) },
+		{ frame.LookVector, corner(1, -1, -1), corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1) },
+		{ -frame.RightVector, corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1) },
+	}
+	for index, face in faces do
+		local tint = if index == 1 then top else side
+		quad(sheet, tint, aspect(face[1]), face[2], face[3], face[4], face[5], plain, plain, plain, plain)
+	end
+end
+
+function CityMesh.Rubble(
+	sheet: Sheet,
+	pos: Vector3,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	high: number,
+	layer: number,
+	tone: number,
+	seed: number
+)
+	local wall = paving[layer][tone]
+	local dust = gravel:Lerp(wall, 0.45)
+	local side = dust:Lerp(shadow, 0.3)
+	local inset = math.min(high * 1.6, (x1 - x0) * 0.35, (z1 - z0) * 0.35)
+	mound(sheet, pos, x0, z0, x1, z1, 0, high, inset, dust, side)
+	local wide, deep = x1 - x0 - inset * 2, z1 - z0 - inset * 2
+	local lump = math.min(0.9, high * 0.25)
+	local lw, ld = wide * 0.5, deep * 0.5
+	local lx = x0 + inset + (wide - lw) * chance(seed, 1)
+	local lz = z0 + inset + (deep - ld) * chance(seed, 2)
+	mound(
+		sheet,
+		pos,
+		lx,
+		lz,
+		lx + lw,
+		lz + ld,
+		high,
+		high + lump,
+		math.min(lump * 1.4, lw * 0.3, ld * 0.3),
+		dust:Lerp(white, 0.12),
+		side
+	)
+	for k = 1, 6 do
+		local cx = x0 + (x1 - x0) * (0.12 + 0.76 * chance(seed, k * 3))
+		local cz = z0 + (z1 - z0) * (0.12 + 0.76 * chance(seed, k * 3 + 1))
+		local edge = math.min(cx - x0, x1 - cx, cz - z0, z1 - cz)
+		local y = high * math.clamp(edge / math.max(inset, 0.01), 0, 1)
+		local half = Vector3.new(0.7 + 1.3 * chance(seed, k * 5), 0.16, 0.5 + 0.9 * chance(seed, k * 7))
+		local frame = CFrame.new(pos + Vector3.new(cx, y + 0.12, cz))
+			* CFrame.Angles(0, chance(seed, k * 11) * 6.283, 0)
+			* CFrame.Angles((chance(seed, k * 13) - 0.5) * 0.8, 0, (chance(seed, k * 17) - 0.5) * 0.8)
+		local top = if k == 1
+			then soot:Lerp(wall, 0.25)
+			elseif k % 2 == 0 then wall
+			else wall:Lerp(gravel, 0.4)
+		chunk(sheet, frame, half, top, top:Lerp(shadow, 0.35))
+	end
 end
 
 function CityMesh.Props(

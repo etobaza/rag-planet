@@ -33,6 +33,9 @@
 - After damage only the towers and works whose wreck changed are rebuilt, nearest first; the old boxes stay solid until the new set is complete. Only the player's own cell is built at once. All other collider work shares the `FootingSlice` per frame, because low flight keeps colliders too and one wrecked tower is hundreds of boxes.
 - Landmarks and bridges collide by oriented boxes authored with them, dropped when their piece breaks, plus a top box and four ramps per rubble pile that match the drawn frustum.
 - Furniture collides by the blocks its module was authored from. A block that starts above four metres or is thinner than ten centimetres is skipped, so a player can walk under a scaffold and through a shelter's open side.
+- Holding `Alt` with a gun, launcher or throwable aims (a toggle on touch): `Sight.luau` slows turning and swings to what a free cursor pointed at, and `Camera.luau` in the same controller goes over the shoulder. Scopes go to first person. `aimMode` in the sandbox controller decides it; call that when anything that ends aiming changes.
+- Kick, shake and shoulder offsets are taken off the camera before the engine reads it each frame, also when the player panned in between (`Camera.Undo`); whatever stays in adds up.
+- A ragdolled avatar is usually in `FallingDown`, not `Physics`. Check `Ragdoll.Limp` before turning the root, or it is flung away.
 - Flight actions other than the mode switch, the shockwave and boost are disabled while walking; boost is the sprint. Low flight adds move and lift; tumble stays off (C is the sandbox ragdoll).
 - On foot and in low flight, boost and lift lose their gamepad bindings (R2/R1 belong to tools); the sandbox `Sprint` action (L3) and the touch Run button (Dash while flying) stand in.
 

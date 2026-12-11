@@ -37,6 +37,15 @@ function Ladder.Next(kos: number): (Row?, number)
 	return nil, previous
 end
 
+function Ladder.NextTool(owns: (key: string) -> boolean): string?
+	for _, row in rows do
+		if row.Tool and not owns(row.Tool) then
+			return row.Tool
+		end
+	end
+	return nil
+end
+
 function Ladder.Crossed(old: number, new: number): { Row }
 	local crossed = {}
 	for _, row in rows do

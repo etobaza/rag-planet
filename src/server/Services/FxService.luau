@@ -11,6 +11,7 @@ type Pending = { Effect: Wire.Effect, Except: Player? }
 
 local FxService = { Name = "FxService" }
 local pending: { Pending } = {}
+local taps: { (kind: number, position: Vector3, amount: number) -> () } = {}
 local heartbeat: RBXScriptConnection? = nil
 local range = Sandbox.FxRange
 local reset =
@@ -60,6 +61,22 @@ function FxService.Emit(
 		Effect = { Kind = kind, Position = position, Direction = direction, Amount = amount },
 		Except = except,
 	})
+	for _, tap in taps do
+		tap(kind, position, amount)
+	end
+end
+
+function FxService.Tap(
+	_self: any,
+	callback: (kind: number, position: Vector3, amount: number) -> ()
+): () -> ()
+	table.insert(taps, callback)
+	return function()
+		local index = table.find(taps, callback)
+		if index then
+			table.remove(taps, index)
+		end
+	end
 end
 
 function FxService.Mark(_self: any, part: BasePart, kind: number, offset: Vector3)

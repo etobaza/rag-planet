@@ -44,6 +44,7 @@
 
 - Bind flight actions in `src/shared/FlightInputs.model.json`. `Controls.luau` enables a subset per mode; gamepad dash is the sandbox L3 sprint on foot and in low flight.
 - The sandbox hint line hides in any flight; the strip above the hotbar belongs to the dash gauge (see [Interface](Interface.md)).
+- The on-demand shockwave (Q) is a paid perk ([Shop](Shop.md)).
 - Puppet flight shows the same HUD as low flight: legend rows marked `High` in `Hud/Legend.luau`, the touch cluster's Dash gears and Tumble in `Hud/Touch.luau`, and the default thumbstick. The hotbar hides, since tools need the real body. FlightHud keeps only the dash gauge, waypoints, Land/Shock buttons and the tumble recovery hint; courses start from the Travel menu.
 - Raise or lower the flight camera with `rise` in `Walker.luau`.
 - Tune the low-flight attitude in `Soar.luau`, poses in `Poses.luau`, dash feel with the `Dash*` values and handoff heights with `WalkCeiling` and `AirCeiling` in `src/shared/Config/Planet.luau`.

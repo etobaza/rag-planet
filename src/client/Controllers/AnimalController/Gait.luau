@@ -1,11 +1,15 @@
 --!strict
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AnimalSenses = require(ReplicatedStorage.Config.AnimalSenses)
+local Turn = require(script.Parent.Turn)
 local Types = require(script.Parent.Types)
 
 type View = Types.View
 
 local Gait = {}
 local tau = math.pi * 2
+local look = AnimalSenses.Look
 
 function Gait.Ease(view: View, name: string, target: number, rate: number, dt: number): number
 	local params = view.Params
@@ -39,14 +43,13 @@ function Gait.Set(view: View, name: string, rotation: CFrame)
 	end
 end
 
-function Gait.Look(view: View, name: string, yawLimit: number, pitchLimit: number): (number, number)
-	local look = view.Look
-	local index = view.Rig.Index[name]
-	if not look or not index then
+local function aim(view: View, index: number, yawLimit: number, pitchLimit: number): (number, number)
+	local point: Vector3? = view.Extra.Gaze or view.Look
+	if not point then
 		return 0, 0
 	end
 	local joint = view.Root * view.Rig.Joints[index]
-	local offset = view.Root:VectorToObjectSpace(look - joint)
+	local offset = view.Root:VectorToObjectSpace(point - joint)
 	local flat = math.sqrt(offset.X * offset.X + offset.Z * offset.Z)
 	if flat < 0.2 then
 		return 0, 0
@@ -54,6 +57,22 @@ function Gait.Look(view: View, name: string, yawLimit: number, pitchLimit: numbe
 	local yaw = math.atan2(-offset.X, -offset.Z)
 	local pitch = math.atan2(offset.Y, flat)
 	return math.clamp(yaw, -yawLimit, yawLimit), math.clamp(pitch, -pitchLimit, pitchLimit)
+end
+
+function Gait.Look(view: View, name: string, yawLimit: number, pitchLimit: number): (number, number)
+	local index = view.Rig.Index[name]
+	if not index then
+		return 0, 0
+	end
+	local yaw, pitch = aim(view, index, yawLimit, pitchLimit)
+	local turns: { [string]: { Turn.Axis } } = view.Extra.Turns or {}
+	view.Extra.Turns = turns
+	local pair = turns[name] or { Turn.New(), Turn.New() }
+	turns[name] = pair
+	local dt: number = view.Extra.PoseDt or 0
+	local yawAxis, pitchAxis = pair[1], pair[2]
+	local omega = Turn.Omega(yawAxis, yaw, look.Saccade, look.Quick, look.Smooth)
+	return Turn.Step(yawAxis, yaw, omega, look.Speed, dt), Turn.Step(pitchAxis, pitch, omega, look.Speed, dt)
 end
 
 function Gait.Clear(view: View)

@@ -25,6 +25,19 @@ RIM = (205, 208, 212)
 RED = (196, 38, 34)
 LENS = (250, 244, 214)
 WHITE = (255, 255, 255)
+DENT_GRIDS = {
+    "Hood": (0.85, (0, 2)),
+    "Trunk": (0.85, (0, 2)),
+    "Roof": (1.1, (0, 2)),
+    "BumperF": (0.9, (0,)),
+    "BumperR": (0.9, (0,)),
+    "Door": (0.9, (1, 2)),
+    "Gate": (0.9, (0, 1)),
+    "Tailgate": (0.9, (0, 1)),
+    "Body": (1.1, (0, 1, 2)),
+    "Hull": (1.1, (0, 1, 2)),
+}
+RIGID_KINDS = {"Tank", "Bicycle", "Scooter", "Wheelchair"}
 
 
 class Mesh:
@@ -145,7 +158,59 @@ def _bake(obj, colors, size):
         mesh.attributes.remove(mesh.attributes["group"])
 
 
-def build_mesh(spec, collection, scratch, size):
+def dent_grid(name):
+    kind, _, part = name.partition("_")
+    if not part or kind in RIGID_KINDS or kind.endswith("Lod") or part.endswith(("Frame", "Glass")):
+        return None
+    if part in DENT_GRIDS:
+        return DENT_GRIDS[part]
+    for prefix in ("Door", "Gate"):
+        if part.startswith(prefix):
+            return DENT_GRIDS[prefix]
+    return None
+
+
+def densify(bm, step, axes):
+    for axis in axes:
+        values = [vert.co[axis] for vert in bm.verts]
+        low, high = min(values) + 0.6 * step, max(values) - 0.6 * step
+        normal = Vector((0, 0, 0))
+        normal[axis] = 1
+        index = math.ceil(low / step - 0.5)
+        while (index + 0.5) * step < high:
+            point = Vector((0, 0, 0))
+            point[axis] = (index + 0.5) * step
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            bmesh.ops.bisect_plane(bm, geom=geom, dist=0.06, plane_co=point, plane_no=normal)
+            index += 1
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+
+
+def unsliver(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    points = [vert.co for vert in bm.verts]
+    low = Vector([min(point[axis] for point in points) for axis in range(3)])
+    high = Vector([max(point[axis] for point in points) for axis in range(3)])
+    size = (high - low).length
+    for _ in range(4):
+        bm.normal_update()
+        edges = set()
+        for face in bm.faces:
+            edge = max(face.edges, key=lambda item: item.calc_length())
+            longest = edge.calc_length()
+            if longest > size * 0.25 and 2 * face.calc_area() / longest < size * 0.004 and len(edge.link_faces) == 2:
+                first, second = edge.link_faces
+                if first.normal.dot(second.normal) > 0.999:
+                    edges.add(edge)
+        if not edges:
+            break
+        bmesh.ops.rotate_edges(bm, edges=list(edges), use_ccw=False)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def build_mesh(spec, collection, scratch, size, dense=False):
     parts = []
     colors = []
     for index, (color, pieces) in enumerate(spec.groups):
@@ -168,12 +233,17 @@ def build_mesh(spec, collection, scratch, size):
         data = obj.data
         bpy.data.objects.remove(obj)
         bpy.data.meshes.remove(data)
+    grid = dense and dent_grid(spec.name)
+    if grid:
+        densify(merged, *grid)
     mesh = bpy.data.meshes.new(spec.name)
     merged.to_mesh(mesh)
     merged.free()
     obj = bpy.data.objects.new(spec.name, mesh)
     collection.objects.link(obj)
     propkit._clean(obj, spec.sharp)
+    if grid:
+        unsliver(obj)
     _bake(obj, colors, size)
     obj.data.transform(TO_BLENDER)
     obj.data.update()
@@ -185,7 +255,7 @@ def build_mesh(spec, collection, scratch, size):
 
 
 def build(vehicle, collection, scratch, size):
-    return [build_mesh(spec, collection, scratch, size) for spec in vehicle.meshes]
+    return [build_mesh(spec, collection, scratch, size, True) for spec in vehicle.meshes]
 
 
 def roblox_bounds(obj):

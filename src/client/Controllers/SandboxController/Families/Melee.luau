@@ -92,7 +92,11 @@ local function place(context: Types.Context, tool: Tools.Tool, t: number)
 	state.Next[3] = base + direction * reach
 	local traffic = context.Controllers.TrafficController
 	if traffic then
-		traffic:Strike(base, direction, reach, tool.Damage)
+		local spot, rider = traffic:Strike(base, direction, reach, tool.Damage)
+		if spot and rider then
+			Strike.Sound(context, hitSound(tool), spot, 0.7 + 0.05 * tool.Weight, 1)
+			Strike.Confirm(context, tool, nil, true, state.Charge)
+		end
 	end
 	local seen: { [any]: boolean } = state.Seen
 	local point = if state.Bodies < Combat.Bodies(tool)

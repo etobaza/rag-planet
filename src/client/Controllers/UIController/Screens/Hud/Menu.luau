@@ -74,6 +74,11 @@ function Menu.Grid(state: State.State, badges: { [string]: () -> string? }, layo
 					end
 					else nil,
 				Badge = badges[screen],
+				Promo = if screen == "Shop"
+					then function()
+						return context.Modal() == nil and not state.Clean()
+					end
+					else nil,
 				Activated = function()
 					state.Ui:Toggle(screen)
 				end,

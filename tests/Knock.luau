@@ -198,6 +198,12 @@ for x = -40, 40, 5 do
 			if not hit or not swept or not shot then
 				fail(`{field.Names[index]} in cell {x}/{z} cannot be struck at its own centre`)
 			end
+			local refused = Knock.Ray(field, cx, field.Tall[index] + 20, cz, 0, -60, 0, function(_, other)
+				return other ~= shot
+			end)
+			if refused == shot then
+				fail(`cell {x}/{z} reports a prop the ray was told to skip`)
+			end
 		end
 		local missed = true
 		Knock.Circle(field, size * 3, size * 3, 4, function()

@@ -44,13 +44,13 @@ end
 
 function Balloons.Hit(
 	context: Context,
-	player: Player,
+	player: Player?,
 	tool: Types.Tool,
 	part: BasePart,
 	point: Vector3,
 	_direction: Vector3
 )
-	if not Query.Timer(context, player, "Balloon", tool.Cooldown * 0.7) then
+	if player and not Query.Timer(context, player, "Balloon", tool.Cooldown * 0.7) then
 		return
 	end
 	local model = context.Services.NpcService:Find(part)
@@ -131,7 +131,7 @@ function Balloons.Hit(
 		if on >= config.Limp then
 			context.Services.NpcService:Ragdoll(model)
 		end
-		if on == config.Limp then
+		if player and on == config.Limp then
 			context.Services.ProgressService:Stunt(player, "BalloonLift", 1)
 		end
 	end

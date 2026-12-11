@@ -51,12 +51,11 @@ function Lab.Click(state: State): boolean
 	params.FilterDescendantsInstances = if character then { character, state.Folder } else { state.Folder }
 	local hit = workspace:Raycast(origin, direction * Config.Lab.Reach, params)
 	if not hit then
-		Out.Sound(state, "UI", "Error", nil)
+		Out.Sound(state, "UI", "Toast", nil)
 		return true
 	end
 	if mode == modes.Barrel and not Site.Inside(hit.Position, 40) then
 		Out.Notice(state, "Barrels stay in the park")
-		Out.Sound(state, "UI", "Error", nil)
 		return true
 	end
 	state.LabAt = state.Now

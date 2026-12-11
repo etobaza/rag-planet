@@ -29,6 +29,7 @@ export type View = {
 	Rest: CFrame?,
 	Frame: CFrame,
 	Empty: boolean,
+	Charred: boolean,
 	Smooth: boolean,
 	Loose: boolean,
 	Every: number,
@@ -66,6 +67,7 @@ export type State = {
 	Rise: number,
 	Clones: number,
 	Detail: number,
+	Heads: { [number]: Vector3 },
 }
 
 local Show = {}
@@ -74,6 +76,7 @@ local road = Planet.RenderHeight - 0.15 * s
 local hidden = CFrame.new(0, -3000, 0)
 local kinds = Config.Kinds
 local gravity = 130
+local charcoal = Color3.fromRGB(38, 36, 34)
 
 function Show.New(parent: Instance): State
 	local root = Instance.new("Folder")
@@ -106,6 +109,7 @@ function Show.New(parent: Instance): State
 		Rise = 0,
 		Clones = 0,
 		Detail = 0,
+		Heads = {},
 	}
 end
 
@@ -144,6 +148,7 @@ local function forge(state: State, kind: number)
 			state.Rigs[kind] = stock
 		end
 		table.insert(stock, made)
+		state.Heads[kind] = made.Head
 		state.Made += 1
 	end)
 end
@@ -296,6 +301,7 @@ function Show.Bind(state: State, agent: Fleet.Agent, instant: boolean): View?
 		Rest = nil,
 		Frame = Show.Pose(agent),
 		Empty = false,
+		Charred = false,
 		Smooth = false,
 		Loose = false,
 		Every = 0,
@@ -370,6 +376,9 @@ function Show.Release(state: State, view: View)
 	end
 	local proto = state.Protos[view.Key]
 	if proto and proto.Part.Name == view.Far.Name then
+		if view.Charred then
+			view.Far.Color = proto.Part.Color
+		end
 		table.insert(stock, view.Far)
 	else
 		view.Far:Destroy()
@@ -494,7 +503,11 @@ local function dress(state: State, view: View): boolean
 	if not held then
 		return false
 	end
-	Rigs.Paint(held, agent.Paint)
+	if view.Charred then
+		Rigs.Char(held, charcoal)
+	else
+		Rigs.Paint(held, agent.Paint)
+	end
 	Rigs.Vacate(held, view.Empty)
 	view.Rig = held
 	state.Detail += 1
@@ -532,29 +545,76 @@ local function pierce(
 	return if low <= high then low else nil
 end
 
-function Show.Trace(state: State, origin: Vector3, direction: Vector3, reach: number): (View?, boolean)
+local function bounds(view: View): (CFrame, Vector3)
+	local held = view.Rig
+	if held then
+		return view.Frame * held.Lift, held.Shell.Size / 2
+	end
+	return view.Frame * view.Offset, view.Far.Size / 2
+end
+
+local function touch(state: State, view: View, origin: Vector3, direction: Vector3, reach: number): number?
+	local frame, half = bounds(view)
+	local at = pierce(frame, half, origin, direction, reach)
+	local kind = view.Agent.Kind
+	local head = state.Heads[kind]
+	if not kinds[kind].Rider or not head then
+		return at
+	end
+	local body = pierce(view.Frame * CFrame.new(head - riderSlump), riderHalf, origin, direction, reach)
+	return if body and at then math.min(body, at) else body or at
+end
+
+local function driven(state: State, view: View, origin: Vector3, direction: Vector3, reach: number): boolean
+	local kind = view.Agent.Kind
+	local seat = state.Heads[kind]
+	if kinds[kind].Rider then
+		return true
+	elseif not seat then
+		return false
+	end
+	local head = view.Frame * seat
+	local near = origin + direction * math.clamp((head - origin):Dot(direction), 0, reach)
+	return (near - head).Magnitude < Config.Ram.Head
+end
+
+function Show.Struck(view: View): boolean
+	return view.Loose or view.Flight ~= nil or view.Rest ~= nil or view.Goal ~= 0
+end
+
+function Show.Trace(
+	state: State,
+	origin: Vector3,
+	direction: Vector3,
+	reach: number
+): (View?, boolean, number)
 	local best: View? = nil
-	local crew = false
+	local limit = reach
 	for _, view in state.Views do
-		local held = view.Rig
-		if not held or view.Loose or view.Flight or view.Rest or view.Goal ~= 0 then
+		local offset = view.Frame.Position - origin
+		local along = offset:Dot(direction)
+		if
+			along < -Config.Ram.Girth
+			or along > limit + Config.Ram.Girth
+			or (offset - direction * along).Magnitude > Config.Ram.Girth
+			or Show.Struck(view)
+		then
 			continue
 		end
-		local rider = kinds[held.Kind].Rider
-		local at = pierce(view.Frame * held.Lift, held.Shell.Size / 2, origin, direction, reach)
-		if rider then
-			local seat = view.Frame * CFrame.new(held.Head - riderSlump)
-			local body = pierce(seat, riderHalf, origin, direction, reach)
-			at = if body and at then math.min(body, at) else body or at
-		end
+		local at = touch(state, view, origin, direction, limit)
 		if at then
-			local head = view.Frame * held.Head
-			local near = origin + direction * math.clamp((head - origin):Dot(direction), 0, reach)
-			best, reach = view, at
-			crew = rider or (near - head).Magnitude < Config.Ram.Head
+			best, limit = view, at
 		end
 	end
-	return best, crew
+	return best, best ~= nil and driven(state, best, origin, direction, reach), limit
+end
+
+function Show.Char(view: View)
+	view.Charred = true
+	view.Far.Color = charcoal
+	if view.Rig then
+		Rigs.Char(view.Rig, charcoal)
+	end
 end
 
 function Show.Vacate(view: View)

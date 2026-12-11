@@ -256,10 +256,10 @@ local function fire(player: Player, id: number, origin: Vector3, direction: Vect
 	end
 	local power = math.clamp(charge, 0, 1)
 	acted(player)
-	CombatService.Fired:Fire(player, tool, origin)
+	CombatService.Fired:Fire(player, tool, origin, direction.Unit)
 	local street = context.Services.StreetPropService
-	if street and tool.Family == "Gun" then
-		street:Shot(origin, direction.Unit, tool.Range, tool.Damage)
+	if street and (tool.Family == "Gun" or tool.Family == "Melee") then
+		street:Shot(player, origin, direction.Unit, tool)
 	end
 	local custom = handlers[tool.Family]
 	if custom and custom.Fire then
@@ -474,6 +474,10 @@ function CombatService.Register(_self: any, family: string, handler: any)
 	handlers[family] = handler
 end
 
+function CombatService.Intercept(_self: any, player: Player, point: Vector3): boolean
+	return Projectiles.Intercept(context, player, point)
+end
+
 function CombatService.Fighter(_self: any, player: Player): Fighter?
 	return fighters[player]
 end
@@ -552,5 +556,9 @@ end
 
 CombatService.Hits = Hits
 CombatService.Projectiles = Projectiles
+CombatService.Charges = require(script.Charges)
+CombatService.Shots = require(script.Shots)
+CombatService.Throw = require(script.Families.Throw)
+CombatService.Explosive = require(script.Families.Explosive)
 
 return CombatService

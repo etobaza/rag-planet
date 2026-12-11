@@ -7,6 +7,7 @@ local Packets = require(ReplicatedStorage.Packets)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Fleet = require(ReplicatedStorage.Traffic.Fleet)
 local Slots = require(ReplicatedStorage.Traffic.Slots)
+local Blasts = require(script.Parent.Parent.FlightController.Blasts)
 local Downed = require(script.Parent.Parent.FlightController.Downed)
 local Solids = require(script.Parent.Parent.FlightController.Solids)
 local Host = require(script.Parent.Host)
@@ -132,7 +133,11 @@ local function nearest(state: State, at: Vector3): (CFrame?, Vector3?, number)
 			if not Slots.Car(name) or Downed.Has(cx, cz, index) then
 				continue
 			end
-			local frame = Slots.Frame(Solids.Anchor(found.Origin, name, found.Spots, index * 5 - 4))
+			local spot = index * 5 - 4
+			if Blasts.Hit(cx * cell + found.Spots[spot], cz * cell + found.Spots[spot + 2]) then
+				continue
+			end
+			local frame = Slots.Frame(Solids.Anchor(found.Origin, name, found.Spots, spot))
 			local far = (frame.Position - at).Magnitude
 			if far < gap then
 				best, slot, gap = frame, Vector3.new(cx, cz, index), far
@@ -140,6 +145,14 @@ local function nearest(state: State, at: Vector3): (CFrame?, Vector3?, number)
 		end
 	end
 	return best, slot, gap
+end
+
+function Take.Hide(state: State)
+	if state.Prompt.Enabled then
+		state.Prompt.Enabled = false
+		state.Holder.CFrame = parked
+	end
+	state.Agent, state.Cell = nil, nil
 end
 
 function Take.Aim(
@@ -155,27 +168,24 @@ function Take.Aim(
 	local busy = vehicle and (vehicle:IsDriving() or vehicle:IsRiding())
 	local prompt = state.Prompt
 	if not hero or not afoot or busy or state.Busy then
-		if prompt.Enabled then
-			prompt.Enabled = false
-			state.Holder.CFrame = parked
-		end
-		state.Agent, state.Cell = nil, nil
+		Take.Hide(state)
 		return
 	end
 	local at = hero.Position
-	local target: Fleet.Agent? = nil
+	local target: Show.View? = nil
 	local reach = Config.Take.Reach / s
 	Fleet.Near(host.Fleet, at.X / s, at.Z / s, reach, function(agent, gap)
-		if agent.Mood < Fleet.Wreck and agent.V < 3 and gap < reach then
-			target, reach = agent, gap
+		local view = show.Views[agent]
+		if view and agent.Mood < Fleet.Wreck and agent.V < 3 and gap < reach and not Show.Struck(view) then
+			target, reach = view, gap
 		end
 	end)
 	local frame, slot, gap = nearest(state, at)
 	local chosen = target
 	if chosen and (not frame or reach * s <= gap) then
-		state.Agent, state.Cell = chosen, nil
-		prompt.ActionText, prompt.ObjectText = "Take", kinds[chosen.Kind].Name
-		state.Holder.CFrame = Show.Pose(chosen) * CFrame.new(0, 4, 0)
+		state.Agent, state.Cell = chosen.Agent, nil
+		prompt.ActionText, prompt.ObjectText = "Take", kinds[chosen.Agent.Kind].Name
+		state.Holder.CFrame = chosen.Frame * CFrame.new(0, 4, 0)
 	elseif frame and slot then
 		state.Agent, state.Cell = nil, slot
 		prompt.ActionText, prompt.ObjectText = "Drive", "Parked car"

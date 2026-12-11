@@ -1,10 +1,8 @@
 --!strict
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-
-local function limp(humanoid: Humanoid): boolean
-	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
-end
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 
 export type Hooks = {
 	Sound: (category: string, key: string, at: Vector3?, volume: number?) -> (),
@@ -158,7 +156,7 @@ local function step(state: State, dt: number)
 	state.Depth = if rising
 		then math.max(state.Depth - change, target)
 		else math.min(state.Depth + change, target)
-	if not limp(humanoid) then
+	if not Ragdoll.Limp(humanoid) then
 		apply(state, humanoid, jump(state, feel, now))
 		if feel and feel.Grip and feel.Release then
 			steer(state, humanoid, feel.Grip, feel.Release, dt)
@@ -171,7 +169,7 @@ local function step(state: State, dt: number)
 	local seated = humanoid.Sit or humanoid.SeatPart ~= nil
 	local character = state.Character
 	local ragdolled = character ~= nil and character:GetAttribute("Ragdoll") == true
-	if root and wind.Magnitude > 0 and not limp(humanoid) and not seated and not ragdolled then
+	if root and wind.Magnitude > 0 and not Ragdoll.Limp(humanoid) and not seated and not ragdolled then
 		local speed = wind.Magnitude
 		local along = root.AssemblyLinearVelocity:Dot(wind / speed)
 		if along < speed then
@@ -263,7 +261,7 @@ function Footing.Steps(state: State, dt: number): boolean
 	end
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	if limp(humanoid) or humanoid.FloorMaterial == Enum.Material.Air or speed < 1 then
+	if Ragdoll.Limp(humanoid) or humanoid.FloorMaterial == Enum.Material.Air or speed < 1 then
 		return true
 	end
 	state.Stride += speed * dt

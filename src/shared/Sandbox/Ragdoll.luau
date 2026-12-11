@@ -382,8 +382,14 @@ function Ragdoll.Weaken(rig: Rig, partName: string, level: number)
 	end
 end
 
+local limpStates: { [Enum.HumanoidStateType]: boolean } = {
+	[Enum.HumanoidStateType.Physics] = true,
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.Ragdoll] = true,
+}
+
 function Ragdoll.Limp(humanoid: Humanoid): boolean
-	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
+	return humanoid.PlatformStand or limpStates[humanoid:GetState()] == true
 end
 
 local function loosenBranch(rig: Rig, folder: Folder, part: BasePart, scale: number)

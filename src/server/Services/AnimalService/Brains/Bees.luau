@@ -30,8 +30,12 @@ local function sting(context: Context, animal: Animal)
 end
 
 local function nearest(context: Context, animal: Animal): Vector3?
+	local data = animal.Data
+	if context.Now < (data.Calm or 0) then
+		return nil
+	end
 	local best: Vector3? = nil
-	local gap = 40
+	local gap = if context.Now < (data.Stir or 0) then 60 else 40
 	for _, prey in context.Prey do
 		local distance = (prey.Position - animal.Position).Magnitude
 		if distance < gap and Act.Inside(animal.Pen, prey.Position, 10) then
@@ -72,7 +76,7 @@ function Bees.Think(context: Context, animal: Animal, dt: number)
 		Act.Go(animal, home + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 8, animal.Spec.Patrol, dt)
 		Act.Height(animal, animal.Pen.Floor + n.Height + math.sin(context.Now * 2) * 1.5, dt, 6)
 	end
-	if Act.Every(context, animal, n.Every, n.Every) then
+	if Act.Every(context, animal, n.Every, n.Every) and context.Now >= (data.Calm or 0) then
 		sting(context, animal)
 	end
 end

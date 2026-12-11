@@ -9,12 +9,18 @@ local Haunts = require(script.Parent.Haunts)
 local Hazards = require(script.Parent.Hazards)
 local Memory = require(script.Parent.Memory)
 local Move = require(script.Parent.Move)
+local Recall = require(script.Parent.Recall)
+local Senses = require(script.Parent.Senses)
 local Speech = require(script.Parent.Speech)
 local Types = require(script.Parent.Types)
 
 type Npc = Types.Npc
 type World = Types.World
 type Viewer = Types.Viewer
+
+local tune = NpcConfig.Minds
+local scaryKinds = { Blast = true, Kill = true, Whiz = true, Shot = true, Crash = true }
+local idleKinds = { Help = true, Car = true, Weapon = true, Siren = true, Thud = true }
 
 local Brain = {}
 local random = Random.new()
@@ -440,7 +446,9 @@ local function greet(world: World, npc: Npc, viewer: Viewer, distance: number, n
 		Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
 		return false
 	end
-	local chance = 0.2 + 0.2 * npc.Traits.Chatty + (if Memory.Warm(npc, viewer.Player) then 0.25 else 0)
+	local mood = Recall.Mood(entry, now, tune)
+	local warm = friend or mood == "Warm" or mood == "Friend"
+	local chance = 0.2 + 0.2 * npc.Traits.Chatty + (if warm or mood == "Regular" then 0.25 else 0)
 	entry.Greeted = now
 	if random:NextNumber() > chance and not friend then
 		return false
@@ -449,24 +457,85 @@ local function greet(world: World, npc: Npc, viewer: Viewer, distance: number, n
 	Move.Face(npc, viewer.Position)
 	Brain.Enter(world, npc, "Wave", "Idle", now, NpcConfig.WaveSeconds, "Wave")
 	look(world, npc, viewer.Player.UserId)
-	if friend or Memory.Warm(npc, viewer.Player) then
-		Speech.Say(world, npc, "GreetWarm", now, true, nil, Lines.Icon.Heart)
+	if warm then
+		local named = #entry.Episodes > 0 and random:NextNumber() < 0.6
+		Speech.Say(world, npc, if named then "GreetName" else "GreetWarm", now, true, nil, Lines.Icon.Heart)
+	elseif mood == "Regular" then
+		Speech.Say(world, npc, "Regular", now, true)
 	else
 		Speech.Say(world, npc, "Greet", now, true)
 	end
 	return true
 end
 
-local function wary(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
-	if not viewer or not Memory.Wary(npc, viewer.Player) then
+local function report(
+	world: World,
+	npc: Npc,
+	viewer: Viewer,
+	entry: Types.Memory,
+	distance: number,
+	now: number
+): boolean
+	if not npc.Bystander or now - npc.Phoned < tune.CallGap or entry.Called >= entry.Seen then
 		return false
 	end
-	local keep = if viewer.Blade or viewer.Armed then NpcConfig.WaryKeep else NpcConfig.WaryShuffle
+	if distance < 8 or distance > NpcConfig.WitnessRange then
+		return false
+	end
+	local deed = tune.Deeds[entry.Doing]
+	local fresh = deed ~= nil and deed.Score <= -1 and now - entry.Seen < tune.WitnessFor
+	if not fresh and Recall.Standing(entry) > tune.CallStanding then
+		return false
+	end
+	npc.Phoned, entry.Called = now, now
+	Move.Stop(npc)
+	Move.Face(npc, viewer.Position)
+	Brain.Enter(world, npc, "Film", "Idle", now, 3, "HoldItem")
+	look(world, npc, viewer.Player.UserId)
+	Speech.Say(world, npc, "Phone", now, true, nil, Lines.Icon.Phone)
+	local law = world.Services.LawService
+	if law and law.Report then
+		law:Report(viewer.Player, viewer.Position, "Witness")
+	end
+	return true
+end
+
+local function wary(world: World, npc: Npc, viewer: Viewer?, distance: number, now: number): boolean
+	local entry = viewer and npc.Memory[viewer.Player.UserId]
+	if not viewer or not entry then
+		return false
+	end
+	local mood = Recall.Mood(entry, now, tune)
+	local reach = NpcConfig.WaryKeep * 1.5
+	local dreaded = viewer.Tool ~= nil and viewer.Tool.Key == entry.Feared
+	local panicking = npc.State == "Panic"
+	if (mood == "Afraid" or dreaded) and distance < reach and not panicking then
+		look(world, npc, viewer.Player.UserId)
+		Speech.Say(world, npc, if dreaded then "FearTool" else "Resent", now)
+		Brain.Scare(world, npc, viewer.Position, 45, now)
+		return Brain.In(npc, "Panic")
+	end
+	if report(world, npc, viewer, entry, distance, now) then
+		return true
+	end
+	if mood ~= "Grudge" and mood ~= "Wary" then
+		return false
+	end
+	local keep = if viewer.Blade
+			or viewer.Armed
+			or mood == "Grudge"
+		then NpcConfig.WaryKeep
+		else NpcConfig.WaryShuffle
 	if distance >= keep then
 		return false
 	end
 	if npc.State ~= "Shuffle" then
-		Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
+		look(world, npc, viewer.Player.UserId)
+		if mood == "Grudge" then
+			Speech.Say(world, npc, "Resent", now, false)
+		else
+			Speech.Say(world, npc, "GreetWary", now, false, nil, Lines.Icon.Eyebrow)
+		end
 	end
 	npc.Home = Move.Away(npc, npc.Rig.Root.Position, viewer.Position, keep + 4)
 	Brain.Enter(world, npc, "Shuffle", "Alert", now, 3, nil)
@@ -521,21 +590,27 @@ local function stimuli(world: World, npc: Npc, now: number): boolean
 	if not npc.Bystander then
 		return false
 	end
-	local at = npc.Rig.Root.Position
+	local root = npc.Rig.Root
+	local at = root.Position
 	for _, event in world.Stimuli do
-		local ready = event.At + npc.Delay <= now and now - event.At < NpcConfig.StimulusLife
+		local ready = (event.At + npc.Delay <= now or event.At <= npc.Heard)
+			and now - event.At < NpcConfig.StimulusLife
 		if ready and event.At > npc.Reacting then
-			local distance = (event.Position - at).Magnitude
-			if distance <= event.Radius then
+			local offset = event.Position - at
+			local distance = offset.Magnitude
+			local witness = distance <= event.Radius
+			if witness or Senses.Heard(distance, event.Loud, tune) then
 				npc.Reacting = event.At
-				if event.By and (event.Kind == "Hurt" or event.Kind == "Kill") and event.Victim ~= npc then
-					Memory.Saw(npc, event.By, false, now)
-				elseif event.By and event.Kind == "Help" then
-					Memory.Saw(npc, event.By, true, now)
+				local by = event.By
+				local deed = event.Deed
+				local seen = witness and Senses.Sees(distance, offset:Dot(root.CFrame.LookVector), tune)
+				if by and deed and seen and event.Victim ~= npc then
+					local pal = event.Victim ~= nil and event.Victim == npc.Partner
+					Memory.Witness(npc, by, deed, if pal then tune.Pal else tune.Witness, now)
 				end
-				local scary = event.Kind == "Blast" or event.Kind == "Kill" or event.Kind == "Whiz"
+				local scary = scaryKinds[event.Kind] == true
 				local brave = npc.Traits.Courage >= 0.55
-				if scary and (not brave or distance < 20) then
+				if scary and (witness or distance < 40) and (not brave or distance < 20) then
 					Speech.Say(world, npc, if event.Kind == "Kill" then "Witness" else "Startle", now, true)
 					Brain.Scare(world, npc, event.Position, if event.Kind == "Blast" then 70 else 45, now)
 					return true
@@ -558,7 +633,7 @@ local function stimuli(world: World, npc: Npc, now: number): boolean
 				Move.Stop(npc)
 				Move.Face(npc, event.Position)
 				local curious = npc.Traits.Chatty >= 0.5 and distance > NpcConfig.InvestigateStop
-				if curious and event.Kind ~= "Help" then
+				if curious and not idleKinds[event.Kind] then
 					npc.Home = event.Position + (at - event.Position).Unit * NpcConfig.InvestigateStop
 					Brain.Enter(world, npc, "Investigate", "Wander", now, NpcConfig.InvestigateSeconds, nil)
 					Speech.Say(world, npc, "Investigate", now)
@@ -747,7 +822,16 @@ local function holding(world: World, npc: Npc, now: number): boolean
 	if now < npc.Until and (state == "Hold" or state == "Dazed" or state == "Hop" or state == "Stumble") then
 		return true
 	end
-	if now < npc.Until and (state == "Kneel" or state == "HandsUp" or state == "Look" or state == "Wave") then
+	if
+		now < npc.Until
+		and (
+			state == "Kneel"
+			or state == "HandsUp"
+			or state == "Look"
+			or state == "Wave"
+			or state == "Startled"
+		)
+	then
 		return true
 	end
 	if now < npc.Until and (state == "Doubled" or state == "Gag" or state == "Shiver" or state == "Film") then
@@ -826,6 +910,7 @@ function Brain.Think(world: World, npc: Npc, now: number): boolean
 		or npc.State == "Dazed"
 		or npc.State == "Hop"
 		or npc.State == "Stumble"
+		or npc.State == "Startled"
 	if reacting and now < npc.Until then
 		return false
 	end

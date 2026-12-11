@@ -124,6 +124,31 @@ local function through(
 	return finish, true
 end
 
+local function cars(
+	context: Types.Context,
+	tool: Tools.Tool,
+	muzzle: Vector3,
+	ray: Vector3,
+	finish: Vector3
+): (Vector3, boolean)
+	local traffic = context.Controllers.TrafficController
+	if not traffic then
+		return finish, false
+	end
+	local point, driver = traffic:Strike(muzzle, ray, (finish - muzzle).Magnitude, tool.Damage)
+	if not point then
+		return finish, false
+	end
+	local depth = (point - muzzle).Magnitude
+	for index = #bodies, 1, -1 do
+		if (bodies[index].Point - muzzle).Magnitude > depth then
+			table.remove(bodies, index)
+		end
+	end
+	Strike.Effect(context, if driver then Wire.Goo else Wire.Spark, point, -ray, 4)
+	return point, driver
+end
+
 local function shoot(context: Types.Context, tool: Tools.Tool)
 	local root = Strike.Root(context)
 	if not root then
@@ -159,12 +184,11 @@ local function shoot(context: Types.Context, tool: Tools.Tool)
 		params.FilterDescendantsInstances = base
 		local finish, used = trace(tool, muzzle, ray, math.max(budget, 2))
 		budget -= used
-		local traffic = context.Controllers.TrafficController
-		if traffic then
-			traffic:Strike(muzzle, ray, (finish - muzzle).Magnitude, tool.Damage)
-		end
+		local driver = false
+		finish, driver = cars(context, tool, muzzle, ray, finish)
 		local passed, struck = through(context, tool, muzzle, ray, finish)
 		finish = passed
+		struck = struck or driver
 		if struck and not confirmed then
 			confirmed = true
 			Strike.Confirm(context, tool, nil, false, 0)
@@ -254,8 +278,8 @@ function Gun.Use(context: Types.Context, tool: Tools.Tool, down: boolean)
 	end
 end
 
-function Gun.Alt(_context: Types.Context, tool: Tools.Tool, down: boolean)
-	sight.Aiming = down and tool.Zoom >= 3
+function Gun.Alt(_context: Types.Context, _tool: Tools.Tool, down: boolean)
+	sight.Aiming = down
 end
 
 function Gun.Step(context: Types.Context, tool: Tools.Tool, dt: number)

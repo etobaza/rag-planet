@@ -4,8 +4,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local Packets = require(ReplicatedStorage.Packets)
+local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Site = require(ReplicatedStorage.Sandbox.Site)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
+local CityCast = require(script.Parent.Parent.Parent.Utils.CityCast)
 local Crash = require(script.Parent.Crash)
 local Impacts = require(script.Parent.Impacts)
 local Types = require(script.Parent.Types)
@@ -133,7 +135,12 @@ function Gun.Step(context: Context, dt: number)
 		ignore[1] = shell.Vehicle.Model
 		params.FilterDescendantsInstances = ignore
 		local result = workspace:Raycast(from, step, params)
-		if result then
+		local struck = CityCast.Step(context.Services, from, if result then result.Position - from else step)
+		if struck then
+			table.remove(shells, index)
+			detonate(context, shell, struck, nil)
+			continue
+		elseif result then
 			table.remove(shells, index)
 			detonate(context, shell, result.Position, result.Instance :: BasePart)
 			continue
@@ -148,6 +155,26 @@ function Gun.Step(context: Context, dt: number)
 			shell.Position = to
 		end
 	end
+end
+
+function Gun.Intercept(context: Context, player: Player, point: Vector3): boolean
+	for index, shell in shells do
+		if
+			shell.By == player
+			and CityCast.Near(
+				point,
+				shell.Position,
+				shell.Velocity,
+				Sandbox.Intercept[1],
+				Sandbox.Intercept[2]
+			)
+		then
+			table.remove(shells, index)
+			detonate(context, shell, point, nil)
+			return true
+		end
+	end
+	return false
 end
 
 function Gun.Horn(context: Context, vehicle: Vehicle)

@@ -41,6 +41,10 @@ export type Order = {
 	Seen: number,
 	Arrived: boolean,
 	Host: Host,
+	Pose: string?,
+	Face: Vector3?,
+	Cover: boolean,
+	Bank: Vector3?,
 }
 type Team = {
 	Members: { Npc },
@@ -716,7 +720,14 @@ local function idle(world: World, npc: Npc, law: Types.Law, at: Vector3, now: nu
 		local speed = if order.Stroll then NpcConfig.WalkSpeed * 1.25 else unit.Speed
 		go(npc, law, point, speed, now)
 		enter(world, npc, if order.Stroll then "Wander" else "Chase", now)
+	elseif order.Face then
+		law.Pace = nil
+		Move.Stop(npc)
+		enter(world, npc, "Guard", now)
+		Move.Face(npc, at + order.Face * 10)
+		Brain.Pose(world, npc, order.Pose)
 	else
+		Brain.Pose(world, npc, nil)
 		local kept = point or law.Home
 		local home = if kept and Move.Distance(at, kept) <= 30 then kept else at
 		law.Home = home
@@ -841,7 +852,11 @@ local function advance(
 	local seen = law.Sight
 	local team: Team? = law.Team
 	local role = law.Role
-	if order.Blind and not seen then
+	local bank = order.Bank
+	if bank then
+		local stand = Vector3.new(bank.X, at.Y, bank.Z)
+		return Move.Distance(at, stand) > 3 and go(npc, law, stand, unit.Speed, now), false
+	elseif order.Blind and not seen then
 		law.Post, law.Hide = nil, nil
 		local voice = Config.Voices[unit.Faction]
 		if voice then
@@ -940,7 +955,8 @@ local function think(world: World, npc: Npc, now: number)
 	local moving, quiet = advance(world, npc, law, goal, mode, ducked, now)
 	local gap = (goal - at).Magnitude
 	local ready = seen and gap <= unit.Range * 1.2 and not order.Hold and not ducked and usable(npc)
-	aim(world, npc, law, if ready then id else 0, now)
+	local cover = seen and order.Hold and order.Cover and usable(npc)
+	aim(world, npc, law, if ready or cover then id else 0, now)
 	world.Set(npc, "Look", if seen then id else 0)
 	if ready and gap <= unit.Range and now >= law.RestAt then
 		engage(world, npc, law, goal, quiet, now)
@@ -1102,6 +1118,16 @@ function Law.Extend(
 		local goal = if order.Target == player then order.Host.Where(player) else nil
 		if goal and Tactics.Between(npc.Rig.Root.Position, goal, point, tune.Sight.Near) then
 			law.Veil, law.VeilUntil = point, os.clock() + tune.Sight.Veil
+		end
+	end
+
+	function service.Rally(_self: any, model: Model, share: number)
+		local npc = byModel[model]
+		local law = npc and npc.Law
+		if law then
+			local unit: Config.Unit = law.Unit
+			law.Hp = math.max(law.Hp, unit.Hp * math.clamp(share, 0, 1))
+			law.Felt = law.Hp
 		end
 	end
 

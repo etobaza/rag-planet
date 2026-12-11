@@ -1,6 +1,8 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Crumple = require(ReplicatedStorage.Config.Crumple)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Drive = require(ReplicatedStorage.Sandbox.Drive)
 local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
@@ -143,13 +145,17 @@ function Build.Kits(library: Instance): { [string]: Kit }
 	local kits: { [string]: Kit } = {}
 	for kind, parts in found do
 		local row = Vehicles.Rows[kind]
-		local anchor = parts.Wheel
+		local hold = row.Anchor
 		local first = row.Wheels[1]
-		if not anchor or not first then
-			warn(`[VehicleService] {kind} meshes have no {kind}_Wheel anchor`)
+		local anchor = if hold then parts.Body else parts.Wheel
+		local center = if hold
+			then CFrame.new(hold[1], hold[2], hold[3])
+			elseif first then CFrame.new(first[1], row.Radius, first[2])
+			else nil
+		if not anchor or not center then
+			warn(`[VehicleService] {kind} meshes have no {kind}_Wheel or {kind}_Body anchor`)
 			continue
 		end
-		local center = CFrame.new(first[1], row.Radius, first[2])
 		local kit: Kit = {}
 		for name, item in parts do
 			kit[name] = { Template = item, Offset = center * anchor.CFrame:ToObjectSpace(item.CFrame) }
@@ -533,7 +539,7 @@ local function wheels(vehicle: Vehicle, origin: CFrame, gravity: number)
 	local chassis = vehicle.Chassis
 	local count = #row.Wheels
 	local stiffness = if row.Sag > 0 then row.Mass * gravity / (count * row.Sag) else 0
-	local damping = if stiffness > 0 then 0.55 * 2 * math.sqrt(stiffness * row.Mass / count) else 0
+	local damping = if stiffness > 0 then row.Feel.Damp * 2 * math.sqrt(stiffness * row.Mass / count) else 0
 	local radius = row.Radius
 	for index, spec in row.Wheels do
 		local center = Vector3.new(spec[1], radius, spec[2])
@@ -684,7 +690,7 @@ local function extras(vehicle: Vehicle, origin: CFrame)
 		align.Parent = chassis
 		guard(vehicle, origin)
 	end
-	if row.Tracked or row.Upright then
+	do
 		local center = attach(chassis, "Center", chassis.CFrame)
 		local turn = Instance.new("Torque")
 		turn.Name = "Turn"
@@ -692,7 +698,7 @@ local function extras(vehicle: Vehicle, origin: CFrame)
 		turn.RelativeTo = Enum.ActuatorRelativeTo.World
 		turn.Torque = Vector3.zero
 		turn.Parent = chassis
-		do
+		if row.Tracked or row.Upright or row.Hull then
 			local grip = Instance.new("VectorForce")
 			grip.Name = "Grip"
 			grip.Attachment0 = center
@@ -724,6 +730,7 @@ function Build.Create(
 	local model = Instance.new("Model")
 	model.Name = row.Name
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	CollectionService:AddTag(model, Crumple.Tag)
 	local chassis = chassisPart(row, origin, paint, model)
 	model.PrimaryPart = chassis
 	local physical: { BasePart } = { chassis }
@@ -766,6 +773,10 @@ function Build.Create(
 		Eased = 0,
 		Npcs = {},
 		Velocity = Vector3.zero,
+		Spin = Vector3.zero,
+		Twist = Vector3.zero,
+		Dents = {},
+		DentsDue = false,
 		Position = origin.Position,
 		Checked = origin.Position,
 		Moving = false,

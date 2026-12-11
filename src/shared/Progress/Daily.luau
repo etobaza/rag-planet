@@ -103,11 +103,6 @@ function Daily.HardBonus(day: number): boolean
 	return day % Progress.HardBonusEvery == 0
 end
 
-function Daily.CalendarReward(claimed: number): Progress.Reward
-	local calendar = Progress.Calendar
-	return calendar[claimed % #calendar + 1]
-end
-
 function Daily.GiftReady(seconds: number, index: number): boolean
 	local gift = Progress.Gifts[index]
 	return gift ~= nil and seconds >= gift.Minutes * 60

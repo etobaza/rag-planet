@@ -1,7 +1,11 @@
 --!strict
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
+local Crumple = require(ReplicatedStorage.Sandbox.Crumple)
+local Dented = require(ReplicatedStorage.Config.Crumple)
+local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Glide = require(ReplicatedStorage.Utils.Glide)
 local GlideRig = require(script.Parent.Parent.Parent.Parent.Utils.GlideRig)
@@ -287,6 +291,7 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 	local glass = Shape.Find(car, "FrontGlass") or Shape.Find(car, "Glass")
 	local glassAlpha = if glass then glass.Transparency else 1
 	core:SetAttribute("Axis", Vector3.new(0, 0, -1))
+	CollectionService:AddTag(car, Dented.Tag)
 	local group = Motion.Group(car, present(car, parts))
 	Motion.RollWheels(group)
 	local carRig = GlideRig.Group(group, false)
@@ -353,6 +358,7 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		end
 		phase = "Ready"
 		speed = 0
+		car:SetAttribute(Dented.Attribute, nil)
 		Sfx.Loop(context, core, "World", "Engine", false)
 		control.Enable(true)
 		prompts(true)
@@ -389,6 +395,19 @@ function CrashCar.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		phase = "Crashed"
 		settle(travel)
 		speed = 0
+		local frame = (car.PrimaryPart or core).CFrame
+		local depth, radius = Crumple.Crash(impact, Vehicles.Rows.Car.CrashSpeed, 1)
+		car:SetAttribute(
+			Dented.Attribute,
+			Crumple.Encode({
+				{
+					Point = frame:PointToObjectSpace(nose.WorldPosition),
+					Push = frame:VectorToObjectSpace(-nose.WorldCFrame.LookVector) * depth,
+					Radius = radius,
+					Kind = Crumple.Kinds.Crash,
+				},
+			})
+		)
 		Sfx.Loop(context, core, "World", "Engine", false)
 		local screen = screenMarker.WorldCFrame
 		if glass then

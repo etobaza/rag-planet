@@ -76,6 +76,7 @@ return table.freeze({
 	RecoveryRate = 3.2,
 	RebuildSeconds = 150,
 	MaxRuins = 128,
+	Demolition = table.freeze({ Power = 40, Works = 90, Touch = 0.45, Carve = 0.95, Rate = 10 }),
 	PhysicsStep = 1 / 30,
 	SnapshotStep = 0.1,
 	SurfaceScale = 3.4,

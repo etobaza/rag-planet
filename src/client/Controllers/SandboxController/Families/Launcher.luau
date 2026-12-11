@@ -42,7 +42,7 @@ local function fire(context: Types.Context, tool: Tools.Tool, draw: number)
 	params.FilterDescendantsInstances = if character then { character } else {}
 	local eye, aim = context.Aim()
 	local muzzle = context.Muzzle()
-	local direction = Strike.Aimed(params, tool.Range, muzzle, eye, aim)
+	local direction = Strike.Aimed(params, tool.Range, muzzle, eye, aim, context)
 	local speed = if tool.Key == "Rocket"
 		then tool.Speed * 0.65
 		elseif tool.Hold > 0 then tool.Speed * (0.35 + 0.65 * draw)
@@ -51,7 +51,17 @@ local function fire(context: Types.Context, tool: Tools.Tool, draw: number)
 	Strike.Act(context, "Shot")
 	local fx = Strike.Fx(context)
 	if fx then
-		fx:Projectile(tool.Key, muzzle, direction * speed)
+		local traffic = context.Controllers.TrafficController
+		fx:Projectile(
+			tool.Key,
+			muzzle,
+			direction * speed,
+			if tool.Key == "Rocket" and traffic
+				then function(from: Vector3, to: Vector3): Vector3?
+					return traffic:Intercept(from, to)
+				end
+				else nil
+		)
 		fx:Muzzle(muzzle, direction, tool.Key)
 	end
 	local feedback = context.Feedback
@@ -129,7 +139,7 @@ function Launcher.Alt(context: Types.Context, tool: Tools.Tool, down: boolean)
 		end
 		return
 	end
-	sight.Aiming = down and tool.Zoom >= 3
+	sight.Aiming = down
 end
 
 function Launcher.Step(context: Types.Context, tool: Tools.Tool, dt: number)

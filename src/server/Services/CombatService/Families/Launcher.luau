@@ -151,6 +151,7 @@ function Launcher.Fire(
 	local player = fighter.Player
 	Projectiles.Launch(context, player, tool, origin, velocity, {
 		Power = draw,
+		Solid = tool.Key == "Rocket",
 		Land = lander(fighter, tool),
 		Expire = if tool.Key == "Rocket"
 			then function(expiring: Types.Context, shot: Live)

@@ -95,6 +95,13 @@ local function shot(state: Context, position: Vector3, direction: Vector3, amoun
 	end
 end
 
+local function cue(state: Context, position: Vector3, _direction: Vector3, amount: number)
+	local key = Cues.Arms[amount]
+	if key then
+		state.Audio:Play(key, position)
+	end
+end
+
 local function shake(state: Context, position: Vector3, _direction: Vector3, amount: number)
 	local trauma, fov = GoreRules.Rumble((position - state.Eye).Magnitude, amount / 100)
 	if trauma > 0 then
@@ -234,6 +241,7 @@ handlers[Wire.Dig] = Impacts.Dig
 handlers[Wire.Wreckage] = Impacts.Wreckage
 handlers[Wire.Shot] = shot
 handlers[Wire.Shake] = shake
+handlers[Wire.Cue] = cue
 handlers[Wire.Reset] = function(state)
 	Marks.Clear(state)
 	Pools.Clear(state)
@@ -309,10 +317,16 @@ function FxController.Muzzle(_self: any, position: Vector3, direction: Vector3, 
 	end
 end
 
-function FxController.Projectile(_self: any, toolKey: string, origin: Vector3, velocity: Vector3)
+function FxController.Projectile(
+	_self: any,
+	toolKey: string,
+	origin: Vector3,
+	velocity: Vector3,
+	stop: ((from: Vector3, to: Vector3) -> Vector3?)?
+)
 	local state = context
 	if state then
-		Shots.Projectile(state, toolKey, origin, velocity, 0, Players.LocalPlayer.Character)
+		Shots.Projectile(state, toolKey, origin, velocity, 0, Players.LocalPlayer.Character, stop)
 	end
 end
 

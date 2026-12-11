@@ -11,14 +11,17 @@ local Packets = require(ReplicatedStorage.Packets)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Vide = require(ReplicatedStorage.Packages.Vide)
 local Theme = require(script.Parent.UIController.Theme)
+local Crumple = require(script.Crumple)
 local Driver = require(script.Driver)
+local Helm = require(script.Helm)
 local Pad = require(script.Pad)
 local Shake = require(script.Shake)
 local Views = require(script.Views)
 
 local VehicleController = { Name = "VehicleController" }
 
-local Cue = table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7 })
+local Cue =
+	table.freeze({ Shot = 1, Horn = 2, Bell = 3, Crash = 4, Wreck = 5, Knock = 6, Exit = 7, Deck = 8 })
 
 local pushWait = 0.6
 local registry: { [string]: any } = {}
@@ -39,6 +42,7 @@ local unmount: (() -> ())? = nil
 local inputs: InputContext? = nil
 local humanoidConnection: RBXScriptConnection? = nil
 local exitSpot: CFrame? = nil
+local exitOn: BasePart? = nil
 local exitAt = 0
 
 local function action(name: string): InputAction?
@@ -85,14 +89,15 @@ local function applyExit()
 	if not spot or not character or not humanoid or humanoid.SeatPart ~= nil then
 		return
 	end
-	exitSpot = nil
-	if os.clock() - exitAt > 2 then
+	local on = exitOn
+	exitSpot, exitOn = nil, nil
+	if os.clock() - exitAt > 2 or (on and not on.Parent) then
 		return
 	end
-	character:PivotTo(spot)
+	character:PivotTo(if on then on.CFrame * spot else spot)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
-		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyLinearVelocity = if on then on.AssemblyLinearVelocity else Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end
 end
@@ -197,8 +202,14 @@ local function cue(code: number, model: Instance?, a: Vector3, b: Vector3)
 	elseif code == Cue.Knock then
 		Shake.Add(b.X)
 	elseif code == Cue.Exit and b.Magnitude > 0.5 then
-		exitSpot, exitAt = CFrame.lookAlong(a, b), os.clock()
+		exitSpot, exitOn, exitAt = CFrame.lookAlong(a, b), nil, os.clock()
 		applyExit()
+	elseif code == Cue.Deck and b.Magnitude > 0.5 and vehicle then
+		local chassis = vehicle:FindFirstChild("Chassis")
+		if chassis and chassis:IsA("BasePart") then
+			exitSpot, exitOn, exitAt = CFrame.lookAlong(a, b), chassis, os.clock()
+			applyExit()
+		end
 	end
 end
 
@@ -223,6 +234,7 @@ local function track(folder: Instance)
 		end
 		Views.Add(model)
 		Views.Stage(model)
+		Helm.Add(model)
 		table.insert(
 			connections,
 			model:GetAttributeChangedSignal("Stage"):Connect(function()
@@ -242,6 +254,7 @@ local function track(folder: Instance)
 		folder.ChildRemoved:Connect(function(model: Instance)
 			if model:IsA("Model") then
 				Views.Remove(model)
+				Helm.Remove(model)
 			end
 		end)
 	)
@@ -304,7 +317,13 @@ local function heartbeat(dt: number)
 	local camera = workspace.CurrentCamera
 	if camera then
 		Views.Step(step, camera.CFrame.Position)
+		Helm.Step(camera.CFrame.Position, if active then active.Model else nil)
 	end
+end
+
+local function intercept(from: Vector3, to: Vector3): Vector3?
+	local traffic = registry.TrafficController
+	return if traffic then traffic:Intercept(from, to) else nil
 end
 
 local function press(name: string)
@@ -318,7 +337,7 @@ local function press(name: string)
 		Driver.ToggleSight(state)
 		scoped(state.Scoped)
 	elseif name == "Fire" then
-		Driver.Fire(state)
+		Driver.Fire(state, intercept)
 	elseif name == "Horn" then
 		Driver.Horn()
 	end
@@ -386,6 +405,15 @@ function VehicleController.Start(_self: any)
 	local found = script:FindFirstChild("Inputs")
 	inputs = if found and found:IsA("InputContext") then found else nil
 	Views.Configure(audio(), quality())
+	Helm.Start({ Fx = registry.FxController, Audio = audio(), Ui = registry.UIController })
+	Crumple.Start({
+		Fx = registry.FxController,
+		Audio = audio(),
+		Shake = Shake.Add,
+		Current = function()
+			return current
+		end,
+	})
 	bindActions()
 	local player = Players.LocalPlayer
 	table.insert(connections, player.CharacterAdded:Connect(character))
@@ -451,7 +479,9 @@ function VehicleController.Destroy(_self: any)
 		unmount = nil
 	end
 	Views.Clear()
+	Helm.Clear()
 	Shake.Clear()
+	Crumple.Stop()
 end
 
 function VehicleController.IsDriving(_self: any): boolean

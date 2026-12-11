@@ -3,9 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
-local Packets = require(ReplicatedStorage.Packets)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Forces = require(script.Parent.Forces)
 local Types = require(script.Parent.Types)
@@ -15,10 +13,6 @@ type Event = Types.Event
 type Drop = EventPlan.Drop
 
 local up = Vector3.yAxis
-
-local function ground(point: Vector3): Vector3
-	return Vector3.new(point.X, Site.Floor, point.Z)
-end
 
 local function every(event: Event, key: string, t: number, interval: number): boolean
 	if t < (event.Store[key] or 0) then
@@ -63,8 +57,8 @@ local DummyRain: Types.Handler = {
 	Step = function(context, event, t, previous)
 		local tune = event.Def.Tune
 		for _, item in event.Store.Drops :: { Drop } do
-			if Seeded.Crossed(previous, t, item.Time) then
-				drop(context, event, ground(item.Point) + up * tune.Height)
+			if Seeded.Crossed(previous, t, item.Time) and Forces.Share(event, item.Index) then
+				drop(context, event, item.Point + up * tune.Height)
 			end
 		end
 	end,
@@ -78,12 +72,12 @@ local MiniDummies: Types.Handler = {
 	end,
 	Step = function(context, event, t, previous)
 		local tune = event.Def.Tune
-		local nest = ground(EventPlan.Nest(event.Frame))
+		local nest = EventPlan.Nest(event.Frame)
 		if Seeded.Crossed(previous, t, tune.Open) then
 			Forces.Blast(context, event, nest, 12, 20, Body.Blunt)
 		end
 		for index, at in event.Store.Times :: { number } do
-			if Seeded.Crossed(previous, t, at) then
+			if Seeded.Crossed(previous, t, at) and Forces.Share(event, index) then
 				local model = Forces.Spawn(context, event, nest + up * 4)
 				if model then
 					context.Services.NpcService:Resize(model, tune.Scale)
@@ -144,6 +138,7 @@ local GiantDummy: Types.Handler = {
 				Forces.Topple(context, body)
 				Forces.Push(context, event, body, up * 16)
 			end
+			Forces.Litter(context, position, 14, up * 30)
 		end
 		for _, at in acts.Stomp do
 			if Seeded.Crossed(previous, t, at + 0.55) then
@@ -272,7 +267,7 @@ local Rescue: Types.Handler = {
 		for _, item in event.Store.Drops :: { Drop } do
 			if Seeded.Crossed(previous, t, item.Time) then
 				local model =
-					drop(context, event, ground(item.Point) + up * EventPlan.Height(event.Frame, item.Index))
+					drop(context, event, item.Point + up * EventPlan.Height(event.Frame, item.Index))
 				if model then
 					event.Store.Falling[model] = true
 				end
@@ -283,9 +278,9 @@ local Rescue: Types.Handler = {
 			local saved = part ~= nil and model.Parent ~= nil and grabbed(context, model)
 			if saved then
 				event.Score = (event.Score or 0) + 1
-				Packets.EventTally:Fire(event.Def.Id, event.Score :: number, false)
+				Forces.Tell(event, event.Score :: number, false)
 			end
-			if saved or not part or not model.Parent or part.Position.Y < Site.Floor + 5 then
+			if saved or not part or not model.Parent or part.Position.Y < event.Frame.Center.Y + 5 then
 				event.Store.Falling[model] = nil
 			end
 		end

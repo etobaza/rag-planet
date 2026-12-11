@@ -1,6 +1,7 @@
 --!strict
 
 local fs = require("@lune/fs")
+local Layout = require("../src/shared/World/CityLayout")
 local Landmarks = require("../src/client/Controllers/FlightController/Kit/Landmarks")
 
 local path = "src/shared/World/Works.luau"
@@ -12,7 +13,7 @@ local function clean(value: number): number
 end
 
 local blocks: { string } = {}
-for id = 1, 6 do
+for id = 1, Layout.Landmarks do
 	local boxes = Landmarks.Pieces(id)
 	local rows: { string } = {}
 	for at = 1, #boxes, 7 do

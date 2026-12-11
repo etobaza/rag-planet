@@ -2,12 +2,10 @@
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Ragdoll = require(ReplicatedStorage.Sandbox.Ragdoll)
 local Feel = require(script.Parent.Feel)
-
-local function limp(humanoid: Humanoid): boolean
-	return humanoid.PlatformStand or humanoid:GetState() == Enum.HumanoidStateType.Physics
-end
 
 export type State = {
 	Pitch: Feel.Spring,
@@ -20,6 +18,10 @@ export type State = {
 	BaseFov: number,
 	Sprint: number,
 	Shoulder: number,
+	Sighted: boolean,
+	Sight: number,
+	Magnify: number,
+	MagnifyGoal: number,
 	Offset: Vector3,
 	Peek: number,
 	PeekGoal: number,
@@ -64,6 +66,11 @@ local Camera = {
 	ShoulderSide = 2.2,
 	ShoulderUp = 0.4,
 	ShoulderRate = 8,
+	SightDistance = 7,
+	SightSide = 2.4,
+	SightUp = 0.7,
+	SightRate = 14,
+	PanLimit = 0.5,
 	FaceRate = 16,
 	FaceLimit = math.rad(900),
 	SprintFov = 6,
@@ -93,6 +100,10 @@ function Camera.New(): State
 		BaseFov = 70,
 		Sprint = 0,
 		Shoulder = 0,
+		Sighted = false,
+		Sight = 0,
+		Magnify = 1,
+		MagnifyGoal = 1,
 		Offset = Vector3.zero,
 		Peek = 0,
 		PeekGoal = 0,
@@ -237,7 +248,7 @@ local function face(state: State, camera: Camera, dt: number)
 	if humanoid:GetState() == Enum.HumanoidStateType.Flying then
 		return
 	end
-	local facing = state.Facing and not limp(humanoid) and humanoid.Health > 0
+	local facing = state.Facing and not Ragdoll.Limp(humanoid) and humanoid.Health > 0
 	if humanoid.AutoRotate == facing then
 		humanoid.AutoRotate = not facing
 	end
@@ -265,7 +276,7 @@ local function peek(state: State, camera: Camera, dt: number, now: number)
 		or not root
 		or state.ViewApplied
 		or humanoid.SeatPart ~= nil
-		or limp(humanoid)
+		or Ragdoll.Limp(humanoid)
 		or humanoid:GetState() == Enum.HumanoidStateType.Climbing
 		or humanoid:GetState() == Enum.HumanoidStateType.Flying
 	then
@@ -347,37 +358,63 @@ end
 function Camera.Undo(state: State)
 	local camera = workspace.CurrentCamera
 	local base, applied = state.Base, state.Applied
-	if camera and base and applied and camera.CFrame == applied then
-		camera.CFrame = base
+	if camera and base and applied then
+		local frame = camera.CFrame
+		if frame == applied then
+			camera.CFrame = base
+		elseif not state.Riding and frame.LookVector:Dot(applied.LookVector) > Camera.PanLimit then
+			camera.CFrame = frame * applied:Inverse() * base
+		end
 	end
 	state.Base, state.Applied = nil, nil
 end
 
 local function shoulder(state: State, base: CFrame, dt: number): Vector3
-	local goal = if state.Centered
-			and state.ShoulderOn
-			and not state.Riding
-			and not state.ViewApplied
-			and Camera.Zoom() > 1.2
-		then 1
-		else 0
-	state.Shoulder = Feel.Ease(state.Shoulder, goal, Camera.ShoulderRate, dt)
+	local zoom = Camera.Zoom()
+	local third = not state.Riding and not state.ViewApplied and zoom > 1.2
+	state.Shoulder = Feel.Ease(
+		state.Shoulder,
+		if third and state.Centered and state.ShoulderOn then 1 else 0,
+		Camera.ShoulderRate,
+		dt
+	)
+	state.Sight = Feel.Ease(state.Sight, if third and state.Sighted then 1 else 0, Camera.SightRate, dt)
 	if state.Shoulder < 0.001 then
 		state.Shoulder = 0
+	end
+	if state.Sight < 0.001 then
+		state.Sight = 0
+	end
+	if state.Shoulder == 0 and state.Sight == 0 then
 		return Vector3.zero
 	end
-	local side = math.clamp(Camera.ShoulderSide * Camera.Zoom() / Camera.DefaultZoom, 1, 3) * state.Shoulder
+	local side = math.clamp(Camera.ShoulderSide * zoom / Camera.DefaultZoom, 1, 3) * state.Shoulder
+	local up = Camera.ShoulderUp * state.Shoulder
+	side += (Camera.SightSide * math.clamp(zoom / Camera.SightDistance, 0.5, 1) - side) * state.Sight
+	up += (Camera.SightUp - up) * state.Sight
+	local push = math.max(0, zoom - Camera.SightDistance) * state.Sight
 	local exclude = state.Exclude
 	table.clear(exclude)
 	if state.Character then
 		table.insert(exclude, state.Character)
 	end
 	state.Params.FilterDescendantsInstances = exclude
-	local hit = workspace:Spherecast(base.Position, 0.4, base.RightVector * side, state.Params)
+	local from = base.Position + base.LookVector * push
+	local hit = workspace:Spherecast(from, 0.4, base.RightVector * side, state.Params)
 	if hit then
 		side = math.max(0, hit.Distance - 0.1)
 	end
-	return Vector3.new(side, Camera.ShoulderUp * state.Shoulder, 0)
+	return Vector3.new(side, up, -push)
+end
+
+local function magnify(state: State, fov: number, dt: number): number
+	state.Magnify = Feel.Ease(state.Magnify, state.MagnifyGoal, Camera.SightRate, dt)
+	if math.abs(state.Magnify - state.MagnifyGoal) < 0.002 then
+		state.Magnify = state.MagnifyGoal
+	end
+	return if state.Magnify == 1
+		then fov
+		else math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) / state.Magnify))
 end
 
 function Camera.Step(state: State, dt: number, now: number)
@@ -399,6 +436,7 @@ function Camera.Step(state: State, dt: number, now: number)
 	end
 	local humanoid = state.Humanoid
 	local running = state.Sprinting
+		and not state.Sighted
 		and humanoid ~= nil
 		and humanoid.SeatPart == nil
 		and humanoid:GetState() ~= Enum.HumanoidStateType.Flying
@@ -444,6 +482,7 @@ function Camera.Step(state: State, dt: number, now: number)
 			+ state.Carry
 			+ state.Rush
 			+ math.clamp(state.Fov.Position, -Feel.PunchCap, Feel.PunchCap)
+		fov = magnify(state, fov, dt)
 		if math.abs(camera.FieldOfView - fov) > 1e-3 then
 			camera.FieldOfView = fov
 		end
@@ -468,6 +507,9 @@ function Camera.Active(state: State): boolean
 		or state.Sprint > 0.01
 		or state.Sprinting
 		or state.Shoulder > 0
+		or state.Sighted
+		or state.Sight > 0
+		or state.Magnify ~= 1
 		or (state.Centered and state.ShoulderOn)
 		or math.abs(state.Peek) > 0.01
 		or state.Glide < 1
@@ -496,7 +538,7 @@ end
 
 function Camera.Rest(state: State)
 	local camera = workspace.CurrentCamera
-	state.Carry = 0
+	state.Carry, state.Sight, state.Magnify = 0, 0, 1
 	Camera.Undo(state)
 	for part in state.FadeLevel do
 		unfade(state, part)

@@ -104,8 +104,9 @@ function Soar.Engage(drive: Drive, on: boolean)
 	end
 	drive.Engaged = on
 	local humanoid = drive.Humanoid
+	local seat = humanoid.SeatPart
 	drive.Align.Enabled, drive.Lift.Enabled = on, on
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, not on)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, not on and seat == nil)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not on)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not on)
 	local animate = drive.Model:FindFirstChild("Animate")
@@ -124,6 +125,8 @@ function Soar.Engage(drive: Drive, on: boolean)
 			end
 		end
 		humanoid:ChangeState(Enum.HumanoidStateType.Flying)
+	elseif seat then
+		humanoid:ChangeState(Enum.HumanoidStateType.Seated)
 	elseif humanoid.Health > 0 then
 		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	end

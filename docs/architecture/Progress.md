@@ -5,7 +5,7 @@
 - `src/server/Services/ProgressService`: KO credit, unlocks, milestones, loadout persistence, settings, onboarding, daily tests, calendar, playtime gifts, stunts, stickers, trials, event charges, passes, product grants, gifts and leaderboards.
 - `src/shared/Config/Progress.luau`: KO ladder for every tool key, milestones, titles, skins, swatches, events and free rotation, stunt kinds, daily pool, calendar, gifts, settings, timings, action and result codes.
 - `src/shared/Config/Stickers.luau`: 10 sticker pages (140 stickers) and page rewards.
-- `src/shared/Config/Store.luau`: 17 passes, every product with its Robux price, and the `Setup` id table.
+- `src/shared/Config/Store.luau`: 18 passes, every product with its Robux price, and the `Setup` id table.
 - `src/shared/Progress`: pure ladder, daily and sticker logic shared by server and UI; tested by `tests/Progress.luau`.
 - `src/server/Data/PlayerData.luau`: schema 2 (migration from 1 keeps veteran starters); tested by `tests/PlayerData.luau`.
 - `src/server/Services/PurchaseService/Products.luau`: routes every configured product id to `ProgressService:Grant`.

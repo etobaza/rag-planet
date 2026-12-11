@@ -9,14 +9,17 @@ local Packets = require(ReplicatedStorage.Packets)
 local Progress = require(ReplicatedStorage.Config.Progress)
 local RateLimit = require(ReplicatedStorage.Utils.RateLimit)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
-local Site = require(ReplicatedStorage.Sandbox.Site)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Forces = require(script.Forces)
 local Headlines = require(script.Headlines)
+local Sites = require(script.Sites)
 local Types = require(script.Types)
 
 type Event = Types.Event
+type Tally = Types.Tally
 type Request = { Def: Events.Event, Owner: Player }
 
-local EventService = { Name = "EventService" }
+local EventService = { Name = "EventService", Began = Signal.new() }
 
 local handlers: { [string]: Types.Handler } = {}
 for _, group: { [string]: Types.Handler } in
@@ -35,6 +38,7 @@ local heartbeat: RBXScriptConnection? = nil
 local digest: thread? = nil
 local lastStart = -math.huge
 local lastTick = -math.huge
+local lastShare = -math.huge
 local serial = 0
 local gravityScale = 1
 local baseGravity = Sandbox.Gravity
@@ -67,54 +71,118 @@ local function finish(event: Event)
 	if handler and handler.Finish then
 		handler.Finish(context, event)
 	end
-	local def = event.Def
+	local def, tally = event.Def, event.Tally
+	local score = event.Score
+	if score then
+		tally.Saved += score
+		Forces.Tell(event, score, true)
+	end
+	tally.Open -= 1
+	if tally.Open > 0 then
+		return
+	end
 	local who = string.upper(event.Owner.DisplayName)
 	local roll = context.Random:NextNumber()
-	if event.Score ~= nil then
-		local score = event.Score :: number
-		Packets.EventTally:Fire(def.Id, score, true)
-		broadcast(Headlines.Rescue(score, def.Tune.Count, who, roll))
+	if score then
+		broadcast(Headlines.Rescue(tally.Saved, def.Tune.Count * #tally.Sites, who, roll))
 	else
-		Packets.EventTally:Fire(def.Id, event.Count, true)
-		broadcast(Headlines.Event(def.Key, def.Name, event.Count, who, roll))
+		local where = if tally.Sites[1].Frame.Lane then "CITY" else "PARK"
+		Packets.EventTally:Fire(def.Id, tally.Count, true)
+		broadcast(Headlines.Event(def.Key, def.Name, tally.Count, who, roll, where))
 	end
 	stats.Events += 1
-	stats.Knockouts += event.Count
-	if event.Count > stats.Best then
-		stats.Best, stats.Top = event.Count, who
+	stats.Knockouts += tally.Count
+	if tally.Count > stats.Best then
+		stats.Best, stats.Top = tally.Count, who
+	end
+end
+
+local function nearest(tally: Tally, position: Vector3): (Event, number)
+	local best, gap = tally.Sites[1], math.huge
+	for _, event in tally.Sites do
+		local distance = Sites.Gap(event.Frame.Center, position)
+		if distance < gap then
+			best, gap = event, distance
+		end
+	end
+	return best, gap
+end
+
+local function view(player: Player, tally: Tally): Event?
+	local first, current = tally.Sites[1], tally.Viewers[player]
+	local handler = handlers[first.Def.Key]
+	local certain = player == first.Owner or (handler ~= nil and handler.Gravity ~= nil)
+	local spot = Sites.Where(context, player)
+	if not spot then
+		return current or (if certain then first else nil)
+	end
+	local best, gap = nearest(tally, spot.Position)
+	if current then
+		local drift = Sites.Gap(current.Frame.Center, spot.Position) - gap
+		return if drift > Events.Switch then best else current
+	end
+	return if certain or gap <= Events.Sight then best else nil
+end
+
+local function share(tally: Tally, now: number)
+	local first = tally.Sites[1]
+	if now - first.Frame.Start > math.min(first.Def.Length - 1, Events.FastForward) then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		local event = view(player, tally)
+		if event and tally.Viewers[player] ~= event then
+			local frame = event.Frame
+			tally.Viewers[player] = event
+			Packets.EventStart:FireClient(
+				player,
+				event.Def.Id,
+				frame.Seed,
+				frame.Start,
+				frame.Center,
+				frame.Heading
+			)
+		end
+	end
+end
+
+local function shareAll(now: number)
+	for _, event in active do
+		if event.Tally.Sites[1] == event then
+			share(event.Tally, now)
+		end
 	end
 end
 
 local function launch(request: Request)
 	local def = request.Def
 	local now = workspace:GetServerTimeNow()
-	local character = request.Owner.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local position = if root and root:IsA("BasePart") then root.Position else Site.Center
-	local look = if root and root:IsA("BasePart") then root.CFrame.LookVector else Vector3.zAxis
-	local center = EventPlan.Clamp(Vector3.new(position.X, Site.Floor, position.Z), 60)
-	local heading = math.atan2(look.X, look.Z)
-	local seed = context.Random:NextInteger(1, 2147483646)
-	serial += 1
-	local event: Event = {
-		Frame = EventPlan.Frame(def, seed, now + Events.Lead, center, heading),
-		Def = def,
-		Owner = request.Owner,
-		Serial = serial,
-		Previous = -Events.Lead,
-		Store = {},
-		Knocked = {},
-		Count = 0,
-		Score = nil,
-		Spawned = {},
-	}
-	table.insert(active, event)
-	lastStart = now
-	Packets.EventStart:Fire(def.Id, seed, event.Frame.Start, center, heading)
+	local places = Sites.Plan(context, request.Owner, def.Radius)
+	local tally: Tally = { Sites = {}, Viewers = {}, Open = #places, Knocked = {}, Count = 0, Saved = 0 }
 	local handler = handlers[def.Key]
-	if handler and handler.Begin then
-		handler.Begin(context, event)
+	lastStart = now
+	for _, place in places do
+		local seed = context.Random:NextInteger(1, 2147483646)
+		serial += 1
+		local event: Event = {
+			Frame = EventPlan.Frame(def, seed, now + Events.Lead, place.Center, place.Heading),
+			Def = def,
+			Owner = request.Owner,
+			Serial = serial,
+			Previous = -Events.Lead,
+			Store = {},
+			Tally = tally,
+			Score = nil,
+			Spawned = {},
+		}
+		table.insert(active, event)
+		table.insert(tally.Sites, event)
+		if handler and handler.Begin then
+			handler.Begin(context, event)
+		end
+		EventService.Began:Fire(def.Key, place.Center, def.Radius, Events.Lead, def.Length)
 	end
+	share(tally, now)
 end
 
 local function gravity(now: number): number
@@ -138,6 +206,11 @@ local function tick()
 	end
 	lastTick = now
 	debug.profilebegin("Sandbox Events Tick")
+	Forces.Refresh(context)
+	if now - lastShare >= 1 then
+		lastShare = now
+		shareAll(now)
+	end
 	for index = #active, 1, -1 do
 		local event = active[index]
 		local t = now - event.Frame.Start
@@ -206,20 +279,10 @@ local function sync(player: Player)
 	if not syncLimit:Allow(player) then
 		return
 	end
-	local now = workspace:GetServerTimeNow()
 	for _, event in active do
-		if now - event.Frame.Start < math.min(event.Def.Length, Events.FastForward) then
-			local frame = event.Frame
-			Packets.EventStart:FireClient(
-				player,
-				event.Def.Id,
-				frame.Seed,
-				frame.Start,
-				frame.Center,
-				frame.Heading
-			)
-		end
+		event.Tally.Viewers[player] = nil
 	end
+	shareAll(workspace:GetServerTimeNow())
 	for index = #recent, 1, -1 do
 		Packets.Headline:FireClient(player, recent[index])
 	end
@@ -232,10 +295,10 @@ local function credit(model: Model, by: Player?)
 	local now = workspace:GetServerTimeNow()
 	for index = #active, 1, -1 do
 		local event = active[index]
-		local t = now - event.Frame.Start
-		if event.Owner == by and t >= -1 and not event.Knocked[model] then
-			event.Knocked[model] = true
-			event.Count += 1
+		local t, tally = now - event.Frame.Start, event.Tally
+		if event.Owner == by and t >= -1 and not tally.Knocked[model] then
+			tally.Knocked[model] = true
+			tally.Count += 1
 			return
 		end
 	end
@@ -272,6 +335,9 @@ function EventService.Start(_self: any)
 		Players.PlayerRemoving:Connect(function(player: Player)
 			requestLimit:Remove(player)
 			syncLimit:Remove(player)
+			for _, event in active do
+				event.Tally.Viewers[player] = nil
+			end
 			for index = #queue, 1, -1 do
 				if queue[index].Owner == player then
 					table.remove(queue, index)
@@ -301,10 +367,20 @@ function EventService.Destroy(_self: any)
 	setGravity(1)
 end
 
+function EventService.Stats(_self: any): { [string]: any }
+	local centers = table.create(#active)
+	for _, event in active do
+		table.insert(centers, event.Frame.Center)
+	end
+	return { Sites = #active, Queue = #queue, Centers = centers }
+end
+
 function EventService.Active(_self: any): { string }
 	local keys = table.create(#active)
 	for _, event in active do
-		table.insert(keys, event.Def.Key)
+		if event.Tally.Sites[1] == event then
+			table.insert(keys, event.Def.Key)
+		end
 	end
 	return keys
 end

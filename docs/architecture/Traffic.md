@@ -16,7 +16,7 @@ NPC sedans, bicycles and scooters on the streets, parked cars to drive away, and
 
 - `ReplicatedStorage.TrafficModels` holds a static copy of each dressed real vehicle model (painted parts carry `Paint`) and the far models `CarLod`, `BicycleLod`, `ScooterLod`, each with `Ready`. `Refused` names the last refused request and why.
 - Client parts live in `workspace.Traffic`, whose attributes `StepMs`, `PeakMs`, `SimMs`, `DrawMs`, `Agents`, `Detail`, `Fluid` cover the last 2 s.
-- Packets: requests `TrafficTake` (car id, pose) and `TrafficPark`, answered with a boolean; events `TrafficCrash` (car id, pose, velocity, token, harm 0 ram, 1 heavy car hit, 2 driver hit, 3 hard driver hit) and `TrafficHit` (car id, dummy, speed).
+- Packets: requests `TrafficTake` (car id, pose) and `TrafficPark`, answered with a boolean; events `TrafficCrash` (car id, pose, velocity, token, harm from `Harms` in the config), `TrafficHit` (car id, dummy, speed), `TrafficBlast` and `TrafficShell` ([Vehicle damage](VehicleDamage.md)).
 - A real vehicle made from a traffic car carries `TrafficId`; a promoted wreck also `Traffic` (token) and `TrafficOwner` (UserId).
 
 ## Invariants
@@ -29,6 +29,7 @@ NPC sedans, bicycles and scooters on the streets, parked cars to drive away, and
 - Following looks along the route, so a car stopped round a corner is seen. On one street the car behind yields to one merging into or across its lane.
 - A car enters a controlled junction only when its path clears the remaining path of each car inside from another approach; a left turn also waits for close oncoming straight cars until waved through. A car boxed in a junction for seconds ignores crossing cars.
 - A car moves sideways only while moving forward; a stopped one never slides.
+- Lent vehicles steer round ambient cars ([Lent driving](LentDriving.md)).
 - Obstacles: walking players, dummies and real vehicles at street level. Hazards: shockwaves, tower hits and a fast low pilot; cars inside a blast are wrecked and thrown, cars near one flee or stop, and a car waits at a junction whose exit is closed.
 - A car driving into a dummy in its lane claims `TrafficHit`; the server rechecks roster, range, lane and rate at the dummy's spot, caps the speed and rams it like a real vehicle, credited to whoever handled it within 6 s.
 - The simulation runs at a fixed low rate; drawing extrapolates each visible car, unseen cars slowly. Full models move every frame, easing out tick corrections (`Mend`).
@@ -39,7 +40,7 @@ NPC sedans, bicycles and scooters on the streets, parked cars to drive away, and
 - The shell carries the vehicle's real mass and is unanchored with the car's velocity before the player's vehicle touches it. A car only passed re-anchors and blends back to its lane; one knocked off its path or tipped is a wreck.
 - A wreck is promoted: the client sends `TrafficCrash`; the server checks the roster (car exists, near its schedule, no real twin), range, lane, rate and caps, then spawns a real vehicle lent to that client, which hides it until owned, then copies its local pose and velocity onto it.
 - Clients drop an ambient car while a real vehicle with its `TrafficId` exists and a while after; it returns only out of sight.
-- Local shots and swings are traced against full models; a cycle also by its rider's box (`Ram.Rider`), a driver hit. Any hit promotes the car with harm set: it stops as a real car and the driver flees or tumbles out, taking the tool's damage on a driver hit. If refused, a light body hit makes the driver flee by car.
+- Local shots and swings are traced against both tiers; a cycle also by its rider's box (`Ram.Rider`), a driver hit. Any hit promotes the car with harm set: it stops as a real car and the driver flees or tumbles out, taking the tool's damage on a driver hit. If refused, a light body hit makes the driver flee by car.
 - No dummy sits in a traffic vehicle on the server; the driver is adopted beside it (`Driver.Door`; cycles `Dismount`).
 - The server decides takes: a walking player in reach, not in a vehicle and under the caps, and a car passing the roster checks.
 - A taken parked car is hidden with `StreetPropService:Hide` for the parked time.
@@ -54,5 +55,4 @@ NPC sedans, bicycles and scooters on the streets, parked cars to drive away, and
 ## Known limitations
 
 - Cars ignore far walkers; only pooled signal poles show the phase.
-- Only local shots and swings at full models count; explosions reach traffic only as shockwaves.
-- Far riders are grey; cycle riders never bail; no buses or parking manoeuvres.
+- Far riders are grey; no buses or parking manoeuvres.

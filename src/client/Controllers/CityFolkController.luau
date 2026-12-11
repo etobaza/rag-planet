@@ -266,6 +266,22 @@ local function blast(at: Vector3, radius: number, speed: number, real: number)
 	Streets.Alarm(traffic, at)
 end
 
+function CityFolkController.Alarm(_self: any, at: Vector3)
+	local traffic = crowd()
+	if traffic then
+		Streets.Alarm(traffic, at)
+	end
+end
+
+function CityFolkController.Sweep(_self: any, at: Vector3, radius: number, speed: number): boolean
+	local traffic = crowd()
+	if not traffic or #Streets.Ring(traffic, at, radius) == 0 then
+		return false
+	end
+	blast(at, radius, speed, 0)
+	return true
+end
+
 function CityFolkController.Strike(
 	_self: any,
 	origin: Vector3,

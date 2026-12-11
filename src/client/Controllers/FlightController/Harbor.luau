@@ -1,16 +1,25 @@
 --!strict
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Planet = require(ReplicatedStorage.Config.Planet)
 local Layout = require(ReplicatedStorage.World.CityLayout)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Geometry = require(script.Parent.Geometry)
+local Moorings = require(script.Parent.Moorings)
 
-type Vessel = { First: number, Count: number, Route: (clock: number) -> (number, number, number, number) }
+type Vessel = {
+	First: number,
+	Count: number,
+	Route: (clock: number) -> (number, number, number, number),
+	Reach: number,
+	Dodge: number,
+}
 local Harbor = {}
 local s = Planet.SurfaceScale
 local cell, seed, radius = Planet.Cell, Planet.Cities[1].Seed, Planet.CityRadius
 local white = Color3.fromRGB(226, 226, 220)
+local dodge = 34
 local hulls = {
 	Tug = {
 		{ 0, 1.2, 0, 6, 2.6, 16, 150, 44, 36 },
@@ -79,7 +88,13 @@ function Harbor.Create(parent: Instance, cleanup: typeof(Trove.new()))
 		wake.Transparency = 0.72
 		table.insert(parts, wake)
 		table.insert(offsets, CFrame.new(0, 0.12, -hulls[kind][1][6] * 0.9 * s))
-		table.insert(fleet, { First = first, Count = #parts - first + 1, Route = route })
+		table.insert(fleet, {
+			First = first,
+			Count = #parts - first + 1,
+			Route = route,
+			Reach = hulls[kind][1][6] * s / 2 + 40,
+			Dodge = 0,
+		})
 	end
 	for index = 0, 2 do
 		launch("Tug", function(clock)
@@ -119,7 +134,10 @@ function Harbor.Create(parent: Instance, cleanup: typeof(Trove.new()))
 		table.insert(frames, part.CFrame)
 	end
 	local level = Planet.RenderHeight + Planet.SeaLevel * s
-	return function(alt: number)
+	local moorings = Moorings.Create(parent, cleanup)
+	local stepped = os.clock()
+	return function(alt: number, eye: Vector3)
+		moorings(eye)
 		local shown = alt < 6000
 		if (folder.Parent ~= nil) ~= shown then
 			folder.Parent = if shown then parent else nil
@@ -128,10 +146,25 @@ function Harbor.Create(parent: Instance, cleanup: typeof(Trove.new()))
 			return
 		end
 		local clock = workspace:GetServerTimeNow()
+		local ease = math.min(1, (os.clock() - stepped) * 0.8)
+		stepped = os.clock()
+		local character = Players.LocalPlayer.Character
+		local body = character and character.PrimaryPart
 		for index, vessel in fleet do
 			local x, z, dx, dz = vessel.Route(clock)
 			local bob = math.sin(clock * 0.9 + index) * 0.18 * s
 			local at = Vector3.new(x * s, level + bob, z * s)
+			local heading = Vector3.new(dx, 0, dz)
+			local want = 0
+			if body and heading.Magnitude > 1e-3 then
+				local away = (body.Position - at) * Vector3.new(1, 0, 1)
+				local across = Vector3.new(-heading.Z, 0, heading.X).Unit
+				if away.Magnitude < vessel.Reach and away:Dot(heading) > -20 then
+					want = if away:Dot(across) > 0 then -dodge else dodge
+				end
+				vessel.Dodge += (want - vessel.Dodge) * ease
+				at += across * vessel.Dodge
+			end
 			local root = if dx * dx + dz * dz > 1e-6
 				then CFrame.lookAt(at, at - Vector3.new(dx, 0, dz))
 				else CFrame.new(at)

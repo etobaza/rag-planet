@@ -5,6 +5,7 @@ local Body = require(ReplicatedStorage.Sandbox.Body)
 local Sandbox = require(ReplicatedStorage.Config.Sandbox)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
+local Dents = require(script.Parent.Dents)
 local Loose = require(script.Parent.Loose)
 local Rubble = require(script.Parent.Parent.Parent.Utils.Rubble)
 local Types = require(script.Parent.Types)
@@ -193,6 +194,9 @@ function Parts.Hit(
 ): number
 	local piece = Parts.Of(vehicle, part)
 	local share = 1
+	if not piece or piece.Kind ~= "Tyre" then
+		Dents.Hit(context, vehicle, point, impulse, amount, kind)
+	end
 	if piece and not piece.Gone then
 		local speed = impulse.Magnitude * Sandbox.ImpulseScale
 		local along = if speed > 0.01 then impulse.Unit else Vector3.zero
@@ -231,6 +235,7 @@ function Parts.Hit(
 end
 
 function Parts.Blast(context: Context, vehicle: Vehicle, center: Vector3, radius: number, speed: number)
+	Dents.Blast(context, vehicle, center, radius, speed)
 	for _, piece in vehicle.Pieces do
 		if piece.Gone then
 			continue

@@ -7,6 +7,7 @@ local Store = require(ReplicatedStorage.Config.Store)
 local Ladder = require(ReplicatedStorage.Progress.Ladder)
 local Cue = require(script.Parent.Parent.Cue)
 local Icons = require(script.Parent.Parent.Icons)
+local Prices = require(script.Parent.Parent.Prices)
 local Requests = require(script.Parent.Parent.Requests)
 local Theme = require(script.Parent.Parent.Theme)
 local UsePasses = require(script.Parent.Parent.UsePasses)
@@ -37,10 +38,10 @@ local function pack(color: Color3): number
 	return math.round(color.R * 255) * 65536 + math.round(color.G * 255) * 256 + math.round(color.B * 255)
 end
 
-local function passFor(perk: string): string?
+local function passFor(perk: string): Store.Pass?
 	for _, pass in Store.Passes do
 		if table.find(pass.Perks, perk) then
-			return pass.Name
+			return pass
 		end
 	end
 	return nil
@@ -54,9 +55,25 @@ local function Setting(props: Props): GuiObject
 	local function value(): number | boolean
 		return Requests.SettingValue(props.Saved(), props.Setting)
 	end
+	local function paywalled(): boolean
+		return passes ~= nil and perk ~= nil and Ladder.Perks(passes())[perk] ~= true
+	end
 	local function locked(): boolean
-		return (props.Locked ~= nil and props.Locked())
-			or (passes ~= nil and perk ~= nil and Ladder.Perks(passes())[perk] ~= true)
+		return (props.Locked ~= nil and props.Locked()) or paywalled()
+	end
+	local function lockText(): string
+		return if needs and paywalled() then Prices.Text("Pass", needs.Key) else "Locked"
+	end
+	local function lockStyle(): Theme.Kind
+		return if needs and paywalled() then "Robux" else "Locked"
+	end
+	local function refuse()
+		local offered = Vide.untrack(function(): boolean
+			return needs ~= nil and paywalled() and Requests.Buy("Pass", needs.Key)
+		end)
+		if not offered then
+			Cue.Play("Toast")
+		end
 	end
 	local control: any
 	local width = 132
@@ -65,16 +82,16 @@ local function Setting(props: Props): GuiObject
 			Name = "Toggle",
 			Size = UDim2.fromScale(1, 1),
 			Text = function()
-				return if locked() then "Locked" elseif value() == true then "On" else "Off"
+				return if locked() then lockText() elseif value() == true then "On" else "Off"
 			end,
 			Style = function()
-				return if locked() then "Locked" elseif value() == true then "Primary" else "Stop"
+				return if locked() then lockStyle() elseif value() == true then "Primary" else "Stop"
 			end,
 			Sound = "Toggle",
 			TextSize = Theme.TextSize.Caption,
 			Activated = function()
 				if Vide.untrack(locked) then
-					Cue.Play("Error")
+					refuse()
 					return
 				end
 				Requests.Setting(props.Setting, Vide.untrack(value) ~= true)
@@ -170,18 +187,18 @@ local function Setting(props: Props): GuiObject
 				end
 				else nil,
 			Style = function()
-				return if locked() then "Locked" else "Secondary"
+				return if locked() then lockStyle() else "Secondary"
 			end,
 			TextSize = Theme.TextSize.Caption,
 			Text = function()
 				local current = value() :: number
 				return if locked()
-					then "Locked"
+					then lockText()
 					else choices[current - definition.Min + 1] or tostring(current)
 			end,
 			Activated = function()
 				if Vide.untrack(locked) then
-					Cue.Play("Error")
+					refuse()
 					return
 				end
 				local allowed = props.Allowed
@@ -205,7 +222,7 @@ local function Setting(props: Props): GuiObject
 		Icon = props.Icon or (if Icons.Has(props.Setting) then props.Setting else nil),
 		Detail = if needs
 			then function()
-				return if locked() then `Needs the {needs} pass` else ""
+				return if locked() then `Needs the {needs.Name} pass` else ""
 			end
 			else nil,
 		LayoutOrder = props.LayoutOrder,

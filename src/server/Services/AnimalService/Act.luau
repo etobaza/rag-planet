@@ -193,9 +193,13 @@ function Act.Spot(context: Context, animal: Animal, radius: number?, inset: numb
 end
 
 function Act.Prey(context: Context, animal: Animal, range: number?, from: Vector3?): Prey?
+	local bold: number = animal.Data.Bold or 1
+	if bold <= 0 then
+		return nil
+	end
 	local origin = from or animal.Position
 	local best: Prey? = nil
-	local gap = range or math.huge
+	local gap = (range or math.huge) * bold
 	local pen = animal.Pen
 	local now = context.Now
 	for _, prey in context.Prey do
@@ -230,9 +234,13 @@ function Act.Fresh(context: Context, animal: Animal, prey: Prey?): Prey?
 end
 
 function Act.Walker(context: Context, animal: Animal, range: number, from: Vector3?): Walker?
+	local bold: number = animal.Data.Bold or 1
+	if bold <= 0 then
+		return nil
+	end
 	local origin = from or animal.Position
 	local best: Walker? = nil
-	local gap = range
+	local gap = range * bold
 	local now = context.Now
 	for _, walker in context.Walkers do
 		local ready = animal.Cooldowns[walker.Player]

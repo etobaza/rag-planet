@@ -30,6 +30,12 @@ end
 if Config.Block.Arc <= 0 or Config.Block.Arc >= 1 then
 	fail("the arc must lie between the side and straight ahead")
 end
+if Config.Block.Hits < 2 or Config.Block.Hits % 1 ~= 0 then
+	fail("a shield must take a whole number of hits, more than one")
+end
+if Config.Block.Loose <= 0 then
+	fail("a dropped shield must lie for a while")
+end
 local shields = 0
 for kind, unit in Config.Units do
 	if unit.Shield then

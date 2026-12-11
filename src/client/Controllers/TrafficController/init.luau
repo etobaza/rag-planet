@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Config = require(ReplicatedStorage.Config.Traffic)
 local Planet = require(ReplicatedStorage.Config.Planet)
+local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Vehicles = require(ReplicatedStorage.Config.Vehicles)
 local Packets = require(ReplicatedStorage.Packets)
 local Fleet = require(ReplicatedStorage.Traffic.Fleet)
@@ -38,6 +39,8 @@ local candidates: { Fleet.Agent } = {}
 local loose: { [Fleet.Agent]: number } = {}
 local struck: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local handoffs: { [number]: { Agent: Fleet.Agent, At: number, Seen: number, Model: Model? } } = {}
+local swaps: { [Fleet.Agent]: { At: number, From: Vector3? } } = {}
+local harms = Config.Harms
 local token = 0
 local refitted = false
 local spent, peak, frames, statAt = 0, 0, 0, 0
@@ -185,14 +188,125 @@ local function events(state: Host.State, view: Show.State, eye: Vector3, now: nu
 	end
 end
 
-local function wreck(state: Host.State, view: Show.State, x: number, z: number, radius: number, power: number)
+local function pinpoint(shape: { number }?): boolean
+	return shape ~= nil
+		and shape[1] == shape[4]
+		and shape[2] == shape[5]
+		and shape[3] == shape[6]
+		and shape[7] <= Config.Blast.Small
+end
+
+local function burst(at: Vector3)
+	local fx = controllers.FxController
+	if fx then
+		fx:Play(Wire.Fire, at + Vector3.yAxis * 2, Vector3.yAxis, Config.Blast.Glow)
+	end
+end
+
+local function scorch(seen: Show.View, flames: boolean)
+	seen.Agent.Bail = false
+	Show.Char(seen)
+	Show.Vacate(seen)
+	if flames then
+		burst(seen.Frame.Position)
+	end
+end
+
+local function wreck(
+	state: Host.State,
+	view: Show.State,
+	x: number,
+	z: number,
+	radius: number,
+	power: number,
+	burns: boolean
+)
 	local now = workspace:GetServerTimeNow()
 	local from = Vector3.new(x * s, road, z * s)
+	local burnt = 0
 	for _, agent in Fleet.Blast(state.Fleet, x, z, radius, now) do
 		local seen = view.Views[agent]
+		if not seen then
+			continue
+		end
+		local gap = (seen.Frame.Position - from).Magnitude / s
+		if burns then
+			burnt += 1
+			scorch(seen, burnt <= Config.Blast.Burns)
+		end
+		Show.Fling(view, seen, from, power * (1.2 - math.clamp(gap / math.max(radius, 1), 0, 1)))
+	end
+end
+
+local function claim(seen: Show.View, harm: number, from: Vector3?): boolean
+	local agent = seen.Agent
+	local now = workspace:GetServerTimeNow()
+	local drive = Vector3.new(agent.HX, 0, agent.HZ) * agent.V * s
+	local woken = harm ~= harms.Blown and Show.Wake(seen, drive)
+	if not woken and harm == harms.Body then
+		agent.Mood, agent.Until, agent.Honk = Fleet.Flee, now + Config.HazardSeconds, true
+		return false
+	end
+	Show.Vacate(seen)
+	Fleet.Crash(agent, now, Config.Ram.Wreck)
+	agent.Bail = false
+	token = (token + 1) % 65536
+	local _, yaw = seen.Frame:ToOrientation()
+	Packets.TrafficCrash:Fire(agent.Id, seen.Frame.Position, yaw, drive, token, harm)
+	if woken then
+		loose[agent] = now
+		handoffs[token] = { Agent = agent, At = now, Seen = 0 }
+	else
+		agent.V, agent.A = 0, 0
+		swaps[agent] = { At = now, From = from }
+	end
+	return true
+end
+
+local function fresh(view: Show.State, agent: Fleet.Agent): Show.View?
+	local seen = view.Views[agent]
+	if not seen or agent.Mood >= Fleet.Wreck or loose[agent] or Show.Struck(seen) then
+		return nil
+	end
+	return seen
+end
+
+local function blasted(state: Host.State, view: Show.State, center: Vector3, radius: number)
+	local now = workspace:GetServerTimeNow()
+	local x, z, reach = center.X / s, center.Z / s, radius / s
+	local near: { Show.View } = {}
+	local count = Fleet.Closest(state.Fleet, x, z, reach, candidates)
+	for index = 1, count do
+		local seen = fresh(view, candidates[index])
 		if seen then
-			local gap = (seen.Frame.Position - from).Magnitude / s
-			Show.Fling(view, seen, from, power * (1.2 - math.clamp(gap / math.max(radius, 1), 0, 1)))
+			table.insert(near, seen)
+		end
+	end
+	table.sort(near, function(a, b)
+		return (a.Frame.Position - center).Magnitude < (b.Frame.Position - center).Magnitude
+	end)
+	for rank, seen in near do
+		if rank <= Config.Blast.Claims then
+			claim(seen, harms.Blown, center)
+		else
+			Fleet.Crash(seen.Agent, now, Config.WreckSeconds)
+			scorch(seen, rank <= Config.Blast.Claims + Config.Blast.Burns)
+			Show.Fling(view, seen, center, Config.Blast.Power)
+		end
+	end
+end
+
+local function resolve(view: Show.State, now: number)
+	for agent, swap in swaps do
+		local seen = view.Views[agent]
+		if not seen then
+			swaps[agent] = nil
+		elseif now - swap.At > Config.Blast.Wait then
+			swaps[agent] = nil
+			if swap.From then
+				scorch(seen, true)
+				Show.Fling(view, seen, swap.From, Config.Blast.Power)
+			end
 		end
 	end
 end
@@ -367,7 +481,8 @@ local function strike(
 	if not afoot then
 		local speed = (drift * Vector3.new(1, 0, 1)).Magnitude
 		if speed > 5 and altitude < Config.Ram.Pilot then
-			wreck(state, view, east, south, 3.2, math.clamp(speed * s * 0.9, 30, 150))
+			local push = math.clamp(speed * s * 0.9, 30, 150)
+			wreck(state, view, east, south, 3.2, push, speed > Planet.ImpactSpeed)
 		end
 		return
 	end
@@ -418,6 +533,7 @@ local function clear(state: Host.State, view: Show.State)
 	table.clear(state.Leaving)
 	table.clear(empties)
 	table.clear(loose)
+	table.clear(swaps)
 	for _, entry in handoffs do
 		veil(entry.Model, 0)
 	end
@@ -591,6 +707,9 @@ local function step(dt: number)
 		active = live
 		if not live then
 			clear(state, view)
+			if take then
+				Take.Hide(take)
+			end
 		end
 	end
 	if not live then
@@ -632,6 +751,10 @@ local function step(dt: number)
 	end
 	if next(handoffs) then
 		adopt(state, view, now)
+	end
+	if next(swaps) then
+		twins(state, view, now)
+		resolve(view, now)
 	end
 	leave(state, view, east, south, now)
 	detailClock += dt
@@ -684,39 +807,97 @@ function TrafficController.Strike(
 	direction: Vector3,
 	reach: number,
 	damage: number
-): boolean
-	local state, view = host, show
-	if not state or not view or not active then
-		return false
+): (Vector3?, boolean)
+	local view = show
+	if not view or not active then
+		return nil, false
 	end
-	local seen, crew = Show.Trace(view, origin, direction.Unit, reach)
-	local agent = seen and seen.Agent
-	if not seen or not agent or agent.Mood >= Fleet.Wreck or loose[agent] then
-		return seen ~= nil
+	local unit = direction.Unit
+	local seen, crew, far = Show.Trace(view, origin, unit, reach)
+	if not seen then
+		return nil, false
 	end
-	local now = workspace:GetServerTimeNow()
-	local heavy = damage >= Config.Ram.Heavy
-	local drive = Vector3.new(agent.HX, 0, agent.HZ) * agent.V * s
-	if not Show.Wake(seen, drive) then
-		agent.Mood, agent.Until, agent.Honk = Fleet.Flee, now + Config.HazardSeconds, true
-		return true
+	local target = fresh(view, seen.Agent)
+	if target then
+		local heavy = damage >= Config.Ram.Heavy
+		claim(target, if not crew then harms.Body elseif heavy then harms.Heavy else harms.Driver)
 	end
-	Show.Vacate(seen)
-	loose[agent] = now
-	Fleet.Crash(agent, now, Config.Ram.Wreck)
-	token = (token + 1) % 65536
-	local frame = seen.Frame
-	local _, yaw = frame:ToOrientation()
-	local harm = if not crew then 1 elseif heavy then 3 else 2
-	Packets.TrafficCrash:Fire(agent.Id, frame.Position, yaw, drive, token, harm)
-	handoffs[token] = { Agent = agent, At = now, Seen = 0 }
-	return true
+	return origin + unit * far, crew and target ~= nil
+end
+
+function TrafficController.Aim(_self: any, origin: Vector3, direction: Vector3, reach: number): number
+	local view = show
+	if not view or not active then
+		return reach
+	end
+	local _, _, far = Show.Trace(view, origin, direction, reach)
+	return far
+end
+
+function TrafficController.Intercept(_self: any, from: Vector3, to: Vector3): Vector3?
+	local view = show
+	local path = to - from
+	if
+		not view
+		or not active
+		or path.Magnitude < 0.01
+		or math.min(from.Y, to.Y) > road + Config.Blast.Height
+	then
+		return nil
+	end
+	local seen, _, far = Show.Trace(view, from, path.Unit, path.Magnitude)
+	if not seen or not fresh(view, seen.Agent) then
+		return nil
+	end
+	local point = from + path.Unit * far
+	Packets.TrafficShell:Fire(point)
+	return point
 end
 
 function TrafficController.Ram(_self: any, chassis: BasePart)
 	local state, view = host, show
 	if state and view and active then
 		ram(state, view, chassis, workspace:GetServerTimeNow())
+	end
+end
+
+function TrafficController.Near(
+	_self: any,
+	x: number,
+	z: number,
+	reach: number,
+	visit: (
+		key: any,
+		x: number,
+		z: number,
+		hx: number,
+		hz: number,
+		speed: number,
+		long: number,
+		wide: number
+	) -> ()
+)
+	local state = host
+	if not state or not active then
+		return
+	end
+	local count = Fleet.Closest(state.Fleet, x / s, z / s, reach / s, candidates)
+	for index = 1, count do
+		local agent = candidates[index]
+		if agent.Mood ~= Fleet.Gone then
+			local kind = Config.Kinds[agent.Kind]
+			local half = s / 2
+			visit(
+				agent,
+				agent.X * s,
+				agent.Z * s,
+				agent.HX,
+				agent.HZ,
+				agent.V * s,
+				kind.Length * half,
+				kind.Width * half
+			)
+		end
 	end
 end
 
@@ -753,6 +934,19 @@ function TrafficController.Start(_self: any)
 	end)
 	cleanup:Add(task.spawn(Show.Bake, view))
 	cleanup:Add(RunService.Heartbeat:Connect(step))
+	cleanup:Add(
+		Packets.TrafficBlast.OnClientEvent:Connect(function(center: Vector3, radius: number, mine: boolean)
+			if not active then
+				return
+			end
+			local now = workspace:GetServerTimeNow()
+			local panic = radius / s + Config.Blast.Panic
+			Fleet.Hazard(state.Fleet, center.X / s, center.Z / s, panic, now + Config.HazardSeconds, now)
+			if mine then
+				blasted(state, view, center, radius)
+			end
+		end)
+	)
 	cleanup:Add(Packets.ShockFront.OnClientEvent:Connect(function(_city: number, pos: Vector3, radius: number)
 		if not active then
 			return
@@ -760,7 +954,7 @@ function TrafficController.Start(_self: any)
 		local now = workspace:GetServerTimeNow()
 		local reach = math.sqrt(math.max(0, radius ^ 2 - pos.Y ^ 2)) * 0.8
 		if reach > 8 then
-			wreck(state, view, pos.X, pos.Z, reach, 120)
+			wreck(state, view, pos.X, pos.Z, reach, 120, true)
 			close(pos.X, pos.Z, reach, now + 45)
 		end
 		Fleet.Hazard(state.Fleet, pos.X, pos.Z, radius * Config.ShockPanic, now + Config.HazardSeconds, now)
@@ -774,6 +968,9 @@ function TrafficController.Start(_self: any)
 				local now = workspace:GetServerTimeNow()
 				ImpactWire.Decode(bytes, function(change)
 					if change.Kind == ImpactWire.Hit or change.Kind == ImpactWire.Fresh then
+						if pinpoint(change.Shape) then
+							return
+						end
 						local x, z = change.X * cell, change.Z * cell
 						Fleet.Hazard(state.Fleet, x, z, Config.ImpactRadius, now + Config.HazardSeconds, now)
 						close(x, z, 20, now + 30)

@@ -207,6 +207,10 @@ function Hits.Apply(
 	local services = context.Services
 	if Hits.Blocked(context, part, direction, tool) then
 		services.FxService:Emit(Wire.Spark, point, -direction.Unit, 4, if predicted then by else nil)
+		local model = services.NpcService:Find(part)
+		if model then
+			services.LawService:Blocked(model, point, -direction.Unit)
+		end
 		return true
 	end
 	local info = if tool then detail(tool, part, point, direction.Unit) else nil
@@ -368,10 +372,6 @@ function Hits.Explode(
 	if playground then
 		playground:Blast(center, radius, damage, kind, by)
 	end
-	local street = services.StreetPropService
-	if street then
-		street:Blast(center, radius, by)
-	end
 	services.CityFolkService:Blast(center, radius, kind, damage, impulse, by, cap)
 	local vehicles = services.VehicleService
 	local rocked: { [Model]: boolean } = {}
@@ -425,6 +425,11 @@ function Hits.Explode(
 			end
 		end
 	end
+	if kind == Body.Blast then
+		services.FlightService:Blast(center, radius, damage, by)
+		services.TrafficService:Blast(center, radius, damage, speed, limit, by)
+	end
+	services.StreetPropService:Blast(center, radius, by)
 	debug.profileend()
 end
 

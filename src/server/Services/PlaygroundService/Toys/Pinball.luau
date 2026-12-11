@@ -349,7 +349,7 @@ function Pinball.Build(context: Types.Context, zone: Types.Zone): Types.Machine
 		Crowd.Free(context, dummy)
 		dummy:PivotTo(place * CFrame.new(-36, 3, -58))
 		Crowd.Say(context, dummy, "Dizzy")
-		Sfx.Play(context, root, "UI", "Error")
+		Sfx.Play(context, root, "UI", "Toast")
 		if left > 0 then
 			Crowd.Caption(model, `DRAINED! {left} balls left`)
 			return

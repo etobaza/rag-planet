@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Body = require(ReplicatedStorage.Sandbox.Body)
 local EventPlan = require(ReplicatedStorage.Sandbox.EventPlan)
 local Seeded = require(ReplicatedStorage.Sandbox.Seeded)
-local Site = require(ReplicatedStorage.Sandbox.Site)
 local Wire = require(ReplicatedStorage.Sandbox.Wire)
 local Forces = require(script.Parent.Forces)
 local Types = require(script.Parent.Types)
@@ -128,14 +127,7 @@ local function venom(context: Context, event: Event, body: Types.Body)
 end
 
 local function pound(context: Context, event: Event, position: Vector3)
-	Forces.Blast(
-		context,
-		event,
-		Vector3.new(position.X, Site.Floor, position.Z),
-		event.Def.Tune.Pound,
-		34,
-		Body.Blunt
-	)
+	Forces.Blast(context, event, position, event.Def.Tune.Pound, 34, Body.Blunt)
 end
 
 local function stingAll(context: Context, event: Event, t: number)
@@ -203,6 +195,12 @@ local BullRun: Types.Handler = {
 		end
 		herd(context, event, t)
 		local front = 250 - tune.Speed * t
+		if t >= (event.Store.TrampleAt or 0) then
+			event.Store.TrampleAt = t + 0.5
+			local point = EventPlan.Point(event.Frame, front + 10, 0)
+			local width = tune.Spread / 2 * EventPlan.Narrow(event.Frame)
+			Forces.Litter(context, point, width, -event.Frame.Forward * tune.Speed)
+		end
 		for _, walker in Forces.Walkers(event.Frame.Center, event.Def.Radius + 120) do
 			local along = (walker.Position - event.Frame.Center):Dot(event.Frame.Forward)
 			if along > front - 4 and along < front + 60 then
@@ -324,6 +322,7 @@ local TRex: Types.Handler = {
 				Forces.Topple(context, body)
 				Forces.Push(context, event, body, up * 14)
 			end
+			Forces.Litter(context, position, 14, up * 30)
 			for _, walker in Forces.Walkers(position, 14) do
 				Forces.Knock(context, walker, up * 14, 1.5)
 			end

@@ -91,15 +91,6 @@ function Touch.Cluster(state: State.State): GuiObject
 		local phase = flight:GetReadout()
 		return phase == "TUMBLING"
 	end
-	local function plain(): boolean
-		local tool = state.Tool()
-		if not tool then
-			return false
-		elseif tool.Family == "Melee" then
-			return tool.Key ~= "Crowbar" and tool.Key ~= "Shovel"
-		end
-		return (tool.Family == "Gun" or tool.Family == "Launcher") and tool.Zoom < 3 and tool.Key ~= "Harpoon"
-	end
 	local function altText(): string
 		local tool = state.Tool()
 		return if state.Holding()
@@ -149,7 +140,14 @@ function Touch.Cluster(state: State.State): GuiObject
 		{
 			Name = "Aim",
 			Pressed = function(down: boolean)
-				state.Sandbox:Alt(down)
+				if not state.Sandbox:CanSight() then
+					state.Sandbox:Alt(down)
+				elseif down then
+					state.Sandbox:Alt(not state.Sandbox:IsSighted())
+				end
+			end,
+			Active = function()
+				return state.Sandbox:IsSighted()
 			end,
 			Icon = function()
 				return State.AltIcon(state.Tool())
@@ -158,7 +156,7 @@ function Touch.Cluster(state: State.State): GuiObject
 			Small = { -64, -143, 62 },
 			Large = { -64, -143 * 1.33, 84 },
 			Shown = function()
-				return free() and not plain()
+				return free() and not State.Plain(state.Tool())
 			end,
 		},
 		{
@@ -208,6 +206,26 @@ function Touch.Cluster(state: State.State): GuiObject
 			Large = { 0, -92, 74 },
 			Shown = function()
 				return true
+			end,
+		},
+		{
+			Name = "Talk",
+			Activated = function()
+				state.Context.Controllers.TalkController:Toggle()
+			end,
+			Active = function()
+				return state.Context.Controllers.TalkController:GetTarget() ~= nil
+			end,
+			Icon = function()
+				return "Talk"
+			end,
+			Text = function()
+				return "Talk"
+			end,
+			Small = { -138, 0, 56 },
+			Large = { -178, 0, 70 },
+			Shown = function()
+				return free() and state.Context.Controllers.TalkController:GetOffer() ~= nil
 			end,
 		},
 		{

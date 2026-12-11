@@ -235,13 +235,13 @@ local function rubble(lot: Layout.Site, city: number, origin: CFrame, standing: 
 		end
 		local shift = Vector3.new(site.X - lot.X, 0, site.Z - lot.Z) * cell
 		for piece = 1, site.Count do
-			local x0, z0, x1, z1, y0, y1, support = Works.Box(site, piece)
+			local x0, z0, x1, z1, y0, _, support = Works.Box(site, piece)
 			local mx, mz = shift.X + (x0 + x1) / 2, shift.Z + (z0 + z1) / 2
 			local inside = math.abs(mx) <= cell / 2 and math.abs(mz) <= cell / 2
 			if support < 0 or y0 > 1 or not inside or Works.Live(site, wreck.Mask, piece) then
 				continue
 			end
-			local high = math.clamp((y1 - y0) * 0.12, 0.6, 4)
+			local high = Works.Heap(site, piece)
 			local wide, deep = (x1 - x0) * 0.35, (z1 - z0) * 0.35
 			local inset = math.min(high * 1.6, wide * 0.7, deep * 0.7)
 			local ax, az, bx, bz = (mx - wide) * s, (mz - deep) * s, (mx + wide) * s, (mz + deep) * s

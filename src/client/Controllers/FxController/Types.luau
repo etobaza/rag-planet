@@ -228,6 +228,7 @@ export type Flight = {
 	Loop: Loop?,
 	Home: Model?,
 	Thrust: boolean,
+	Stop: ((from: Vector3, to: Vector3) -> Vector3?)?,
 }
 
 export type Streak = {

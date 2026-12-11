@@ -1,9 +1,12 @@
 --!strict
 
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Config.Law)
 local Kit = require(ReplicatedStorage.Law.Kit)
+local Shield = require(ReplicatedStorage.Law.Shield)
 local ModelLibrary = require(script.Parent.Parent.Parent.Utils.ModelLibrary)
+local Folders = require(script.Parent.Parent.Parent.Utils.SandboxFolders)
 
 local Gear = {}
 local ready: { [string]: Model } = {}
@@ -80,6 +83,45 @@ local function wear(model: Model, holder: Model, name: string, on: string?, at: 
 	end
 end
 
+local function shed(holder: Model)
+	local frame = holder:FindFirstChild(Shield.Part)
+	if not frame or not frame:IsA("BasePart") then
+		return
+	end
+	for _, part in holder:GetChildren() do
+		if part ~= frame and string.find(part.Name, "Shield", 1, true) then
+			part:Destroy()
+		end
+	end
+	local weld = frame:FindFirstChildOfClass("Weld")
+	if weld then
+		weld:Destroy()
+	end
+	frame.Massless = false
+	frame.CanCollide = true
+	frame.CollisionGroup = "SandboxDebris"
+	frame.Parent = Folders.Get("Loose")
+	frame:SetNetworkOwner(nil)
+	frame.AssemblyLinearVelocity = frame.CFrame.LookVector * 6 + Vector3.yAxis * 8
+	frame.AssemblyAngularVelocity = frame.CFrame.RightVector * -5
+	Debris:AddItem(frame, Config.Block.Loose)
+end
+
+function Gear.Struck(model: Model): boolean
+	local holder = model:FindFirstChild("Gear")
+	if not holder or not holder:IsA("Model") or not holder:FindFirstChild(Shield.Part) then
+		return false
+	end
+	local blocked = holder:GetAttribute("Blocked")
+	local count = (if type(blocked) == "number" then blocked else 0) + 1
+	if count < Config.Block.Hits then
+		holder:SetAttribute("Blocked", count)
+		return false
+	end
+	shed(holder)
+	return true
+end
+
 function Gear.Dress(model: Model, row: Config.Unit)
 	local holder = Instance.new("Model")
 	holder.Name = "Gear"
@@ -91,11 +133,7 @@ function Gear.Dress(model: Model, row: Config.Unit)
 		wear(model, holder, "Shield", block.Mount, CFrame.new(block.Hold[1], block.Hold[2], block.Hold[3]))
 		model.ChildRemoved:Connect(function(child: Instance)
 			if arm[child.Name] then
-				for _, part in holder:GetChildren() do
-					if string.find(part.Name, "Shield", 1, true) then
-						part:Destroy()
-					end
-				end
+				shed(holder)
 			end
 		end)
 	end

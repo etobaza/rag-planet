@@ -334,7 +334,7 @@ end
 
 handlers[fx.Refused] = function(state, subject, _a, _b)
 	if subject and subject == state.Player.Character then
-		Out.Sound(state, "UI", "Error", nil)
+		Out.Sound(state, "UI", "Toast", nil)
 	end
 end
 

@@ -30,6 +30,7 @@ return table.freeze({
 	HoldDistance = table.freeze({ 4, 40 }),
 	HoldStiffness = 42000,
 	ThrowLimit = 190,
+	Intercept = table.freeze({ 0.35, 14 }),
 	GooColor = Color3.fromRGB(82, 33, 166),
 	GooDark = Color3.fromRGB(48, 16, 104),
 	SplatLimit = 90,

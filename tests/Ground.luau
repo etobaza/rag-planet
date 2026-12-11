@@ -289,7 +289,7 @@ for z = -48, 48 do
 		end
 	end
 end
-assert(#marked == 6, "The island lost a landmark")
+assert(#marked == Layout.Landmarks, "The island lost a landmark")
 for _, kind in { "Tower", "Park", "Plaza", "Water" } do
 	assert(kinds[kind], `The city has no {kind} cell`)
 end
@@ -310,6 +310,7 @@ for _, corner in
 		{ 0, -12 },
 		{ -6, -48 },
 		{ 0, 42 },
+		{ -6, 12 },
 	}
 do
 	local totals = { 0, 0, 0, 0, 0, 0, 0 }
